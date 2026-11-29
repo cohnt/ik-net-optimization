@@ -148,10 +148,13 @@ Tables: `docs/mobile-base-pilot-tables.md`, made by `scripts/report_mobile.py --
   - Soft PCS is 44 (grasp) and 41 (pose).
   - Joint space + IPOPT falls to 3-43 of 64 on the rigid arms.
 - **Home and uniform starts** (reach 1.8-2.3 m): learned + AL-SVGD collapses.
-  - It solves 0/64 on 7 of the 8 uniform rows and 8-31/64 on home. Every one of those failures is
+  - It solves 0/64 on 6 of the 8 uniform rows and 8-31/64 on home. Every one of those failures is
     a clock stop.
-  - The exception is Panda grasp uniform, at 64/64 in 3.7 s. It is not explained.
-  - Joint space + AL-SVGD is the strongest combination on far starts.
+  - The exceptions are the grasp rows: iiwa grasp uniform at 31/64, and Panda grasp uniform at
+    64/64 in 3.7 s. Neither is explained.
+  - Joint space + AL-SVGD is the strongest combination on most far-start rows. On soft PCS grasp,
+    joint space + IPOPT leads instead (61/64 home, 63/64 uniform), and on Panda grasp uniform the
+    proposed method leads.
   - This is the learned-arm risk named above (the conditioning pose off the chart's training
     workspace). It is the hypothesis, not yet a measured mechanism.
 - **Compute:** about 84 GPU-h. Preemptions and requeues on the shared partition worked, with no
