@@ -5164,14 +5164,18 @@ def _obst_swap(it, stage, new_stage_token, extra, scene, order):
     return dict(it, args=a, id=it["id"].replace(old, new, 1), order=order)
 
 
-def stage_OBST():
-    """Per-target sphere obstacles, rungs 0/8/16/32/64 x the 24 native-start record runs."""
+def stage_OBST(token="OBST"):
+    """Per-target sphere obstacles, rungs 0/8/16/32/64 x the 24 native-start record runs.
+
+    token "OBSTV" is the same stage under its own tags, for the full rerun on SuperCloud volta
+    (Tommy, 2026-11-29: one GPU type for the whole family; `sc_OBST<k>_` already names the CSAIL
+    RTX 3090 runs, so the volta runs may not reuse it)."""
     items = []
     src = _obst_source_items()
     for ri, n in enumerate(OBST_RUNGS):
         extra = [] if n == 0 else ["--obstacles", "per_target", "--obstacle-count", str(n)]
         for it, stage, kind in src:
-            items.append(_obst_swap(it, stage, f"OBST{n}", extra, None,
+            items.append(_obst_swap(it, stage, f"{token}{n}", extra, None,
                                     2 * ri + (0 if kind == "ipopt" else 1)))
     return items
 
@@ -7384,7 +7388,7 @@ def main():
                                  "ANALYTIC", "ANALYTIC_NLOPT", "ANALYTIC_CPP", "ANALYTIC_SMOKE",
                                  "ANALYTIC_SVGD", "ANALYTIC_SVGD_SMOKE",
                                  "CVAE", "CVAE_SVGD", "CVAESMOKE", "CVAESMOKE_SVGD",
-                                 "CVAEF", "CVAEF_SVGD", "OBST", "PILLAR",
+                                 "CVAEF", "CVAEF_SVGD", "OBST", "OBSTV", "PILLAR",
                                  "SCREWREDO", "SCREWREDO_NLOPT", "SCREWREDO_SVGD",
                                  "A", "B", "B2", "B3",
                                    "C", "D", "Dbase", "E", "F", "F2", "F3", "G", "H", "FIN"])
@@ -7543,6 +7547,7 @@ def main():
              **{s: (lambda s=s: stage_SVGD(s)) for s in SVGD_STAGES},
              "PAPER": lambda: stage_PAPER(),
              "OBST": lambda: stage_OBST(),
+             "OBSTV": lambda: stage_OBST("OBSTV"),
              "PILLAR": lambda: stage_PILLAR(),
              "ANALYTIC": lambda: stage_ANALYTIC("ANALYTIC"),
              "ANALYTIC_NLOPT": lambda: stage_ANALYTIC("ANALYTIC_NLOPT"),

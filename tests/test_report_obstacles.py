@@ -234,12 +234,12 @@ def checks_manifests():
     for stage in ("PAPER", "SVGD_R2", "SVGD_R29", "SVGD_R30"):
         for i, v in _parse(os.path.join(cl, f"manifest_stage{stage}.txt")).items():
             rec[i] = (stage, v)
-    for family in ("OBST", "PILLAR"):
+    for family in ("OBST", "OBSTV", "PILLAR"):
         items = _parse(os.path.join(cl, f"manifest_stage{family}.txt"))
         bad, tags = [], {}
         for i, (env, script, args) in items.items():
             tag = args[args.index("--tag") + 1]
-            m = re.match(r"sc_(OBST(\d+)|PILLAR(\d+))_(.*)$", tag)
+            m = re.match(r"sc_(OBSTV?(\d+)|PILLAR(\d+))_(.*)$", tag)
             if not m or not i.startswith(f"sc_{m.group(1)}_"):
                 bad.append(("tag", i))
                 continue
@@ -251,7 +251,10 @@ def checks_manifests():
                 continue
             stage, (renv, rscript, rargs) = cands[0]
             a = list(args)
-            if family == "OBST":
+            if family in ("OBST", "OBSTV"):
+                if re.sub(r"\d+$", "", m.group(1)) != family:
+                    bad.append(("family token", i))
+                    continue
                 n = int(m.group(2))
                 if n:
                     if a[-4:] != ["--obstacles", "per_target", "--obstacle-count", str(n)]:
@@ -285,7 +288,7 @@ def checks_manifests():
             tags[tag] = m.group(1)
         check(f"{family}: every item is its record item with only the obstacle args / scene and tag changed",
               not bad and bool(items), bad[:3])
-        want = 120 if family == "OBST" else 96
+        want = 96 if family == "PILLAR" else 120
         check(f"{family}: {want} logical runs", len(tags) == want, len(tags))
         prefixes = [p for _, p in RO.FAMILIES[family]]
         expect = {RO.tag_of(p, r, g, t, k) for p in prefixes for r, g in RO.ROBOTS

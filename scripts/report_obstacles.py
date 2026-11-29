@@ -21,7 +21,7 @@ the report REFUSES (exit 2). Cells are never paired across rungs. Within OBST th
 rung-independent, so every rung of a row must share `grid_hash` and the fingerprints must differ
 between rungs. A run that is not on disk prints as `missing`.
 
-    python scripts/report_obstacles.py [--root DIR] [--family OBST|PILLAR] [--write PATH]
+    python scripts/report_obstacles.py [--root DIR] [--family OBST|OBSTV|PILLAR] [--write PATH]
 """
 import argparse
 import glob
@@ -42,9 +42,12 @@ ROBOT_NAME = {"panda": "Panda", "iiwa": "iiwa", "screw7_p050": "screw", "soft12"
 TASKS = [("mugshelf", "grasp"), ("posetip", "pose")]
 FAMILIES = {
     "OBST": [(f"{n}", f"sc_OBST{n}_") for n in (0, 8, 16, 32, 64)],
+    ## OBST rerun in full on SuperCloud volta (2026-11-29); never pooled with OBST (other hardware)
+    "OBSTV": [(f"{n}", f"sc_OBSTV{n}_") for n in (0, 8, 16, 32, 64)],
     "PILLAR": [(label, f"sc_PILLAR{label}_") for label in ("000", "040", "080", "120")],
 }
-FAMILY_UNIT = {"OBST": "obstacles per target", "PILLAR": "pillar radius x 1000 (m)"}
+FAMILY_UNIT = {"OBST": "obstacles per target", "OBSTV": "obstacles per target",
+               "PILLAR": "pillar radius x 1000 (m)"}
 #: combination -> (run kind, arm). The four corners of the 2x2, learned and JS adjacent per solver.
 COMBOS = {"L+SVGD": ("svgd", "learned"), "JS+SVGD": ("svgdkq", "numerical"),
           "L+IPOPT": ("ipopt", "learned"), "JS+IPOPT": ("ipopt", "numerical")}
@@ -116,7 +119,7 @@ def check_row(prefix, robot, rung, task, runs):
 
 def check_across_rungs(family, row_runs):
     """OBST: one grid across the rungs of a row, a distinct fingerprint per rung."""
-    if family != "OBST":
+    if family not in ("OBST", "OBSTV"):
         return
     for (robot, task), by_rung in row_runs.items():
         grids, fps = {}, {}
@@ -311,8 +314,8 @@ def render(data):
         table("starts in collision (cells with start_collision_value > 1 / cells with the value)",
               ORDER, sc_cells)
 
-        if family == "OBST":
-            pr("## OBST: obstacle sets (from the runs' metadata; achieved per target, certificate = "
+        if family in ("OBST", "OBSTV"):
+            pr(f"## {family}: obstacle sets (from the runs' metadata; achieved per target, certificate = "
                "witness-to-obstacle clearance in metres)\n")
             pr("| row | rung | achieved median | achieved min | short targets | cap hits | "
                "certificate min clearance (n certified) |")
