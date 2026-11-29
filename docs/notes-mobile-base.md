@@ -129,9 +129,33 @@ and rule. Seconds never sit beside the V100 record. Ask the orchestrator before 
   chart's training distribution in the arm frame. Over 20-40 eager steps, unresampled particles run
   away (|q| up to 1e30). The solver's resampling clears them every outer check, and facing starts
   converge.
-- **Pilot ready, not run (2026-11-26).**
-  - 8 rows x {learned, joint} x {AL-SVGD, IPOPT} x 3 rules x 64 cells, on `rtx3090`.
-  - Manifests and ops are in `cluster/MOBILE_BASE_RUNBOOK.md`.
-  - It waits on Thomas's go only (n4 chart in place, placement CSAIL RTX 3090, 2026-11-26).
+- **Pilot run and collected (2026-11-26 to 11-29)**: CSAIL job 3212346, staged root `55b7487d34b1`.
+  See "Pilot result" below.
 - **The `clearances` backend covers the platform**: equal to the autodiff constraint, values exact
   and gradients to 3e-13, on all four robots and both tasks (pinned in `tests/test_mobile_svgd.py`).
+
+## Pilot result (stage `mb_PILOT_`, collected 2026-11-29)
+
+Tables: `docs/mobile-base-pilot-tables.md`, made by `scripts/report_mobile.py --prefix mb_PILOT_`.
+- **Setup:** 72 items, 6,144 cells, all on RTX 3090 / EPYC 7773X. One `scene_fingerprint` per robot x task.
+- **Cap check:** 1,244 cells at a budget, every one a clock stop; 0 iteration-cap stops, 0 overrun
+  kills. By the record's rule the clock stays, so the clock-bound rows are reported as measured.
+- **Verdict: harder, by both criteria.** Success leaves the ceiling (the fixed-base record has
+  learned + AL-SVGD at 480/480 on every row), and the four combinations separate (exact McNemar,
+  many rows p < 1e-6).
+- **Facing starts** (conditioning reach 0.6-0.9 m):
+  - Learned + AL-SVGD is 64/64 on 5 of 6 rigid rows and 60/64 on screw pose.
+  - Soft PCS is 44 (grasp) and 41 (pose).
+  - Joint space + IPOPT falls to 3-43 of 64 on the rigid arms.
+- **Home and uniform starts** (reach 1.8-2.3 m): learned + AL-SVGD collapses.
+  - It solves 0/64 on 7 of the 8 uniform rows and 8-31/64 on home. Every one of those failures is
+    a clock stop.
+  - The exception is Panda grasp uniform, at 64/64 in 3.7 s. It is not explained.
+  - Joint space + AL-SVGD is the strongest combination on far starts.
+  - This is the learned-arm risk named above (the conditioning pose off the chart's training
+    workspace). It is the hypothesis, not yet a measured mechanism.
+- **Compute:** about 84 GPU-h. Preemptions and requeues on the shared partition worked, with no
+  cells lost.
+- **Crash:** one AL-SVGD screw segfault (status 139), the R22/R23 class, on
+  `mb_PILOT_screw7_p050_n6_mug_uniform_svgdL`. The item resumed and completed.
+- **Next step: Thomas's call.**
