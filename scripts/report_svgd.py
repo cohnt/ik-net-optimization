@@ -601,8 +601,9 @@ STAGE_TWIN = M.IPOPT              # the IPOPT twin's variant name; its tags carr
 ## not read here.
 STAGE_SOLVERS = ("ipopt", "svgd")
 ## A twin that is not an svgd stage carries its own stage's tag family and no round token:
-## `sc_PAPER_<robot>_<rung>_ipopt_...` (gen_manifest's SVGD_TWIN_OF; the iiwa's twin is stage PAPER).
-STAGE_TWIN_FAMILIES = ("PAPER",)
+## `sc_PAPER_<robot>_<rung>_ipopt_...` (gen_manifest's SVGD_TWIN_OF; the iiwa's twin is stage PAPER, cusp7's
+## stage CUSP).
+STAGE_TWIN_FAMILIES = ("PAPER", "CUSP")
 ## A matching grid_hash covers none of these, nor a scene edit: never pair across a scene change.
 ## `seed` too: two grids drawn from different seeds are different cells whatever the hash says.
 STAGE_MUST_MATCH = MUST_MATCH + ("scene_fingerprint", "seed")
@@ -679,9 +680,11 @@ def parse_stage_tag(tag):
     else."""
     p = tag.split("_")
     if len(p) >= 9 and p[0] == "sc" and p[1] in STAGE_TWIN_FAMILIES:
-        rnd, body = p[1], p[2:]
+        rnd, body, external = p[1], p[2:], True
     elif len(p) >= 10 and p[:2] == ["sc", "SVGD"]:
-        rnd, body = p[2], p[3:]
+        ## A round may share its token with a twin family (SVGD_CUSP's round is `CUSP`): the
+        ## IPOPT-only rule below is the external form's, not the token's.
+        rnd, body, external = p[2], p[3:], False
     else:
         raise ValueError(f"not an sc_SVGD stage tag: {tag}")
     variant = None
@@ -693,7 +696,7 @@ def parse_stage_tag(tag):
     robot = "_".join(body[:-6])
     if (not robot or solver not in STAGE_SOLVERS or row not in M.TASK_ROWS
             or (solver == "ipopt") != (variant is None) or not cells.isdigit()
-            or (rnd in STAGE_TWIN_FAMILIES and solver != "ipopt")):
+            or (external and solver != "ipopt")):
         raise ValueError(f"not an sc_SVGD stage tag: {tag}")
     return dict(round=rnd, robot=robot, rung=rung, solver=solver, row=row, cells=int(cells),
                 cap=float(cap), start=start, variant=variant or STAGE_TWIN)
