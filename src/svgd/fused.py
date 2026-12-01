@@ -142,6 +142,10 @@ class StepConfig:
     ## and leaves dropped particles out. False under `native`, whose stages are then exactly
     ## the pre-2026-10-11 code (the live tensor is an input they never read).
     live_weights: bool = False
+    ## svgd_bandwidth_particles == "in_range": the median bandwidth over the finite particles
+    ## with |cfg|_inf <= q_max only (the runaway threshold, svgd_resample_q_max). False: the pin.
+    bandwidth_in_range: bool = False
+    q_max: float = 10.0
 
     @staticmethod
     def from_options(opts):
@@ -151,7 +155,10 @@ class StepConfig:
                           lr=float(opts.svgd_lr), rho=float(opts.svgd_rho),
                           metric=str(opts.svgd_metric),
                           gn_lm=float(opts.svgd_gn_lm),
-                          live_weights=str(getattr(opts, "svgd_resample", "native")) != "native")
+                          live_weights=str(getattr(opts, "svgd_resample", "native")) != "native",
+                          bandwidth_in_range=str(getattr(opts, "svgd_bandwidth_particles", "all"))
+                          == "in_range",
+                          q_max=float(getattr(opts, "svgd_resample_q_max", 10.0)))
 
 
 ## ------------------------------------------------------------------------------------ ##
@@ -269,6 +276,23 @@ def _bmv(A, v):
     return (A @ v.unsqueeze(2)).squeeze(2)
 
 
+def _bandwidth_set(sc, cfg, fin, live):
+    """The particles the median bandwidth is taken over, `[N]` bool or None (= all).
+
+    The pin (`svgd_bandwidth_particles = all`): `live` -- every particle under `native`, the
+    live ones under `drop` / `keep`. `in_range` (a smoke diagnostic, 2026-12-01): only the
+    finite (`fin`, which already folds in `live`) particles that are NOT runaway,
+    `|cfg|_inf <= q_max` -- the same test `al.resample_mask` applies at the checks -- so a
+    swarm whose majority has run away keeps the in-range particles' bandwidth. With no runaway
+    particle the set is every finite one, and `median_bandwidth` returns the unmasked value."""
+    if not sc.bandwidth_in_range:
+        return live
+    c = cfg.detach()
+    ok = torch.isfinite(c).all(dim=1)
+    small = torch.where(ok.unsqueeze(1), c, torch.zeros_like(c)).abs().amax(dim=1) <= sc.q_max
+    return fin & ok & small
+
+
 def kernel_terms(sc, cfg, finite, X, live=None, tg=None, pose=None, pose_jac=None):
     """`(K, R, kernel_on, bw)`: the kernel matrix, its repulsion, whether a kernel is on, and the
     bandwidth(s) `bw [n_features]` it used (`[0]` under `none`).
@@ -303,7 +327,7 @@ def kernel_terms(sc, cfg, finite, X, live=None, tg=None, pose=None, pose_jac=Non
             fin = fin & live
         y0 = torch.where(fin.unsqueeze(1), y, torch.zeros_like(y))
         hbw = kernels.median_bandwidth(kernels.pairwise_sqdist(y0), N, floor=sc.bandwidth_floor,
-                                       live=live)
+                                       live=_bandwidth_set(sc, cfg, fin, live))
         K, _ = kernels.rbf_terms(y0, hbw)
         mask = fin.unsqueeze(1) & fin.unsqueeze(0)
         K = torch.where(mask, K, torch.eye(N, dtype=dtype, device=device))
@@ -317,12 +341,13 @@ def kernel_terms(sc, cfg, finite, X, live=None, tg=None, pose=None, pose_jac=Non
     if live is not None:
         fin = fin & live
     f1 = fin.unsqueeze(1)
+    bw_set = _bandwidth_set(sc, cfg, fin, live)
     us, hs = [], []
     expo = torch.zeros(N, N, dtype=dtype, device=device)
     for u, _, _ in feats:
         u0 = torch.where(f1, u, torch.zeros_like(u))
         sq = kernels.pairwise_sqdist(u0)
-        h = kernels.median_bandwidth(sq, N, floor=sc.bandwidth_floor, live=live)
+        h = kernels.median_bandwidth(sq, N, floor=sc.bandwidth_floor, live=bw_set)
         expo = expo + sq / h
         us.append(u0)
         hs.append(h)

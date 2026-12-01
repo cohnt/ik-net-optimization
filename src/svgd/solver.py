@@ -585,6 +585,67 @@ class _Target:
 ##                                      the solver                                       ##
 ## ------------------------------------------------------------------------------------ ##
 
+class ParticleLog:
+    """`svgd_particle_log`: every particle LIFE -- from a draw (the start, or a redraw) to its
+    resample or drop, or the end of the solve -- aggregated by the arm-frame conditioning reach
+    at the draw, in 0.1 m bins up to 3 m (the last bin open). Per bin: lives, how many ended in
+    a resample / drop, and their summed length in inner steps (deaths / steps is the hazard).
+    Particle 0's FIRST life (the cell's own start) is kept whole. A diagnostic of the coupling
+    hypothesis (docs/notes-mobile-base.md, step 1): if particles born inside the chart's
+    workspace die as fast as those born outside, the swarm couples them. Without a reach (not a
+    mobile learned program) everything lands in one bin, `reach` None."""
+
+    EDGES = np.round(np.arange(0.0, 3.01, 0.1), 2)
+
+    def __init__(self, reach):
+        n = len(self.EDGES)
+        self.has_reach = reach is not None
+        self.lives = np.zeros(n, dtype=np.int64)
+        self.deaths = np.zeros(n, dtype=np.int64)
+        self.steps = np.zeros(n, dtype=np.int64)
+        self.reach = None if reach is None else np.asarray(reach, dtype=float).copy()
+        self.born = None
+        self.p0 = None if reach is None else {"reach": float(reach[0])}
+
+    def _bin(self, r):
+        if r is None or not np.isfinite(r):
+            return len(self.EDGES) - 1
+        return int(min(np.searchsorted(self.EDGES, r, side="right") - 1, len(self.EDGES) - 1))
+
+    def _end(self, idx, step, died):
+        if self.born is None:
+            self.born = {}
+        for i in idx:
+            r = None if self.reach is None else self.reach[i]
+            b = self._bin(r)
+            n = step - self.born.get(i, 0)
+            self.lives[b] += 1
+            self.deaths[b] += int(died)
+            self.steps[b] += n
+            if i == 0 and self.p0 is not None and "steps" not in self.p0:
+                self.p0.update(steps=int(n), died=bool(died))
+
+    def die(self, mask, step, new_reach, reborn):
+        idx = np.flatnonzero(mask.detach().cpu().numpy())
+        self._end(idx, step, True)
+        if reborn:
+            for i in idx:
+                self.born[i] = step
+                if self.reach is not None and new_reach is not None:
+                    self.reach[i] = new_reach[i]
+        else:
+            self.gone = getattr(self, "gone", set()) | set(int(i) for i in idx)
+
+    def finish(self, live_b, step):
+        gone = getattr(self, "gone", set())
+        alive = [i for i in range(len(live_b)) if i not in gone]
+        self._end(alive, step, False)
+        keep = self.lives > 0
+        return {"bin_lo_m": [float(e) for e in self.EDGES[keep]] if self.has_reach else None,
+                "lives": self.lives[keep].tolist(), "deaths": self.deaths[keep].tolist(),
+                "steps": self.steps[keep].tolist(), "particle0": self.p0}
+
+
 def _median_pairwise_distance(Q):
     """The median over pairs of `||q_a - q_b||` for `Q [k, ndof]` (numpy), None for k < 2."""
     k = Q.shape[0]
@@ -846,6 +907,17 @@ class SvgdSolver:
         return li(bp.h_row_group), li(bp.g_row_group), len(bp.row_groups)
 
     ## ---------------------------------- swarm -----------------------------------------
+    def _particle_reach(self, X):
+        """`[N]` numpy: each particle's arm-frame conditioning reach |X_WA(b)^-1 X(c)| (m) on a
+        mobile learned program -- the distance the flow is asked to reach -- else None."""
+        bp = self._tg.bp
+        if not (bp.is_learned and getattr(bp, "is_mobile", False)):
+            return None
+        with torch.no_grad():
+            c6, _, _ = bp._split(X)
+            p = bp._local_pose7(bp.base(X), c6)[:, :3]
+        return p.norm(dim=1).detach().to("cpu", torch.float64).numpy()
+
     def _swarm(self, X, S, deadline, outer_iters, inner_iters, record):
         """The outer/inner loop; returns `(X, S, stop_status, stats)`.
 
@@ -889,11 +961,47 @@ class SvgdSolver:
         q_max = math.inf if mode == "keep" else float(opts.svgd_resample_q_max)
         n_live = N
         live_b = torch.ones(N, dtype=torch.bool, device=self.device)
+        ## `svgd_runaway_check = step` (a smoke diagnostic): the configuration-only runaway test
+        ## after every inner step too, handled as at a check. `svgd_particle_log`: every particle
+        ## life, by its conditioning reach at the draw (`ParticleLog`).
+        every_step = str(getattr(opts, "svgd_runaway_check", "check")) == "step"
+        plog = ParticleLog(self._particle_reach(X)) if getattr(opts, "svgd_particle_log", False) else None
+        stats["n_resampled_step"] = 0
+        stats["n_dropped_step"] = 0
         for t_outer in range(outer_iters):
             clip_check = torch.zeros((), dtype=self.dtype, device=self.device)
             for k in range(inner_iters):
                 X, clip, n_clip, lam, fro_ratio, ratio, bw = step_fn(X, S, want_lam=(k == inner_iters - 1))
                 stats["bw"] = bw
+                if every_step and k < inner_iters - 1:
+                    ## The last inner step is followed by the check itself.
+                    with torch.no_grad():
+                        cfg_k = tg.bp._config(X)
+                    tg._count("map_forward")
+                    m_k = al.resample_mask(cfg_k, torch.ones(N, dtype=torch.bool, device=self.device),
+                                           q_max) & live_b
+                    if bool(m_k.any()):
+                        step_no = stats["inner"] + 1
+                        if mode == "native":
+                            n_k = int(m_k.sum().item())
+                            fresh, _ = self._draw_native(N, self._gen)
+                            fresh, _ = tg.project(fresh)
+                            X = torch.where(m_k.unsqueeze(1), fresh, X)
+                            S = al.reset(S, m_k)
+                            stats["n_resampled"] += n_k
+                            stats["n_resampled_step"] += n_k
+                            if plog is not None:
+                                plog.die(m_k, step_no, self._particle_reach(X), reborn=True)
+                        else:
+                            n_k = int(m_k.sum().item())
+                            live_b = live_b & ~m_k
+                            S = al.drop(S, m_k)
+                            n_live -= n_k
+                            stats["n_dropped"] += n_k
+                            stats["n_dropped_step"] += n_k
+                            self._col.dead = (~live_b).cpu().numpy()
+                            if plog is not None:
+                                plog.die(m_k, step_no, None, reborn=False)
                 if lam is not None:
                     lam_f = torch.where(torch.isfinite(lam), lam, torch.full_like(lam, float("nan")))
                     stats["lam_med"].append(torch.nanmedian(lam_f))
@@ -948,7 +1056,11 @@ class SvgdSolver:
                 X = torch.where(mask.unsqueeze(1), fresh, X)
                 S = al.reset(S, mask)
                 stats["n_resampled"] += n_re
+                if plog is not None:
+                    plog.die(mask, stats["inner"], self._particle_reach(X), reborn=True)
             if n_die:
+                if plog is not None:
+                    plog.die(die, stats["inner"], None, reborn=False)
                 S = al.drop(S, die)
                 n_live -= n_die
                 stats["n_dropped"] += n_die
@@ -989,6 +1101,8 @@ class SvgdSolver:
                 break
         stats["n_live"] = n_live
         stats["feas_level"] = feas_level
+        if plog is not None:
+            stats["particle_log"] = plog.finish(live_b, stats["inner"])
         stats["bound_clip"] = float(clip_tot.item())
         stats["bound_clip_count"] = int(nclip_tot.item())
         stats["multiplier_clips_by_group"] = dict(zip(
@@ -1398,6 +1512,11 @@ class SvgdSolver:
             iterations=int(sstats.get("outer", 0)), inner_steps=int(sstats.get("inner", 0)),
             map_evals=map_evals, n_feasible=n_feasible, n_resampled=int(sstats.get("n_resampled", 0)),
             resample_mode=self._resample, n_dropped=int(sstats.get("n_dropped", 0)), n_live=n_live,
+            n_resampled_step=int(sstats.get("n_resampled_step", 0)),
+            n_dropped_step=int(sstats.get("n_dropped_step", 0)),
+            bandwidth_particles=str(getattr(opts, "svgd_bandwidth_particles", "all")),
+            runaway_check=str(getattr(opts, "svgd_runaway_check", "check")),
+            particle_log=sstats.get("particle_log"),
             selected_index=int(selected), phase_times=phase,
             timed_out=(stop == STATUS_WALL_CLOCK), hit_iteration_cap=(stop == STATUS_STEP_CAP),
             solver_feasible=bool(solver_ok), drake_feasible=bool(drake_ok),

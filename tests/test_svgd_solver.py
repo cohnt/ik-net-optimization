@@ -380,6 +380,59 @@ def test_nan_injection():
     check("nan injection: the returned vector is finite", bool(np.all(np.isfinite(result.get_x_val()))))
 
 
+def test_runaway_check_step_and_particle_log():
+    """The smoke diagnostics (2026-12-01), on the fixed-base Panda pose program, N=16, 3 outer
+    x 10 inner steps, with a runaway threshold far inside the joint range (q_max 1 rad) so
+    particles are flagged constantly:
+    - the pin (`svgd_runaway_check = check`) redraws only at the checks (n_resampled_step 0);
+    - `step` also redraws after inner steps, counted in both n_resampled and n_resampled_step;
+    - `svgd_particle_log` accounts for every life: lives = N + redraws, deaths = redraws, and
+      under `drop` lives = N, deaths = drops; no reach off a mobile base (one bin, None);
+    - `svgd_bandwidth_particles = in_range` runs end to end and is recorded."""
+    print("\n--- resample every step, particle log, in_range bandwidth ---")
+    p = pose_program("learned")
+    N = 16
+    base = dict(svgd_resample_q_max=1.0, svgd_particle_log=True)
+    _, d0 = _run_fixed_steps(p, N, 3, **base)
+    _, d1 = _run_fixed_steps(p, N, 3, svgd_runaway_check="step", **base)
+    ## Under drop at q_max 1 rad every particle dies: the solve returns its designed NaN point
+    ## (all_dead), which `run_cell`'s cost evaluation cannot take, so this one runs bare.
+    p.options = replace(p.options, which_solver="svgd", svgd_n=N, svgd_kernel="q",
+                        svgd_outer_iters=3, svgd_stop_patience=10 ** 6, max_wall_time=60.0,
+                        svgd_runaway_check="step", svgd_resample="drop", file_print_name="", **base)
+    rng = np.random.default_rng(11)
+    with HiddenPrints():
+        p.SetStartFromQ(T.collision_free_q(p, rng, 1)[0])
+    d2 = SvgdSolver(p).solve().get_solver_details()
+    p.options = replace(p.options, svgd_runaway_check="check", svgd_resample="native")
+    _, d3 = _run_fixed_steps(p, N, 3, svgd_bandwidth_particles="in_range", **base)
+    for name, d in (("check", d0), ("step", d1), ("step+drop", d2), ("in_range", d3)):
+        print(f"    {name}: n_resampled {d.n_resampled} (step {d.n_resampled_step}), n_dropped "
+              f"{d.n_dropped} (step {d.n_dropped_step}), lives {sum(d.particle_log['lives'])}, "
+              f"deaths {sum(d.particle_log['deaths'])}, stop {d.stop_reason}")
+    check("check: no per-step redraws", d0.n_resampled_step == 0 and d0.n_resampled > 0,
+          f"{d0.n_resampled_step} {d0.n_resampled}")
+    check("step: per-step redraws happen and are counted in n_resampled",
+          d1.n_resampled_step > 0 and d1.n_resampled >= d1.n_resampled_step,
+          f"{d1.n_resampled_step} {d1.n_resampled}")
+    check("step+drop: per-step drops happen and are counted in n_dropped",
+          d2.n_dropped_step > 0 and d2.n_dropped >= d2.n_dropped_step and d2.n_resampled == 0
+          and d2.n_dropped == N - d2.n_live,
+          f"{d2.n_dropped_step} {d2.n_dropped}")
+    for name, d in (("check", d0), ("step", d1), ("in_range", d3)):
+        L = d.particle_log
+        check(f"particle log ({name}): lives = N + redraws, deaths = redraws",
+              sum(L["lives"]) == N + d.n_resampled and sum(L["deaths"]) == d.n_resampled,
+              str(L))
+        check(f"particle log ({name}): no reach off a mobile base", L["bin_lo_m"] is None, str(L))
+    L = d2.particle_log
+    check("particle log (drop): lives = N, deaths = drops",
+          sum(L["lives"]) == N and sum(L["deaths"]) == d2.n_dropped, str(L))
+    check("in_range / step recorded", d3.bandwidth_particles == "in_range"
+          and d1.runaway_check == "step" and d0.runaway_check == "check"
+          and d0.bandwidth_particles == "all")
+
+
 def test_cem_warmup_toggle():
     print("\n--- CEM warm-up toggle ---")
     p = pose_program("learned")
@@ -962,7 +1015,8 @@ FAST = [test_closed_form_derivatives_match_autograd, test_scaled_rows_map_back_t
         test_nan_injection, test_cem_warmup_toggle, test_stop_reasons_and_log,
         partial(test_stop_select_objective, at_target=True), partial(test_polish, at_target=True),
         test_polish_holds_satisfied_active_rows, test_step_with_kernel_off_is_pgd_on_the_programs_L,
-        test_graph_replay_is_bitwise, partial(test_benchmark_subprocess, quick=True)]
+        test_graph_replay_is_bitwise, partial(test_benchmark_subprocess, quick=True),
+        test_runaway_check_step_and_particle_log]   # last: it leaves q_max = 1 on the cached program
 GROUPS = {
     "fast": FAST,
     "short": FAST,                         # the default's name before the tiers

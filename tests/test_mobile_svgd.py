@@ -622,12 +622,33 @@ def test_clearances_backend_covers_the_platform():
     print("PASS clearances backend == autodiff constraint on the mobile scenes (platform in)")
 
 
+def test_particle_reach_matches_the_program():
+    """`svgd_particle_log`'s reach (`SvgdSolver._particle_reach`, batched torch) equals the
+    program's own `ConditioningPoseInArmFrame` reach -- the quantity `start_conditioning_reach`
+    records per cell -- on random mobile learned particles; joint space has none (None)."""
+    p, solver = _solver_for("panda", "pose", "learned", "bcz")
+    solver._build()
+    rng = np.random.default_rng(4)
+    X = _draw_batch(solver._tg.bp, rng, 40)
+    mine = solver._particle_reach(torch.tensor(X, dtype=solver.dtype, device=solver.device))
+    ref = np.array([np.linalg.norm(p.ConditioningPoseInArmFrame(x)[:3]) for x in X])
+    err = float(np.abs(mine - ref).max())
+    assert err <= 1e-12, err
+    _, sj = _solver_for("panda", "pose", "numerical", "bq")
+    sj._build()
+    Xj = _draw_batch(sj._tg.bp, rng, 4)
+    assert sj._particle_reach(torch.tensor(Xj, dtype=sj.dtype, device=sj.device)) is None
+    print(f"PASS particle-log reach == ConditioningPoseInArmFrame reach (40 draws, {err:.1e}); "
+          f"joint space: none")
+
+
 GROUPS = {"fast": [test_layout_and_formulation, test_row_parity, test_local_pose_matches_the_program,
                    test_gradients_match_autodiff, test_region_scale_and_validation,
                    test_kernels_bcz_and_bq, test_native_draws,
                    test_eager_steps_are_finite_and_descend,
                    test_structure_signature_separates_mobile_from_fixed,
-                   test_clearances_backend_covers_the_platform],
+                   test_clearances_backend_covers_the_platform,
+                   test_particle_reach_matches_the_program],
           "slow": [test_compiled_step_matches_eager]}
 
 
