@@ -828,29 +828,39 @@ class Arm:
 
 def _warm_up_svgd_arms(arms, targets, guesses, cells, metadata):
     """Before the first timed cell: for every arm whose program runs the svgd solver, build
-    the program of the grid's FIRST cell and run `WarmUpSvgdStep` on it -- the first
-    evaluations and, under `svgd_compile` / `svgd_cuda_graph`, the compile of every
-    stage and the capture of every CUDA graph that arm's (N, dtype, method, program
-    structure) uses -- then FREEZE the step cache (`fused.FreezeSvgdSteps`), so a compile
-    or a capture inside a timed cell raises instead of eating its clock. The script-level
-    `sampler.WarmUpSvgdStep()` warms the sampler's structure only, which on the grasp task
-    is not an arm's. The seconds land in `metadata["svgd_warmup_seconds"]` per arm."""
+    the program of the first cell of EVERY TARGET in `cells` and run `WarmUpSvgdStep` on
+    it -- the first evaluations and, under `svgd_compile` / `svgd_cuda_graph`, the compile
+    of every stage and the capture of every CUDA graph that arm's (N, dtype, method,
+    program structure) uses -- then FREEZE the step cache (`fused.FreezeSvgdSteps`), so a
+    compile or a capture inside a timed cell raises instead of eating its clock.
+
+    Every target, not only the first cell's: a target's program can have its own
+    structure. Stage OBSTV (2026-12-01) found it at 64 obstacles per target, where the
+    obstacle draw falls short of its count on a few targets (`short_targets`) and their
+    collision structure differs; warming on the first cell alone left those targets with
+    no graphed step, and all their cells ended `fail_reason="error"` in ~2 s. A target
+    whose structure is already cached costs one program build and a reuse, not a compile.
+    The script-level `sampler.WarmUpSvgdStep()` warms the sampler's structure only, which
+    on the grasp task is not an arm's. The seconds land in
+    `metadata["svgd_warmup_seconds"]` per arm, summed over its targets."""
     if not arms or not targets:
         return
     ## Every benchmark script records its `--solver` in the metadata; nothing is built for
     ## a Drake-solver run (a first-cell program per arm would be seconds of wasted setup).
     if metadata is None or metadata.get("solver") != "svgd":
         return
-    first = sorted(cells)[0] if cells else (0, 0)
-    ti, gi = first
+    firsts = {}
+    for ti, gi in sorted(cells) if cells else [(0, 0)]:
+        firsts.setdefault(ti, gi)
     seconds, compiled = {}, False
     for arm in arms:
-        program = arm.make_program(targets[ti], guesses[ti][gi], (ti, gi))
-        opts = getattr(program, "options", None)
-        if getattr(opts, "which_solver", None) != "svgd":
-            continue
-        seconds[arm.name] = float(program.WarmUpSvgdStep())
-        compiled |= bool(opts.svgd_compile)
+        for ti, gi in sorted(firsts.items()):
+            program = arm.make_program(targets[ti], guesses[ti][gi], (ti, gi))
+            opts = getattr(program, "options", None)
+            if getattr(opts, "which_solver", None) != "svgd":
+                break
+            seconds[arm.name] = seconds.get(arm.name, 0.0) + float(program.WarmUpSvgdStep())
+            compiled |= bool(opts.svgd_compile)
     if compiled:
         from src.svgd.fused import FreezeSvgdSteps
         FreezeSvgdSteps()

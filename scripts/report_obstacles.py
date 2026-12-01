@@ -14,7 +14,8 @@ ratio corner / proposed, tie inside [0.94, 1.10]), wall (mean per cell clamped a
 time-matched success (the corner restarting inside the proposed method's wall, the running solve
 finishing: `report_time_matched.portfolio_stats`, exactly as `report_svgd_2x2`; the AL-SVGD
 ablation B is not time-matched, as there), and the cap check (a run with >= 24 cells at a budget,
-`timed_out`, `hit_iteration_cap` or an AL-SVGD clock / step-cap stop, carries no verdict).
+`timed_out`, `hit_iteration_cap` or an AL-SVGD clock / step-cap stop, carries no verdict; so
+does a run with any cell that ended `fail_reason="error"`).
 
 Pairing: every run of one rung x row must share `grid_hash`, `scene_fingerprint` and cell set, or
 the report REFUSES (exit 2). Cells are never paired across rungs. Within OBST the grid is
@@ -148,9 +149,12 @@ def analyse_row(runs, n_perm, rng):
         out["succ"][n] = sum(bool(x["feasible"]) for x in r)
         out["wall"][n] = wall(r)
         c = cells_at_budget(r)
+        err = sum(x.get("fail_reason") == "error" for x in r)
         out["cap"][n] = (sum(bool(x.get("timed_out")) for x in r),
-                         sum(bool(x.get("hit_iteration_cap")) for x in r), c)
-        out["flag"][n] = c >= NO_VERDICT_CELLS
+                         sum(bool(x.get("hit_iteration_cap")) for x in r), c, err)
+        ## A cell that raised was never solved (OBSTV rung 64: no graphed svgd step for a
+        ## short target's structure, ~2 s per cell): ONE such cell voids the run's verdicts.
+        out["flag"][n] = c >= NO_VERDICT_CELLS or err > 0
         out["startcol"][n] = start_collision(r)
     for label, a, b, wa, wb in PAIRS:
         if recs[a] is None or recs[b] is None:
@@ -233,7 +237,7 @@ def render(data):
        "verdicts only. Proposed = L+SVGD (learned + AL-SVGD, `pin4`); B = JS+SVGD (`pin4kq`); A = L+IPOPT; "
        "base = JS+IPOPT. Native start, 480 cells, 180 s, seed 1. Exact McNemar at p < 0.05 within a rung; "
        f"cost ratio inside [{BAND[0]}, {BAND[1]}] is a tie; a run with >= {NO_VERDICT_CELLS} cells at a "
-       "budget (`timed_out`, `hit_iteration_cap`, or AL-SVGD's `stop_reason` wall_clock / step_cap) gives `no verdict` for every comparison it enters. "
+       "budget (`timed_out`, `hit_iteration_cap`, or AL-SVGD's `stop_reason` wall_clock / step_cap) gives `no verdict` for every comparison it enters, as does a run with any cell that ended in an error (`fail_reason` `error`). "
        "Cells are never paired across rungs.\n")
     for family, rows in data.items():
         unit = FAMILY_UNIT[family]
@@ -300,11 +304,12 @@ def render(data):
             for n in ORDER:
                 c = a["cap"].get(n)
                 cells.append("missing" if c is None else
-                             f"{c[0]} t/o, {c[1]} it-cap" + (" **NO VERDICT**" if a["flag"][n] else ""))
+                             f"{c[0]} t/o, {c[1]} it-cap" + (f", {c[3]} error" if c[3] else "")
+                             + (" **NO VERDICT**" if a["flag"][n] else ""))
             return cells
 
-        table(f"cap check (cells timed out / at the iteration cap; no verdict at >= {NO_VERDICT_CELLS} "
-              "cells at either)", ORDER, cap_cells)
+        table(f"cap check (cells timed out / at the iteration cap / ended in an error; no verdict at >= "
+              f"{NO_VERDICT_CELLS} cells at a budget or any error)", ORDER, cap_cells)
 
         def sc_cells(v):
             a = v["an"]

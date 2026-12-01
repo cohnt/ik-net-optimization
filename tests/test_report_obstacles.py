@@ -45,15 +45,17 @@ def check(name, ok, detail=""):
     print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"  [{detail}]"))
 
 
-def _recs(solved, cost=1.0, timed_out=0, wall=2.0, startcol=None):
+def _recs(solved, cost=1.0, timed_out=0, wall=2.0, startcol=None, errors=()):
     out = []
     for i in range(N):
-        ok = i in solved
+        ok = i in solved and i not in errors
         r = dict(target=i // G, guess=i % G, feasible=ok, wall_time=wall,
                  timed_out=i < timed_out, hit_iteration_cap=False,
                  start_collision_value=(startcol if startcol is not None else 1.0))
         if ok:
             r["cost"] = cost
+        if i in errors:
+            r["fail_reason"], r["error"] = "error", "RuntimeError: planted"
         out.append(r)
     return out
 
@@ -153,6 +155,22 @@ def checks_reporter():
               and not a16["pairs"]["L+IPOPT v JS+IPOPT"]["no_verdict"])
         _, out, _ = _main(root, "--family", "OBST")
         check("the flag prints", "NO VERDICT" in out and "no verdict" in out)
+
+    ## A cell that raised was never solved: ONE such cell voids the run's verdicts (OBSTV rung 64,
+    ## 2026-12-01: no graphed svgd step for a short target's structure).
+    with tempfile.TemporaryDirectory() as root:
+        _row(root, "sc_OBST8_", fp="f8")
+        _row(root, "sc_OBST16_", fp="f16", p_kw=dict(errors={20}))
+        data = RO.build(root, ["OBST"], 50, 0)
+        a8 = data["OBST"][("iiwa", "mugshelf")]["8"]["an"]
+        a16 = data["OBST"][("iiwa", "mugshelf")]["16"]["an"]
+        check("a run with no error cell keeps its verdicts", not a8["flag"]["L+SVGD"])
+        check("one error cell: no verdict for every comparison the run enters",
+              a16["flag"]["L+SVGD"] and a16["cap"]["L+SVGD"][3] == 1
+              and all(c["no_verdict"] for k, c in a16["pairs"].items() if k.startswith("proposed"))
+              and not a16["pairs"]["L+IPOPT v JS+IPOPT"]["no_verdict"])
+        _, out, _ = _main(root, "--family", "OBST")
+        check("the error count prints", "1 error **NO VERDICT**" in out)
 
     ## AL-SVGD's own budget stops count too (svgd.stop_reason wall_clock / step_cap), as in
     ## report_svgd_2x2.clock_stops; a converged stop does not.

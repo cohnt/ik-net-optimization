@@ -222,10 +222,40 @@ def test_end_to_end_obstacle_solve():
         shutil.rmtree(os.path.dirname(path), ignore_errors=True)
 
 
+def test_svgd_warm_up_covers_every_target():
+    """`_warm_up_svgd_arms` warms the svgd step on the first cell of EVERY target in the shard,
+    for every svgd arm, and skips Drake-solver runs. Stage OBSTV (2026-12-01): warming on the
+    shard's first cell only left targets whose obstacle draw fell short (`short_targets`, a
+    different collision structure) with no graphed step, and every one of their cells ended
+    `fail_reason="error"` in ~2 s. Fake programs, no compile (so no freeze)."""
+    from types import SimpleNamespace
+    from src.benchmark import Arm, _warm_up_svgd_arms
+    built = []
+
+    def make(name, solver):
+        def mk(target, q_init, cell):
+            built.append((name, cell))
+            opts = SimpleNamespace(which_solver=solver, svgd_compile=False)
+            return SimpleNamespace(options=opts, WarmUpSvgdStep=lambda: 1.5)
+        return mk
+
+    targets, guesses = list(range(4)), [[None] * 8 for _ in range(4)]
+    cells = [(1, 5), (1, 6), (1, 7), (2, 0), (2, 1), (3, 0)]        # a shard straddling three targets
+    meta = dict(solver="svgd")
+    _warm_up_svgd_arms([Arm("learned", make("learned", "svgd")), Arm("numerical", make("numerical", "svgd"))],
+                       targets, guesses, cells, meta)
+    want = [(a, c) for a in ("learned", "numerical") for c in ((1, 5), (2, 0), (3, 0))]
+    assert built == want, built
+    assert meta["svgd_warmup_seconds"] == {"learned": 4.5, "numerical": 4.5}, meta
+    built.clear()
+    _warm_up_svgd_arms([Arm("learned", make("learned", "ipopt"))], targets, guesses, cells, dict(solver="ipopt"))
+    assert built == [], built
+
+
 GROUPS = {
     "fast": [test_prepare_only_rungs_pose, test_prepare_only_rungs_mug,
              test_pillar_scene_prepare_only, test_flag_validation,
-             test_start_collision_value_is_a_cell_field],
+             test_start_collision_value_is_a_cell_field, test_svgd_warm_up_covers_every_target],
     "slow": [partial(test_rung0_is_the_record, r, t) for (r, t) in RECORD]
             + [test_end_to_end_obstacle_solve],
     "e2e": [test_end_to_end_obstacle_solve],
