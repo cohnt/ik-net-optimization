@@ -34,7 +34,7 @@ MANIFEST="${MANIFEST%.txt}"
 LOCAL="$(_sc_repo_root)/cluster/$MANIFEST.txt"
 [ -f "$LOCAL" ] || { echo "no such local manifest: $LOCAL" >&2; exit 1; }
 case "$NAME" in *[!A-Za-z0-9._-]*|"") echo "REFUSING: name must be [A-Za-z0-9._-]+" >&2; exit 2 ;; esac
-IDS=$(grep -vE '^[[:space:]]*(#|$)' "$LOCAL" | cut -d'|' -f1)
+IDS=$(grep -vE '^[[:space:]]*(#|$)' "$LOCAL" | cut -d'|' -f1 | tr '\n' ' ')   # ONE line: spliced into the remote for
 for id in $IDS; do
     case "$id" in *[!A-Za-z0-9._-]*) echo "REFUSING: odd item id $id" >&2; exit 2 ;; esac
 done
