@@ -161,4 +161,56 @@ Tables: `docs/mobile-base-pilot-tables.md`, made by `scripts/report_mobile.py --
   cells lost.
 - **Crash:** one AL-SVGD screw segfault (status 139), the R22/R23 class, on
   `mb_PILOT_screw7_p050_n6_mug_uniform_svgdL`. The item resumed and completed.
-- **Next step: Thomas's call.**
+- **Next step (Thomas, 2026-12-01): "start with 1, then proceed with 2"**: (1) test the far-start
+  hypothesis, (2) scale the pilot up to the full grid as it stands.
+
+## Step 1: is the far-start collapse the chart conditioned off its workspace? (2026-12-01)
+
+No solves: chart forward passes (`scripts/mobile_reach_probe.py`, CPU, one core) and the pilot's
+cells (`scripts/mobile_reach_cells.py`). Reach = |position of `X_WA(b0)^-1 X(c0)`|, the start's
+conditioning pose in the arm frame.
+
+**The training workspace ends near the arm's length.** Over `q ~ U(chart limits)`, the flow frame's
+max reach is Panda 1.19, iiwa 1.31, screw 1.31 and soft PCS 0.94 m. Facing starts put 98% of cells
+inside (median 0.68 of the max); home puts 78% and uniform 89% outside (medians 1.79 and 1.83).
+
+**The charts off-workspace** (in-distribution poses pushed horizontally to reach r, z ~ N(0, I)):
+- Outputs past AL-SVGD's runaway rule (|q|_inf > 10) at 2.0-2.6 m: Panda 11-15%, iiwa 46-83%,
+  screw ~98% (|dq/dp| up to 1e5-1e7 at p90), soft PCS ~100% (|q| 1e8).
+- So the forward pass alone is not uniformly wild: the Panda's chart saturates, the others run away.
+
+**Supported as the trigger, on the rigid arms.**
+- Home is the clean case, since every particle starts at the same base. Learned + AL-SVGD solves
+  every cell whose start lies inside the workspace:
+  - 100% on Panda and iiwa (both tasks) and on screw grasp, 50% on screw pose;
+  - 0-25% on the cells outside.
+- The control is joint space + AL-SVGD on the same cells outside: 100% on pose for Panda, iiwa and
+  soft PCS and 92% on screw; grasp 27-89%.
+  - Base distance alone is therefore not what makes these cells hard.
+  - The drop is specific to the learned arm.
+- On failing cells the swarm's `c` and `z` diverge. End-of-run median bandwidths are 1e4-1e24
+  (0.003-0.3 on solved home cells), every particle is resampled at every outer iteration, and every
+  cell stops on the clock.
+
+**It is the swarm's draw, not particle 0's start.**
+- On uniform starts, cells whose particle 0 starts inside still fail on pose: 0 of 3-11 per robot.
+- Their bandwidths blow up as on far cells. The other 63 particles draw their base from the same
+  uniform rule, which lands 89% outside.
+- Hypothesis, not measured: the particles outside run away, the median bandwidth follows them, and
+  the kernel couples the whole swarm to them.
+
+**The learned formulation is handicapped, not dead.** Learned + IPOPT, one particle on the same
+starts outside the workspace, keeps:
+- pose: Panda 61%, iiwa 70%, screw 38%, soft PCS 29%;
+- grasp: 16-52%.
+The zero is AL-SVGD's.
+
+**Not explained.**
+- Panda grasp uniform, 64/64: its chart saturates instead of running away, and its `c` bandwidth
+  stays about 1.
+- Panda pose collapses all the same, with `c` itself diverging. Its `c` box is +-1, against +-0.25
+  on grasp.
+- The soft PCS arm has another signature: bandwidths at the floor, resampling 0.4-0.8 even on facing
+  starts, and facing at 44 and 41 of 64. Its facing reach of 0.64-0.69 m sits at its workspace's p90.
+- Causation would need solves, for example the far cells with the swarm drawn elsewhere. That is a
+  diagnostic only, and it is Thomas's call.
