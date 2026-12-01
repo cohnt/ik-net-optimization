@@ -47,9 +47,9 @@ STAGES = {   # stage -> (targets, guesses, wall, robots, tasks, rules)
     "PILOT": (16, 4, 180.0, ("panda", "iiwa", "screw7_p050", "soft12"), TASKS, RULES),
     # the pilot at the record's grid, 60 x 8 (Thomas, 2026-12-01: "the full grid as it stands")
     "FULL": (60, 8, 180.0, ("panda", "iiwa", "screw7_p050", "soft12"), TASKS, RULES),
-    # SuperCloud plumbing check of FULL's tree (debug-gpu, one item): the soft PCS arm's composed
+    # SuperCloud plumbing check of FULL's tree (debug-gpu, one item per robot): the soft PCS arm's composed
     # map, learned arm, AL-SVGD with the clearances backend; never a measurement.
-    "SCSMOKE": (1, 1, 60.0, ("soft12",), ("pose",), ("facing",)),
+    "SCSMOKE": (1, 1, 60.0, ("panda", "soft12"), ("pose",), ("facing",)),
     # plumbing only: the GPU / CUDA-graph mobile path (uncovered locally) on a rigid arm, the
     # screw arm's grasp and the soft PCS arm's composed map; never a measurement.
     "SMOKE": (2, 2, 60.0, ("panda", "screw7_p050", "soft12"), None, ("facing",)),
