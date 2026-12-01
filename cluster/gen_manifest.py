@@ -5197,6 +5197,33 @@ def stage_PILLAR():
     return items
 
 
+OBSTV64R_ITEMS = "obstv64_rerun_items.txt"
+
+
+def stage_OBSTV64R(full=False):
+    """Rung 64's AL-SVGD items re-run under the per-target warm-up fix (90d674b).
+
+    OBSTV rung 64 raised in 496 AL-SVGD cells: a shard's targets differ in obstacle structure, the
+    warm-up compiled the fused step on its first target only, and FreezeSvgdSteps then refused the
+    others (`_warm_up_svgd_arms`). OBSTV64R is the 46 shards holding an error cell, listed in
+    cluster/obstv64_rerun_items.txt (every shard whose own summary counts a fail_reason "error";
+    shard k holds targets k, k+24, k+48); OBSTV64RF is all 384 rung-64 AL-SVGD shards. Both are
+    the committed OBSTV lines VERBATIM -- same ids and tags -- so a re-run shard merges with the
+    untouched ones of its run (the merger does not match on commit). Before submitting, each
+    re-run item's old result dirs are moved aside on the cluster: a resume across commits is
+    refused, and the old JSONL would otherwise stop the item."""
+    if full:
+        ids = {it["id"] for it in _committed_items("OBSTV")
+               if it["id"].startswith("sc_OBSTV64_") and _svgd_flag(it["args"], "--solver") == "svgd"}
+    else:
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, OBSTV64R_ITEMS)) as fh:
+            ids = {line.strip() for line in fh if line.strip() and not line.startswith("#")}
+    items = _committed_items("OBSTV", ids)
+    assert {it["id"] for it in items} == ids, sorted(ids - {it["id"] for it in items})[:3]
+    return items
+
+
 def retag(items, prefix):
     """Rewrite every item's tag and id with `prefix`, leaving the grid untouched.
 
@@ -7388,7 +7415,7 @@ def main():
                                  "ANALYTIC", "ANALYTIC_NLOPT", "ANALYTIC_CPP", "ANALYTIC_SMOKE",
                                  "ANALYTIC_SVGD", "ANALYTIC_SVGD_SMOKE",
                                  "CVAE", "CVAE_SVGD", "CVAESMOKE", "CVAESMOKE_SVGD",
-                                 "CVAEF", "CVAEF_SVGD", "OBST", "OBSTV", "PILLAR",
+                                 "CVAEF", "CVAEF_SVGD", "OBST", "OBSTV", "OBSTV64R", "OBSTV64RF", "PILLAR",
                                  "SCREWREDO", "SCREWREDO_NLOPT", "SCREWREDO_SVGD",
                                  "A", "B", "B2", "B3",
                                    "C", "D", "Dbase", "E", "F", "F2", "F3", "G", "H", "FIN"])
@@ -7548,6 +7575,8 @@ def main():
              "PAPER": lambda: stage_PAPER(),
              "OBST": lambda: stage_OBST(),
              "OBSTV": lambda: stage_OBST("OBSTV"),
+             "OBSTV64R": lambda: stage_OBSTV64R(),
+             "OBSTV64RF": lambda: stage_OBSTV64R(full=True),
              "PILLAR": lambda: stage_PILLAR(),
              "ANALYTIC": lambda: stage_ANALYTIC("ANALYTIC"),
              "ANALYTIC_NLOPT": lambda: stage_ANALYTIC("ANALYTIC_NLOPT"),

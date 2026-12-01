@@ -318,7 +318,30 @@ def checks_manifests():
                   and "pin4s2" not in a[a.index("--tag") + 1] for _, _, a in items.values()))
 
 
-GROUPS = {"fast": [checks_reporter, checks_manifests]}
+def _lines(path):
+    with open(path) as fh:
+        return [l.rstrip("\n") for l in fh if l.strip() and not l.startswith("#")]
+
+
+def checks_rerun_manifests():
+    ## The rung-64 AL-SVGD re-run (warm-up fix 90d674b): OBSTV's own lines, verbatim, same ids and
+    ## tags, so the re-run shards merge with the untouched ones; partial = the listed error shards.
+    cl = os.path.join(REPO, "cluster")
+    obstv = _lines(os.path.join(cl, "manifest_stageOBSTV.txt"))
+    part = _lines(os.path.join(cl, "manifest_stageOBSTV64R.txt"))
+    full = _lines(os.path.join(cl, "manifest_stageOBSTV64RF.txt"))
+    listed = _lines(os.path.join(cl, "obstv64_rerun_items.txt"))
+    want_full = [l for l in obstv if l.startswith("sc_OBSTV64_") and " --solver svgd " in l]
+    check("OBSTV64RF is every rung-64 AL-SVGD line of OBSTV, verbatim and in OBSTV's order",
+          full == want_full and len(full) == 384, (len(full), len(want_full)))
+    check("OBSTV64R is OBSTV64RF's lines for exactly the listed shards, verbatim and in order",
+          part == [l for l in full if l.split("|", 1)[0] in set(listed)], len(part))
+    check("OBSTV64R: 46 listed shards, each a rung-64 AL-SVGD id, none repeated",
+          len(listed) == 46 == len(set(listed)) == len(part)
+          and all(i.startswith("sc_OBSTV64_") and "_svgd_" in i for i in listed), len(listed))
+
+
+GROUPS = {"fast": [checks_reporter, checks_manifests, checks_rerun_manifests]}
 
 
 def main():
