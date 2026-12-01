@@ -6,7 +6,8 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
 
 ## Items
 
-`python cluster/csail/gen_mobile_manifest.py {smoke,pilot,full} -o cluster/csail/manifest_mb_<stage>.txt`
+`python cluster/csail/gen_mobile_manifest.py {smoke,pilot} -o cluster/csail/manifest_mb_<stage>.txt`
+(FULL and SCSMOKE go to `cluster/manifest_mb_<stage>.txt`, where SuperCloud's submitters read them)
 (committed outputs; regenerate, never hand-edit).
 - Each item is a record item with the scene swapped. IPOPT is stage REMEASURE's run (both arms in one
   process). AL-SVGD is the pin, R29 `pin4` / R30 `pin4kq`, with the kernel `bcz` (learned) / `bq` (joint
@@ -27,6 +28,26 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   shard at or under about 4 h, inside the 8 h ITEM_TIMEOUT.
 - The mobile shard/merge path is a verified no-op. `cluster/verify_sharding.sh` was run with the
   mobile flags (Panda pose, uniform, IPOPT, 2 x 2, 2 shards): every record is identical.
+
+## FULL on SuperCloud volta (Thomas, 2026-12-01: "Proceed"; this stage only)
+
+- **Why volta:** the pilot's CSAIL concurrency (about 1.2 GPUs) would take weeks and run into CSAIL's
+  Dec 7 maintenance. This overrides the 2026-11-25 "not volta" ruling for FULL only.
+- **Hardware:** all 304 items run on V100, and no pilot (3090) row is mixed in. The 180 s clock binds
+  many far-start rows, so success there depends on the hardware.
+- **Tree:** `~/learned-ik-mb`, made with `bash cluster/make_tree.sh learned-ik-mb`. Its venv, drake
+  and sysdeps link read-only into `~/learned-ik` (obstacles' tree; never stage into it). Job prefix
+  `mb`. Remove the tree only with Tommy's OK.
+- **Stage:** `SC_ROOT=learned-ik-mb bash cluster/stage_code.sh`. Its iiwa lemon-haze line is
+  irrelevant here, since FULL uses `n4`.
+- **Smoke** (debug-gpu, one item, about 20 min):
+  `JOB_ENV="LEARNED_IK_ROOT=\$HOME/learned-ik-mb MANIFEST=cluster/manifest_mb_scsmoke.txt PROCS=2 MPS=0"
+  SC_ROOT=learned-ik-mb bash cluster/submit_job.sh cluster/run_items.sh -g volta:2 -s 40 -q debug-gpu -T 0:30:00`
+- **Submit** (4 nodes, chained behind OBSTV64RF, as the orchestrator set it):
+  `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=90:00:00 DEPENDENCY=afterany:6371425:6371426:6371427:6371428
+  bash cluster/submit_bench.sh manifest_mb_full.txt 4`
+- **Reports to the orchestrator:** the job IDs; a first-hour V100 rate with a revised projection;
+  an alert if the projection passes 800 GPU-h or ends after Dec 7 12:00.
 
 ## Hardware (one kind for the whole campaign)
 

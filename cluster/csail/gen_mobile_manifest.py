@@ -10,6 +10,11 @@ starts, seed 1, shelf-contained targets (fingertips for pose).
 
     python cluster/csail/gen_mobile_manifest.py smoke -o cluster/csail/manifest_mb_smoke.txt
     python cluster/csail/gen_mobile_manifest.py pilot -o cluster/csail/manifest_mb_pilot.txt
+    python cluster/csail/gen_mobile_manifest.py full -o cluster/manifest_mb_full.txt        # SC volta
+    python cluster/csail/gen_mobile_manifest.py scsmoke -o cluster/manifest_mb_scsmoke.txt  # SC debug-gpu
+
+FULL runs on SuperCloud volta (Thomas, 2026-12-01, this stage only), so its manifest sits where
+cluster/submit_bench.sh reads one (`cluster/<basename>`); the run_items.sh format is shared.
 
 Tags (= item ids) start with `mb_<STAGE>_`; `scripts/report_mobile.py --prefix mb_PILOT_` reads them.
 """
@@ -42,6 +47,9 @@ STAGES = {   # stage -> (targets, guesses, wall, robots, tasks, rules)
     "PILOT": (16, 4, 180.0, ("panda", "iiwa", "screw7_p050", "soft12"), TASKS, RULES),
     # the pilot at the record's grid, 60 x 8 (Thomas, 2026-12-01: "the full grid as it stands")
     "FULL": (60, 8, 180.0, ("panda", "iiwa", "screw7_p050", "soft12"), TASKS, RULES),
+    # SuperCloud plumbing check of FULL's tree (debug-gpu, one item): the soft PCS arm's composed
+    # map, learned arm, AL-SVGD with the clearances backend; never a measurement.
+    "SCSMOKE": (1, 1, 60.0, ("soft12",), ("pose",), ("facing",)),
     # plumbing only: the GPU / CUDA-graph mobile path (uncovered locally) on a rigid arm, the
     # screw arm's grasp and the soft PCS arm's composed map; never a measurement.
     "SMOKE": (2, 2, 60.0, ("panda", "screw7_p050", "soft12"), None, ("facing",)),
@@ -62,6 +70,8 @@ def items(stage):
         for task in (tasks or (SMOKE_TASK[robot],)):
             for rule in rules:
                 for combo, (arms, solver, solver_args) in COMBOS.items():
+                    if stage == "SCSMOKE" and combo != "svgdL":
+                        continue
                     tag = f"mb_{stage}_{robot}_{CHART[robot]}_{task}_{rule}_{combo}"
                     placement = ("--target-placement shelf --placement-point fingertips"
                                  if task == "pose" else "--target-placement shelf")
