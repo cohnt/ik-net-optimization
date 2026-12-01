@@ -41,8 +41,8 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
 - **Stage:** `SC_ROOT=learned-ik-mb bash cluster/stage_code.sh`. Its iiwa lemon-haze line is
   irrelevant here, since FULL uses `n4`.
 - **Smoke** (debug-gpu, one item, about 20 min):
-  `JOB_ENV="LEARNED_IK_ROOT=\$HOME/learned-ik-mb MANIFEST=cluster/manifest_mb_scsmoke.txt PROCS=2 MPS=0"
-  SC_ROOT=learned-ik-mb bash cluster/submit_job.sh cluster/run_items.sh -g volta:2 -s 40 -q debug-gpu -T 0:30:00`
+  `JOB_ENV="LEARNED_IK_ROOT=\$HOME/learned-ik-mb MANIFEST=cluster/manifest_mb_scsmoke2.txt PROCS=2 MPS=0 ITEM_TIMEOUT=1800 PYTHONFAULTHANDLER=1"
+  SC_ROOT=learned-ik-mb bash cluster/submit_job.sh cluster/run_items.sh -g volta:2 -s 40 -q debug-gpu -T 0:40:00` (ITEM_TIMEOUT: run_items will not claim with less than ITEM_TIMEOUT + 300 s of job wall left)
 - **Submit** (4 nodes, chained behind OBSTV64RF, as the orchestrator set it):
   `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=90:00:00 DEPENDENCY=afterany:6371425:6371426:6371427:6371428
   bash cluster/submit_bench.sh manifest_mb_full.txt 4`

@@ -11,7 +11,7 @@ starts, seed 1, shelf-contained targets (fingertips for pose).
     python cluster/csail/gen_mobile_manifest.py smoke -o cluster/csail/manifest_mb_smoke.txt
     python cluster/csail/gen_mobile_manifest.py pilot -o cluster/csail/manifest_mb_pilot.txt
     python cluster/csail/gen_mobile_manifest.py full -o cluster/manifest_mb_full.txt        # SC volta
-    python cluster/csail/gen_mobile_manifest.py scsmoke -o cluster/manifest_mb_scsmoke.txt  # SC debug-gpu
+    python cluster/csail/gen_mobile_manifest.py scsmoke -o cluster/manifest_mb_scsmoke2.txt  # SC debug-gpu (2: a fresh state dir; the first left a dead claim)
 
 FULL runs on SuperCloud volta (Thomas, 2026-12-01, this stage only), so its manifest sits where
 cluster/submit_bench.sh reads one (`cluster/<basename>`); the run_items.sh format is shared.
