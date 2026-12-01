@@ -77,3 +77,12 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
 `python scripts/report_mobile.py --prefix mb_PILOT_` gives success, McNemar against the proposed,
 cost on shared cells, wall, time-matched, stops and start reach per robot x task x rule. Read the cap
 check before calling any loss. The verdict "harder" is defined in `docs/notes-mobile-base.md`.
+
+## SuperCloud log (FULL)
+
+| when | job | what | state |
+| --- | --- | --- | --- |
+| 2026-12-01 16:08 | 6371788 | SCSMOKE (soft PCS only), debug-gpu, 30 min | COMPLETED, ran nothing: the claim guard needs ITEM_TIMEOUT + 300 s of wall |
+| 2026-12-01 16:10 | 6371847 | the same, ITEM_TIMEOUT=1200, d-7-5-1 | FAILED: the item sat silent after target sampling for 20 min (status 124); cause unknown, did not recur |
+| 2026-12-01 16:38 | 6371952 | scsmoke2 (Panda + soft PCS), ITEM_TIMEOUT=1800, d-7-1-1 | COMPLETED 5m32s: Panda 1/1; soft PCS 0/1 at its 60 s clock with the pilot's soft-facing failure signature; compile 24-28 s, warm-up 89-95 s; Drake 1.58.0 09bc913, torch 2.14.0+cu126 and scene 11fa63d0 as on CSAIL |
+| 2026-12-01 16:50 | 6371969-72 | mb_FULL_, 304 items, 4 x 1 volta node, PROCS=2, MPS=0, 90 h wall, afterany OBSTV64RF 6371425-28, staged f80842a | PENDING (Dependency); ~550 GPU-h, ~70-80 h, end ~Dec 5 |
