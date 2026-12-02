@@ -214,3 +214,55 @@ The zero is AL-SVGD's.
   starts, and facing at 44 and 41 of 64. Its facing reach of 0.64-0.69 m sits at its workspace's p90.
 - Causation would need solves, for example the far cells with the swarm drawn elsewhere. That is a
   diagnostic only, and it is Thomas's call.
+
+## The runaway-coupling smoke (stage `mb_SVGDV_`, 2026-12-02)
+
+Thomas, 2026-12-01: hold FULL, and smoke three opt-in AL-SVGD settings and their full 2^3 factorial
+on the mobile far rows and on the fixed-base record rows (inertness). Defaults are unchanged:
+- R `svgd_resample=drop`;
+- B `svgd_bandwidth_particles=in_range`;
+- C `svgd_runaway_check=step`.
+
+Manifests come from `cluster/gen_svgd_variants_manifest.py` and the readout from
+`python scripts/report_svgd_variants.py`. Everything ran on SuperCloud V100s, about 87 GPU-h, read
+against the same-run `base`.
+
+**Mobile** (learned + AL-SVGD, 16 cells per row, 180 s). The far rows are uniform and home starts,
+208 cells; screw grasp home is out, because its base item segfaulted. The controls are facing starts,
+112 cells.
+
+| arm | far rows | McNemar vs base | facing controls |
+| --- | --- | --- | --- |
+| base | 61 | | 109 |
+| R | 42 | +0 -19 | 96 (-13, p 2e-4) |
+| B | 98 | +44 -7, p 1e-7 | 112 |
+| **C** | **148** | **+94 -7, p 1.5e-20** | **112** |
+| RB / RC / BC / RBC | 83 / 91 / 104 / 95 | | 103 / 107 / 112 / 109 |
+
+- C takes iiwa pose uniform 0 -> 16, Panda pose uniform 1 -> 16, screw grasp and pose uniform
+  0 -> 16 and 0 -> 15, and soft PCS pose uniform 0 -> 9 (clock-bound).
+- Home rows mostly stay clock-bound.
+- B rescues only the iiwa and the Panda.
+- R empties the swarm, and the solve returns nothing.
+- No combination beats C alone.
+
+**Particle lives** (base, far rows): the runaway hazard is 95.6 per 1000 steps for particles born
+inside the chart's workspace and 87.0 for those born outside. Reach at the draw does not select
+runaways; that fits the coupling reading (C removes runaways before they set the median bandwidth).
+It is an interpretation, not a test.
+
+**Fixed-base inertness** (R29 `pin4` and R30 `pin4kq`, 16 rows, 480 cells each):
+- Success: B, C and BC are +0 -0 on every row except screw grasp `pin4kq`, which is clock-bound:
+  C 460 vs base 463, p 0.55. That base reproduces R30 exactly (463, 17 clock stops).
+- Cost on shared cells: inside the 0.94-1.10 band for every arm and row.
+- Wall:
+  - B: inert.
+  - C on learned: 1.58-1.81x on the rigid rows, 1.27-1.29x on soft PCS.
+  - C on joint space: inert.
+  - The cause is the implementation: an extra flow decode outside the CUDA graph, and a host sync per
+    inner step (`src/svgd/solver.py`, the `every_step` block). It is fixable without changing what is
+    computed.
+
+**Recommendation (to Thomas): C alone.** Adopting it into the pin, and the wall fix, are his call.
+B is the inert fallback, with about half the rescue. R is not fielded.
+
