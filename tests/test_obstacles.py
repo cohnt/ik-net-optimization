@@ -51,6 +51,7 @@ GOLDEN_PREFIX = {
     "iiwa/mug": "e8f8de49adba", "iiwa/pose": "3a1c302e3626",
     "screw7_p050/mug": "48e42ac398bd", "screw7_p050/pose": "6a0cb1658654",
     "soft12/mug": "414394e0409a", "soft12/pose": "f034ae3a9859",
+    "cusp7/mug": "0a23e9e9cace", "cusp7/pose": "47794748fa9b",
 }
 FAR_FREE = np.array([2.0, 2.0, 1.0])
 
@@ -459,7 +460,7 @@ def test_pillars_clear_shelves_and_tables():
                         assert p.distance >= -1e-9, (name, k, nm, p.distance)
 
 
-def test_pillar_scenes_build(robots=("panda", "iiwa", "screw7_p050", "soft12"),
+def test_pillar_scenes_build(robots=("panda", "iiwa", "screw7_p050", "soft12", "cusp7"),
                              scenes=(PILLAR_SCENES[1],)):
     for robot in robots:
         for scene in scenes:
@@ -495,7 +496,7 @@ GROUPS = {
              for robot in ("panda", "iiwa", "screw7_p050")
              for task in ("mug", "pose")]
             + [partial(test_pillar_scenes_build,
-                       ("panda", "iiwa", "screw7_p050", "soft12"), PILLAR_SCENES)],
+                       ("panda", "iiwa", "screw7_p050", "soft12", "cusp7"), PILLAR_SCENES)],
 }
 
 

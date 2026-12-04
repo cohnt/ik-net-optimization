@@ -205,7 +205,7 @@ for _spec in _GVS_RUNGS.values():
 
 ## The pillar rungs (src/obstacles/pillars.py), generated for the four record robots only.
 PILLAR_SCENES = ("pillars_r040", "pillars_r080", "pillars_r120")
-PILLAR_ROBOTS = ("panda", "iiwa", "screw7_p050", "soft12")
+PILLAR_ROBOTS = ("panda", "iiwa", "screw7_p050", "soft12", "cusp7")
 
 
 def SceneFile(robot, task, scene="hardened"):

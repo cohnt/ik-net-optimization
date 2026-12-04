@@ -15,7 +15,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"
 
 from src.obstacles.pillars import PILLAR_HEIGHT, PILLAR_RADII, PillarCentres, PillarSceneName
 
-RECORD_ROBOTS = ("panda", "iiwa", "screw7_p050", "soft12")
+RECORD_ROBOTS = ("panda", "iiwa", "screw7_p050", "soft12", "cusp7")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 
 

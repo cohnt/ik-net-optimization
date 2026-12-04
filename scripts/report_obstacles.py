@@ -39,7 +39,14 @@ from report_time_matched import portfolio_stats  # noqa: E402
 
 NO_VERDICT_CELLS = 24
 ROBOTS = [("panda", "n6"), ("iiwa", "n4"), ("screw7_p050", "n6"), ("soft12", "n6")]
-ROBOT_NAME = {"panda": "Panda", "iiwa": "iiwa", "screw7_p050": "screw", "soft12": "soft PCS"}
+ROBOT_NAME = {"panda": "Panda", "iiwa": "iiwa", "screw7_p050": "screw", "soft12": "soft PCS",
+              "cusp7": "cusp"}
+#: The cuspidal arm joined later under its own stage tokens (OBSTC, PILLARC), and only to the two
+#: families that exist for it. Its row is listed only when some run of it is on disk, so a tree
+#: without cusp results prints exactly what it printed before.
+CUSP = ("cusp7", "n6")
+CUSP_PREFIX = {"OBSTV": lambda label: f"sc_OBSTC{label}_",
+               "PILLAR": lambda label: f"sc_PILLARC{label}_"}
 TASKS = [("mugshelf", "grasp"), ("posetip", "pose")]
 FAMILIES = {
     "OBST": [(f"{n}", f"sc_OBST{n}_") for n in (0, 8, 16, 32, 64)],
@@ -205,16 +212,30 @@ def fmt(x, spec):
     return "missing" if x is None else format(x, spec)
 
 
+def robots_for(root, family):
+    """The family's rows: the four record robots, plus cusp7 when any cusp run of it exists."""
+    robots = [(r, rung, None) for r, rung in ROBOTS]
+    if family in CUSP_PREFIX:
+        for label, _ in FAMILIES[family]:
+            if any(load_run(root, tag_of(CUSP_PREFIX[family](label), CUSP[0], CUSP[1], t, k))
+                   for t, _n in TASKS for k in ("svgd", "svgdkq", "ipopt")):
+                robots.append((CUSP[0], CUSP[1], CUSP_PREFIX[family]))
+                break
+    return robots
+
+
 def build(root, families, n_perm, seed):
     """{family: {(robot, task): {rung label: dict(runs, an, diag)}}}; refuses on any bad pairing."""
     rng = np.random.default_rng(seed)
     data = {}
     for family in families:
         rows = {}
-        for robot, rung in ROBOTS:
+        for robot, rung, cusp_prefix in robots_for(root, family):
             for task, _ in TASKS:
                 by_rung = {}
                 for label, prefix in FAMILIES[family]:
+                    if cusp_prefix is not None:
+                        prefix = cusp_prefix(label)
                     runs = {k: load_run(root, tag_of(prefix, robot, rung, task, k))
                             for k in ("svgd", "svgdkq", "ipopt")}
                     check_row(prefix, robot, rung, task, runs)
