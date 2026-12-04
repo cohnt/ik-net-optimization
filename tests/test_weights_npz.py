@@ -61,8 +61,9 @@ def _scale(patches):
 
 
 def test_npz_roundtrip_and_object_arrays_refused():
-    sd = {"a.weight": torch.randn(3, 4, dtype=torch.float64), "b": torch.arange(5),
-          "c": torch.tensor(2.5, dtype=torch.float32)}
+    # on the CPU explicitly: on a GPU host ikflow sets CUDA as torch's default device, and LoadStateDictNpz returns CPU
+    sd = {"a.weight": torch.randn(3, 4, dtype=torch.float64, device="cpu"), "b": torch.arange(5, device="cpu"),
+          "c": torch.tensor(2.5, dtype=torch.float32, device="cpu")}
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "x.npz")
         SaveStateDictNpz(path, sd)
