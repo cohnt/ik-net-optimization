@@ -16,6 +16,7 @@ source "$ROOT/repo/cluster/verify_staged_tree.sh" || exit 1; lik_job_check "$ROO
 OUT="$ROOT/results/mobile_probe_report"
 mkdir -p "$OUT"; rm -f "$OUT/DONE"
 "$ROOT/venv/bin/python" "$ROOT/repo/scripts/report_mobile_probe.py" --root "$ROOT/results" \
+    --logs "$ROOT"/state/manifest_mb_probe2/logs "$ROOT"/state/manifest_mb_probe3/logs \
     --json "$OUT/report.json" > "$OUT/report.txt" 2>&1
 rc=$?
 echo "rc=$rc $(date -Is) $(hostname)" > "$OUT/DONE"

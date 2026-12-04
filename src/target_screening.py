@@ -18,6 +18,7 @@ check: that one runs on the solve scene with no target mug present at all, and c
 """
 
 import os
+import time
 from dataclasses import dataclass
 
 from pydrake.geometry import SceneGraph  # noqa: F401  (documents what BuildEnv returns)
@@ -333,9 +334,23 @@ def SampleShelfTargets(n, draw, collision_free, target_pose, regions=None, scree
     stats = dict(drawn=0, collision_rejected=0, containment_rejected=0,
                  penetration_rejected=0, accepted=0)
     consecutive = 0
+    ## Opt-in running tally (the mobile geometry probe): with LIK_TARGET_TALLY_SECONDS=T set,
+    ## one line every ~T s, so an item killed while still sampling still reports its draws,
+    ## acceptances and draw rate.  Unset (every benchmark run): no clock reads, no output.
+    tally = float(os.environ.get("LIK_TARGET_TALLY_SECONDS", "0") or 0)
+    t0 = time.monotonic()
+    t_next = t0 + tally
     while len(qs) < n:
         q = draw()
         stats["drawn"] += 1
+        if tally > 0 and stats["drawn"] % 1000 == 0 and time.monotonic() >= t_next:
+            t_next += tally
+            el = time.monotonic() - t0
+            print("target tally %s: %.0f s, %d drawn, %d accepted (%d collision, %d shelf, "
+                  "%d penetrating), %.0f draws/s"
+                  % (label or "SampleShelfTargets", el, stats["drawn"], stats["accepted"],
+                     stats["collision_rejected"], stats["containment_rejected"],
+                     stats["penetration_rejected"], stats["drawn"] / el), flush=True)
         rejected = None
         if not collision_free(q):
             rejected = "collision_rejected"
@@ -366,6 +381,8 @@ def SampleShelfTargets(n, draw, collision_free, target_pose, regions=None, scree
             progress.update(1)
     if progress is not None:
         progress.close()
+    if tally > 0:   # opt-in only, so every benchmark run's recorded target_stats is unchanged
+        stats["sampling_seconds"] = time.monotonic() - t0
     stats["accept_rate"] = stats["accepted"] / max(stats["drawn"], 1)
     survived = stats["drawn"] - stats["collision_rejected"]
     stats["accept_rate_of_collision_free"] = stats["accepted"] / max(survived, 1)

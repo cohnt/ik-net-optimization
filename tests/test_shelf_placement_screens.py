@@ -389,6 +389,39 @@ def test_rejection_guard_trips_with_a_useful_message():
     print("PASS the rejection guard trips and says what was rejected and why")
 
 
+def test_target_tally_is_opt_in():
+    """LIK_TARGET_TALLY_SECONDS (the mobile geometry probe's) only prints and records; unset,
+    the sampler's output and recorded stats are exactly as before."""
+    import contextlib
+    import io
+
+    def run(env):
+        old = os.environ.pop("LIK_TARGET_TALLY_SECONDS", None)
+        if env is not None:
+            os.environ["LIK_TARGET_TALLY_SECONDS"] = env
+        try:
+            rng = np.random.default_rng(0)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                qs, stats = SampleShelfTargets(
+                    3, draw=lambda: rng.uniform(0, 1, 7),
+                    collision_free=lambda q: q[0] < 0.001, target_pose=None, label="tally")
+            return qs, stats, buf.getvalue()
+        finally:
+            os.environ.pop("LIK_TARGET_TALLY_SECONDS", None)
+            if old is not None:
+                os.environ["LIK_TARGET_TALLY_SECONDS"] = old
+
+    qs0, st0, out0 = run(None)
+    qs1, st1, out1 = run("1e-9")
+    assert out0 == "" and "sampling_seconds" not in st0
+    assert all(np.array_equal(a, b) for a, b in zip(qs0, qs1))
+    assert {k: v for k, v in st1.items() if k != "sampling_seconds"} == st0
+    assert st1["sampling_seconds"] > 0 and st0["drawn"] > 1000
+    assert out1.count("target tally tally:") == st0["drawn"] // 1000, out1
+    print("PASS the target tally is opt-in and leaves the stream and the stats unchanged")
+
+
 GROUPS = {"fast": [test_region_table_matches_scene_welds,
                    test_hardened_scenes_have_no_bin_or_decorative_mugs,
                    test_soft_rungs_have_no_separate_nobin_scene,
@@ -402,7 +435,8 @@ GROUPS = {"fast": [test_region_table_matches_scene_welds,
                    test_screen_ignores_robot_pairs,
                    test_containment_points_agree_across_robots,
                    test_free_placement_reproduces_the_legacy_stream,
-                   test_rejection_guard_trips_with_a_useful_message]}
+                   test_rejection_guard_trips_with_a_useful_message,
+                   test_target_tally_is_opt_in]}
 
 
 def main():
