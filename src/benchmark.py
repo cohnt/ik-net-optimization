@@ -364,7 +364,7 @@ def scene_model_files(yaml_file):
     return files
 
 
-def scene_fingerprint(yaml_file, extra_models=()):
+def scene_fingerprint(yaml_file, extra_models=(), extra_payload=None):
     """sha1 over the directives YAML text and the text of every model file it references.
 
     WHY, in one sentence: `grid_hash` hashes only the sampled q's, so a run on a scene with
@@ -375,6 +375,11 @@ def scene_fingerprint(yaml_file, extra_models=()):
 
     `extra_models` are model files the experiment appends in memory -- the grasp task's
     target mug, which `GenerateDiagramWithMug` adds per target and no YAML names.
+
+    `extra_payload` (bytes) is for scene content no file holds -- the per-target obstacle
+    centres (`src/obstacles/per_target.ObstacleFingerprintPayload`).  None leaves the digest
+    byte-identical to what it was before obstacles existed (every record fingerprint).  Pillar
+    scenes need no payload: their YAML and SDFs are hashed like any scene file.
     """
     h = hashlib.sha1()
     with open(yaml_file, "rb") as f:
@@ -383,6 +388,8 @@ def scene_fingerprint(yaml_file, extra_models=()):
         h.update(b"\0" + os.path.basename(path).encode() + b"\0")
         with open(path, "rb") as f:
             h.update(f.read())
+    if extra_payload is not None:
+        h.update(b"\0payload\0" + bytes(extra_payload))
     return h.hexdigest()
 
 
@@ -683,6 +690,15 @@ def start_diagnostics(program, q_init):
         out["start_q_error"] = _finite(np.max(np.abs(q0[:n] - q_ref[:n])))
     except Exception:
         out["start_q_error"] = None
+    ## The program's own collision criterion at the start, on the program's own scene: the
+    ## guesses are drawn on the base scene, so with welded obstacles a start can already
+    ## violate it.  `q0_plant` is the PLANT vector (the soft arm's configuration is strains).
+    try:
+        q0_plant = np.asarray(program.VarsToConfigAndQ(x0)[1], dtype=float)
+        out["start_collision_value"] = _finite(
+            np.asarray(program.collision_free_constraint_eval.Eval(q0_plant)).flatten()[0])
+    except Exception:
+        out["start_collision_value"] = None
     if hasattr(program, "z"):
         try:
             out["start_z_norm"] = _finite(
@@ -821,29 +837,39 @@ class Arm:
 
 def _warm_up_svgd_arms(arms, targets, guesses, cells, metadata):
     """Before the first timed cell: for every arm whose program runs the svgd solver, build
-    the program of the grid's FIRST cell and run `WarmUpSvgdStep` on it -- the first
-    evaluations and, under `svgd_compile` / `svgd_cuda_graph`, the compile of every
-    stage and the capture of every CUDA graph that arm's (N, dtype, method, program
-    structure) uses -- then FREEZE the step cache (`fused.FreezeSvgdSteps`), so a compile
-    or a capture inside a timed cell raises instead of eating its clock. The script-level
-    `sampler.WarmUpSvgdStep()` warms the sampler's structure only, which on the grasp task
-    is not an arm's. The seconds land in `metadata["svgd_warmup_seconds"]` per arm."""
+    the program of the first cell of EVERY TARGET in `cells` and run `WarmUpSvgdStep` on
+    it -- the first evaluations and, under `svgd_compile` / `svgd_cuda_graph`, the compile
+    of every stage and the capture of every CUDA graph that arm's (N, dtype, method,
+    program structure) uses -- then FREEZE the step cache (`fused.FreezeSvgdSteps`), so a
+    compile or a capture inside a timed cell raises instead of eating its clock.
+
+    Every target, not only the first cell's: a target's program can have its own
+    structure. Stage OBSTV (2026-12-01) found it at 64 obstacles per target, where the
+    obstacle draw falls short of its count on a few targets (`short_targets`) and their
+    collision structure differs; warming on the first cell alone left those targets with
+    no graphed step, and all their cells ended `fail_reason="error"` in ~2 s. A target
+    whose structure is already cached costs one program build and a reuse, not a compile.
+    The script-level `sampler.WarmUpSvgdStep()` warms the sampler's structure only, which
+    on the grasp task is not an arm's. The seconds land in
+    `metadata["svgd_warmup_seconds"]` per arm, summed over its targets."""
     if not arms or not targets:
         return
     ## Every benchmark script records its `--solver` in the metadata; nothing is built for
     ## a Drake-solver run (a first-cell program per arm would be seconds of wasted setup).
     if metadata is None or metadata.get("solver") != "svgd":
         return
-    first = sorted(cells)[0] if cells else (0, 0)
-    ti, gi = first
+    firsts = {}
+    for ti, gi in sorted(cells) if cells else [(0, 0)]:
+        firsts.setdefault(ti, gi)
     seconds, compiled = {}, False
     for arm in arms:
-        program = arm.make_program(targets[ti], guesses[ti][gi], (ti, gi))
-        opts = getattr(program, "options", None)
-        if getattr(opts, "which_solver", None) != "svgd":
-            continue
-        seconds[arm.name] = float(program.WarmUpSvgdStep())
-        compiled |= bool(opts.svgd_compile)
+        for ti, gi in sorted(firsts.items()):
+            program = arm.make_program(targets[ti], guesses[ti][gi], (ti, gi))
+            opts = getattr(program, "options", None)
+            if getattr(opts, "which_solver", None) != "svgd":
+                break
+            seconds[arm.name] = seconds.get(arm.name, 0.0) + float(program.WarmUpSvgdStep())
+            compiled |= bool(opts.svgd_compile)
     if compiled:
         from src.svgd.fused import FreezeSvgdSteps
         FreezeSvgdSteps()

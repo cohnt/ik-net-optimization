@@ -170,12 +170,14 @@ _MKEY=$(sha256sum < "$NEWDIR/$NAME.sha256" | cut -d' ' -f1)
 mkdir -p "$SDIR/by-manifest"
 for _x in sha256 commit large; do cp "$NEWDIR/$NAME.$_x" "$SDIR/by-manifest/$_MKEY.$_x"; mv -f "$NEWDIR/$NAME.$_x" "$SDIR/$NAME.$_x"; done
 rmdir "$NEWDIR" 2>/dev/null || true
+## No `du -sh` of the tree: du over a SuperCloud tree can hang for hours (2026-12-01, ~5 h after a
+## completed stage). The checkpoint report is informational and time-boxed; lik_laptop_check below
+## is the real verification.
 sc_run "echo $COMMIT > ~/$SC_ROOT/$STAGE_SUBDIR/.staged-commit
 echo 'staged commit:' \$(cat ~/$SC_ROOT/$STAGE_SUBDIR/.staged-commit)
-du -sh ~/$SC_ROOT/$STAGE_SUBDIR
 IIWA=~/$SC_ROOT/repo/models/iiwa14/iiwa14__lemon-haze-7__global_step_4.25M.pkl
 if [ -f \"\$IIWA\" ]; then
-    echo \"iiwa checkpoint: \$(du -h \"\$IIWA\" | cut -f1)  sha256 \$(sha256sum \"\$IIWA\" | cut -c1-16)\"
+    echo \"iiwa checkpoint: \$(timeout 60 du -h \"\$IIWA\" | cut -f1)  sha256 \$(timeout 300 sha256sum \"\$IIWA\" | cut -c1-16)\"
 else
     echo 'ERROR: iiwa checkpoint did not arrive -- the iiwa arms cannot run' >&2
 fi"
