@@ -217,13 +217,16 @@ def SceneFile(robot, task, scene="hardened"):
     `nobin` that quietly measured `hardened` would be worse than no run at all.
     """
     spec = SCENES[(robot, task)]
-    if scene == "mobile":
+    from src.mobile_base.pillars import IsMobileScene
+    if IsMobileScene(scene):
         ## The mobile-base campaign's scenes (src/mobile_base/generate_scenes.py): one per
-        ## robot, shared by both tasks as the hardened ones are.
-        from src.mobile_base.generate_scenes import ROBOTS as _MOBILE
+        ## robot, shared by both tasks as the hardened ones are, plus its pillar rungs.
+        from src.mobile_base.generate_scenes import ROBOTS as _MOBILE, MobilePillarPath
         if robot not in _MOBILE:
-            raise SystemExit(f"--scene mobile: no mobile-base scene for {robot!r}")
-        return os.path.join(RepoDir(), _MOBILE[robot][1])
+            raise SystemExit(f"--scene {scene}: no mobile-base scene for {robot!r}")
+        if scene == "mobile":
+            return os.path.join(RepoDir(), _MOBILE[robot][1])
+        return os.path.join(RepoDir(), MobilePillarPath(robot, scene))
     if scene in PILLAR_SCENES:
         if robot not in PILLAR_ROBOTS:
             raise SystemExit("--scene %s: pillar scenes exist for %s only, not %r"
@@ -243,7 +246,8 @@ def RobotInstances(robot, task, scene="hardened"):
     """The model instances that ARE the robot in this scene: on a mobile base the platform
     (`mobile_base`) is robot too, so mug-vs-platform contact is the robot's, not the room's."""
     instances = tuple(SCENES[(robot, task)].robot_instances)
-    return instances + ("mobile_base",) if scene == "mobile" else instances
+    from src.mobile_base.pillars import IsMobileScene
+    return instances + ("mobile_base",) if IsMobileScene(scene) else instances
 
 
 class FloatingMugScreen:

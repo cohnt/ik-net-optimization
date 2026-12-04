@@ -394,7 +394,8 @@ def test_runaway_check_step_and_particle_log():
     N = 16
     base = dict(svgd_resample_q_max=1.0, svgd_particle_log=True)
     _, d0 = _run_fixed_steps(p, N, 3, **base)
-    _, d1 = _run_fixed_steps(p, N, 3, svgd_runaway_check="step", **base)
+    x1, d1 = _run_fixed_steps(p, N, 3, svgd_runaway_check="step", **base)
+    x4, d4 = _run_fixed_steps(p, N, 3, svgd_runaway_check="step_fused", **base)
     ## Under drop at q_max 1 rad every particle dies: the solve returns its designed NaN point
     ## (all_dead), which `run_cell`'s cost evaluation cannot take, so this one runs bare.
     p.options = replace(p.options, which_solver="svgd", svgd_n=N, svgd_kernel="q",
@@ -428,6 +429,14 @@ def test_runaway_check_step_and_particle_log():
     L = d2.particle_log
     check("particle log (drop): lives = N, deaths = drops",
           sum(L["lives"]) == N and sum(L["deaths"]) == d2.n_dropped, str(L))
+    ## `step_fused` reads the test off stage 1 instead of a separate decode: same masks, same
+    ## draws, so under the bitwise determinism contract (test_determinism) the same solve.
+    check("step_fused: the same solve as step (bitwise), one map evaluation per step fewer",
+          np.array_equal(x1, x4) and d4.n_resampled_step == d1.n_resampled_step
+          and d4.n_resampled == d1.n_resampled and d4.runaway_check == "step_fused"
+          and d4.particle_log == d1.particle_log,
+          f"|dx| {float(np.max(np.abs(x1 - x4)))}, redraws {d1.n_resampled_step} / "
+          f"{d4.n_resampled_step}")
     check("in_range / step recorded", d3.bandwidth_particles == "in_range"
           and d1.runaway_check == "step" and d0.runaway_check == "check"
           and d0.bandwidth_particles == "all")

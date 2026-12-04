@@ -13,8 +13,8 @@ Each check guards something that would otherwise fail silently:
 * the start rules not being reproducible per cell, leaving the base box, or the facing rule's
   stand-off not being ../codebase's.
 
-Tiers (tests/_tiers.py): `fast` only, ~1-2 min on one CPU core (it builds two Panda programs
-and one soft PCS program).
+Tiers (tests/_tiers.py): `fast` only, ~1-2 min on one CPU core (it builds two Panda programs,
+two soft PCS and four cusp7 programs).
 """
 
 import argparse
@@ -122,6 +122,62 @@ def test_base_slots_limits_and_planar_map():
     print("PASS base slots read from the plant, limits [-2, 2]^2 x [-2pi, 2pi], planar map exact")
 
 
+def test_mobile_pillar_scenes():
+    """The PROPOSED mobile pillar rule (src/mobile_base/pillars.py): each axis on the outward
+    normal of its unit, surface 0.05 m outside the outward opening; every scene builds with its
+    four pillars; and the D3 fact -- the home platform overlaps the +x unit's pillar on every
+    rung, while a base 0.4 m further out clears it."""
+    from src.mobile_base.pillars import (MOBILE_PILLAR_SCENES, MobilePillarCentres,
+                                         MobilePillarRadius)
+    from src.target_screening import SceneFile
+    for scene in MOBILE_PILLAR_SCENES:
+        r = MobilePillarRadius(scene)
+        c = MobilePillarCentres(r)
+        assert np.allclose(np.sort(np.abs(c), axis=1)[:, 0], 0.0, atol=1e-12)
+        assert np.allclose(np.abs(c).max(axis=1), 1.0 + 0.05 + r)
+        assert np.allclose(c[0], [1.05 + r, 0.0])           # the +x unit ("shelves") first
+    for scene in MOBILE_PILLAR_SCENES:
+        with HiddenPrints():
+            d = BuildEnv(None, SceneFile("iiwa", "pose", scene))
+        plant = d.GetSubsystemByName("plant")
+        for k in range(1, 5):
+            plant.GetModelInstanceByName(f"pillar{k}")
+        ctx = d.CreateDefaultContext()
+        pc = plant.GetMyContextFromRoot(ctx)
+        inst = plant.GetModelInstanceByName(G.MOBILE_MODEL)
+        slots = [plant.GetJointByName(j, inst).position_start() for j in G.BASE_JOINTS]
+        platform = set(plant.GetCollisionGeometriesForBody(
+            plant.GetBodyByName(G.PLATFORM_BODY, inst)))
+        pillar = set(plant.GetCollisionGeometriesForBody(
+            plant.GetBodyByName("pillar_link", plant.GetModelInstanceByName("pillar1"))))
+
+        def gap(base):
+            q = plant.GetPositions(pc)
+            q[slots] = base
+            plant.SetPositions(pc, q)
+            query = plant.get_geometry_query_input_port().Eval(pc)
+            ds = [p.distance for p in query.ComputeSignedDistancePairwiseClosestPoints(2.0)
+                  if {p.id_A, p.id_B} & platform and {p.id_A, p.id_B} & pillar]
+            return min(ds) if ds else math.inf
+        assert gap(np.array(G.HOME_BASE)) < 0, scene
+        assert gap(np.array(G.HOME_BASE) + [0.75, 0.0, 0.0]) > 0, scene
+    from src.mobile_base.harness import CheckMobileArgs, CheckMobileObstacles
+    from src.target_screening import MAX_CONSECUTIVE_REJECTIONS
+    ns = lambda **kw: argparse.Namespace(**{**dict(
+        scene="mobile_pillars_r080", base_start="facing", arms="numerical", guess_filter="none",
+        obstacles="none", max_target_rejections=MAX_CONSECUTIVE_REJECTIONS), **kw})
+    assert CheckMobileArgs(ns())
+    CheckMobileObstacles(ns(scene="mobile", obstacles="per_target"))
+    try:
+        CheckMobileObstacles(ns(obstacles="per_target"))
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("spheres accepted on a mobile pillar scene")
+    print("PASS mobile pillars: axes 1.05 + r out on each unit's normal, four per scene, the "
+          "home platform overlaps the +x pillar on every rung; spheres refused on pillar scenes")
+
+
 ## ------------------------------------ programs ---------------------------------------- ##
 
 def test_panda_calibration_is_base_invariant_and_matches_fixed_base():
@@ -163,6 +219,71 @@ def test_panda_learned_map_start_and_gradients():
     assert np.array_equal(J.VarsToQ(xj), v) and np.array_equal(J.Config(xj), v[J.ArmSlots()])
     print(f"PASS learned map: exact paired start, fibre property, AD vs FD rel {rel:.1e}; "
           f"joint space [b | q] lands in the plant's slots")
+
+
+def test_cusp_mobile_programs_end_to_end():
+    """cusp7 (the cuspidal arm) on the mobile base, pose and grasp, learned and joint space:
+    calibration spread over random bases and equality with the fixed-base offset, the learned
+    map's float and AutoDiffXd values, a native start per formulation, and every binding
+    evaluating finitely at it."""
+    from dataclasses import replace
+    from src.cusp_arm_program import CuspArmIKProgram
+    from src.generic_program import ProgramOptions
+    from src.mobile_base.robots import MOBILE_CLASSES
+    from src.utils import GenerateDiagramWithMug
+    opts = ProgramOptions(visualize=False, use_float64=True, joint_centering_cost=1e-4,
+                          correction_cost_weight=10.0, mug_height=0.04)
+    jopts = replace(opts, joint_centering_cost=1.0)
+    ckpt = "models/cusp7/cusp7__n6__step620000.npz"
+    with HiddenPrints():
+        d = BuildEnv(None, _scene("cusp7"))
+        L = MOBILE_CLASSES[("cusp", "pose", "learned")](d, options=opts, checkpoint=ckpt)
+        J = MOBILE_CLASSES[("cusp", "pose", "numerical")](d, options=jopts, model=L.ik_solver)
+        fixed = CuspArmIKProgram(BuildEnv(None, os.path.join(
+            RepoDir(), "models/cusp7/cusp7_collision_hardened.yaml")),
+            options=opts, model=L.ik_solver)
+    assert L.flow_frame_spread < 1e-6
+    dd = L.X_ee_flow.inverse() @ fixed.X_ee_flow
+    err = np.linalg.norm(dd.translation()) + abs(dd.rotation().ToAngleAxis().angle())
+    assert err < 1e-6, err
+    rng = np.random.default_rng(4)
+    grid = MobileGrid(L, lambda v: True, "hand")
+    v = grid.Draw(rng)
+    with HiddenPrints():
+        L.create_prog(_target_of(L, v))
+        J.create_prog(_target_of(J, v))
+    L.SetStartFromQ(v)
+    x0 = L.prog.GetInitialGuess(L.lumped_vars)
+    assert np.max(np.abs(L.VarsToQ(x0) - v)) < 1e-6
+    x = x0 + 0.01 * rng.standard_normal(len(x0))
+    qa = L.VarsToQ(InitializeAutoDiff(x).ravel())
+    assert np.max(np.abs(ExtractValue(qa).ravel() - L.VarsToQ(x))) < 1e-10
+    J.SetNativeStart(v, rng)
+    xj = J.prog.GetInitialGuess(J.lumped_vars)
+    assert np.array_equal(J.VarsToQ(xj), v)
+    ## The grasp task: a mug welded at a collision-free configuration's gripper pose.
+    while True:
+        vm = grid.Draw(rng)
+        qm = L.GridToPlantQ(vm)
+        if np.ravel(L.collision_free_constraint_eval.Eval(qm))[0] < 1.0:
+            break
+    with HiddenPrints():
+        dm, mug = GenerateDiagramWithMug(qm, L, _scene("cusp7"), None)
+        Lm = MOBILE_CLASSES[("cusp", "mug", "learned")](dm, options=opts, model=L.ik_solver)
+        Jm = MOBILE_CLASSES[("cusp", "mug", "numerical")](dm, options=jopts, model=L.ik_solver)
+        Lm.create_prog(target_mug=mug)
+        Jm.create_prog(target_mug=mug)
+    Lm.SetStartFromQ(vm)
+    Jm.SetNativeStart(vm, rng)
+    for prog in (L, J, Lm, Jm):
+        x = np.asarray(prog.prog.GetInitialGuess(prog.lumped_vars), dtype=float)
+        assert prog.prog.generic_constraints(), prog
+        for b in prog.prog.generic_constraints():
+            vals = prog.prog.EvalBinding(b, prog.prog.GetInitialGuess(b.variables()))
+            assert np.all(np.isfinite(vals)), prog
+    print(f"PASS cusp7 mobile pose and grasp, learned and joint space: calibration spread "
+          f"{L.flow_frame_spread:.1e}, fixed-base offset {err:.1e}, paired start exact, "
+          f"native start, bindings finite")
 
 
 def test_soft_composed_map():
@@ -259,9 +380,11 @@ def test_driver_refusals():
 GROUPS = {"fast": [test_generated_files_match_generator,
                    test_mobile_regions_match_plant,
                    test_base_slots_limits_and_planar_map,
+                   test_mobile_pillar_scenes,
                    test_driver_refusals,
                    test_panda_calibration_is_base_invariant_and_matches_fixed_base,
                    test_panda_learned_map_start_and_gradients,
+                   test_cusp_mobile_programs_end_to_end,
                    test_start_rules,
                    test_soft_composed_map]}
 

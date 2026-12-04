@@ -54,9 +54,11 @@ from test_batched_program import _check_rows, drake_q                       # no
 CKPT = {"panda": "models/panda/panda__n6__step620000.pkl",
         "iiwa": "models/iiwa14/iiwa14__n6__step620000.pkl",
         "screw": "models/screw7_p050/screw7_p050__n6__step620000.pkl",
-        "soft": "models/soft12/soft12__n6__step620000.pkl"}
-SCENE_KEY = {"panda": "panda", "iiwa": "iiwa", "screw": "screw7_p050", "soft": "soft12"}
-SEEDS = {"panda": 5, "iiwa": 6, "screw": 7, "soft": 8}
+        "soft": "models/soft12/soft12__n6__step620000.pkl",
+        "cusp": "models/cusp7/cusp7__n6__step620000.npz"}
+SCENE_KEY = {"panda": "panda", "iiwa": "iiwa", "screw": "screw7_p050", "soft": "soft12",
+             "cusp": "cusp7"}
+SEEDS = {"panda": 5, "iiwa": 6, "screw": 7, "soft": 8, "cusp": 9}
 
 _PROGRAMS, _SCENES, _SOLVERS = {}, {}, {}
 
@@ -189,7 +191,7 @@ def _tensor(X_np):
 
 ## (robot, task) pairs the fast tier covers. The iiwa and screw poses are the cheap extras.
 CASES = [("panda", "pose"), ("panda", "mug"), ("soft", "pose"), ("iiwa", "pose"),
-         ("screw", "pose")]
+         ("screw", "pose"), ("cusp", "pose"), ("cusp", "mug")]
 KEYS = [(r, t, a) for r, t in CASES for a in ("learned", "numerical")]
 
 

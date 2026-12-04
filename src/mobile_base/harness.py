@@ -24,9 +24,10 @@ def AddMobileArgs(p):
 
 
 def CheckMobileArgs(args):
-    mobile = getattr(args, "scene", None) == "mobile"
+    from src.mobile_base.pillars import IsMobileScene
+    mobile = IsMobileScene(getattr(args, "scene", None))
     if mobile and args.base_start is None:
-        raise SystemExit("--scene mobile needs --base-start {uniform,facing,home}")
+        raise SystemExit(f"--scene {args.scene} needs --base-start {{uniform,facing,home}}")
     if not mobile and args.base_start is not None:
         raise SystemExit("--base-start applies only under --scene mobile")
     if mobile:
@@ -46,13 +47,24 @@ def CheckMobileArgs(args):
 
 
 def MobileTagTokens(args):
-    return [f"base{args.base_start}"] if args.scene == "mobile" else []
+    from src.mobile_base.pillars import IsMobileScene
+    return [f"base{args.base_start}"] if IsMobileScene(args.scene) else []
+
+
+def CheckMobileObstacles(args):
+    """Spheres (`--obstacles per_target`) on the mobile base: plain `--scene mobile` only, the
+    PROPOSED rule (OBST unchanged; the witness is the full generating configuration with the
+    platform counted as robot). Spheres on a mobile pillar scene are not part of the plan."""
+    from src.mobile_base.pillars import IsMobileScene
+    if (IsMobileScene(getattr(args, "scene", None)) and args.scene != "mobile"
+            and args.obstacles != "none"):
+        raise SystemExit(f"--scene {args.scene} does not take --obstacles (one family per run)")
 
 
 def MobileClass(robot, task, arm):
     from src.mobile_base.robots import MOBILE_CLASSES
     key = ("screw" if robot.startswith("screw") else "soft" if robot.startswith("soft")
-           else robot)
+           else "cusp" if robot.startswith("cusp") else robot)
     return MOBILE_CLASSES[(key, task, arm)]
 
 
