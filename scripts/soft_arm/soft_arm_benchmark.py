@@ -32,7 +32,9 @@ from src import benchmark as bm
 from src.obstacles import benchmark_hooks as bh
 from src.target_screening import PILLAR_SCENES
 from src.shelf_regions import DEFAULT_SHELF_DEPTH_INSET, ShelfCompartmentRegions
-from src.mobile_base.harness import (AddMobileArgs, CheckMobileArgs, MobileClass,
+from src.mobile_base.pillars import MOBILE_PILLAR_SCENES
+from src.mobile_base.harness import (AddMobileArgs, CheckMobileArgs, CheckMobileObstacles,
+                                     MobileClass,
                                      MobileSetup, MobileTagTokens)
 from src.target_screening import RobotInstances
 from src.target_screening import (MAX_CONSECUTIVE_REJECTIONS, SCENES, ContainmentPose,
@@ -117,7 +119,7 @@ def parse_args():
                         "same way. The map's compiled forward-mode Jacobian is worth 68x.")
     p.add_argument("--set", dest="overrides", action="append", default=[],
                    metavar="NAME=VALUE")
-    p.add_argument("--scene", choices=("hardened", "nobin", "legacy", "mobile") + PILLAR_SCENES, default="hardened")
+    p.add_argument("--scene", choices=("hardened", "nobin", "legacy", "mobile") + PILLAR_SCENES + MOBILE_PILLAR_SCENES, default="hardened")
     p.add_argument("--target-placement", choices=("shelf", "free", "auto"), default="auto")
     p.add_argument("--placement-point", choices=("wrist", "fingertips"), default="fingertips")
     p.add_argument("--shelf-inset", type=float, default=DEFAULT_SHELF_DEPTH_INSET)
@@ -126,10 +128,7 @@ def parse_args():
     bh.add_arguments(p)
     args = p.parse_args()
     bh.check_arguments(args)
-    if args.scene == "mobile" and args.obstacles != "none":
-        ## Obstacles on the mobile base wait for their own placement rule (the OBST
-        ## family places spheres from a fixed base), so the pair is refused, not guessed.
-        raise SystemExit("--scene mobile does not take --obstacles yet")
+    CheckMobileObstacles(args)
     return args
 
 
@@ -258,7 +257,7 @@ def main():
     ## Obstacles (src/obstacles/benchmark_hooks.py): prepared AFTER the grid is drawn, from their
     ## own per-target generators, so the grid and grid_hash are exactly the record's; the tag
     ## (it carries the scene fingerprint) is therefore resolved here, not at the top.
-    plan = bh.ObstaclePlan(args, args.rung, yaml_file, scene_spec.robot_instances, to_plant=to_plant)
+    plan = bh.ObstaclePlan(args, args.rung, yaml_file, RobotInstances(args.rung, args.task, args.scene), to_plant=to_plant)
     plan.set_grid(sampler, target_cfgs, guesses, pose_of_plant_q, target_stats)
     scene_fp = bm.scene_fingerprint(
         yaml_file, extra_models=([os.path.join(RepoDir(), bm.MUG_MODEL_FILE)]

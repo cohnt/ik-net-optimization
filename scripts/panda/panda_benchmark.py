@@ -39,7 +39,9 @@ from src.analytic_program import CheckClipCannotEscapeGate
 from src.panda_program import (PandaIKProgram, PandaIKProgramNumerical,
                                PandaIKProgramAnalytic, PandaMugProgram,
                                PandaMugProgramNumerical, PandaMugProgramAnalytic)
-from src.mobile_base.harness import (AddMobileArgs, CheckMobileArgs, MobileClass,
+from src.mobile_base.pillars import MOBILE_PILLAR_SCENES
+from src.mobile_base.harness import (AddMobileArgs, CheckMobileArgs, CheckMobileObstacles,
+                                     MobileClass,
                                      MobileSetup, MobileTagTokens)
 from src.target_screening import RobotInstances
 from pydrake.all import Quaternion, RigidTransform, RollPitchYaw, RotationMatrix
@@ -145,7 +147,7 @@ def parse_args():
     p.add_argument("--set", dest="overrides", action="append", default=[], metavar="NAME=VALUE",
                    help="override any ProgramOptions field, e.g. --set correction_bound=0.4. "
                         "Applied after --config, recorded in the metadata and the tag.")
-    p.add_argument("--scene", choices=("hardened", "nobin", "legacy", "mobile") + PILLAR_SCENES, default="hardened",
+    p.add_argument("--scene", choices=("hardened", "nobin", "legacy", "mobile") + PILLAR_SCENES + MOBILE_PILLAR_SCENES, default="hardened",
                    help="`hardened` is the campaign scene: four shelves, two tables, no bin "
                         "and no decorative mugs. `nobin` drops ONLY the bin, keeping the "
                         "clutter -- it exists to separate 'targets must be in a shelf' from "
@@ -197,10 +199,7 @@ def parse_args():
     bh.add_arguments(p)
     args = p.parse_args()
     bh.check_arguments(args)
-    if args.scene == "mobile" and args.obstacles != "none":
-        ## Obstacles on the mobile base wait for their own placement rule (the OBST
-        ## family places spheres from a fixed base), so the pair is refused, not guessed.
-        raise SystemExit("--scene mobile does not take --obstacles yet")
+    CheckMobileObstacles(args)
     return args
 
 
@@ -365,7 +364,7 @@ def main():
     ## Obstacles (src/obstacles/benchmark_hooks.py): prepared AFTER the grid is drawn, from their
     ## own per-target generators, so the grid and grid_hash are exactly the record's; the tag
     ## (it carries the scene fingerprint) is therefore resolved here, not at the top.
-    plan = bh.ObstaclePlan(args, "panda", yaml_file, spec.robot_instances)
+    plan = bh.ObstaclePlan(args, "panda", yaml_file, RobotInstances("panda", args.task, args.scene))
     plan.set_grid(sampler, target_qs, guesses, target_pose_of, target_stats)
     scene_fp = bm.scene_fingerprint(
         yaml_file, extra_models=([os.path.join(RepoDir(), bm.MUG_MODEL_FILE)]

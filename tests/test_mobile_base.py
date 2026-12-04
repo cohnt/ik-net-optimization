@@ -122,6 +122,62 @@ def test_base_slots_limits_and_planar_map():
     print("PASS base slots read from the plant, limits [-2, 2]^2 x [-2pi, 2pi], planar map exact")
 
 
+def test_mobile_pillar_scenes():
+    """The PROPOSED mobile pillar rule (src/mobile_base/pillars.py): each axis on the outward
+    normal of its unit, surface 0.05 m outside the outward opening; every scene builds with its
+    four pillars; and the D3 fact -- the home platform overlaps the +x unit's pillar on every
+    rung, while a base 0.4 m further out clears it."""
+    from src.mobile_base.pillars import (MOBILE_PILLAR_SCENES, MobilePillarCentres,
+                                         MobilePillarRadius)
+    from src.target_screening import SceneFile
+    for scene in MOBILE_PILLAR_SCENES:
+        r = MobilePillarRadius(scene)
+        c = MobilePillarCentres(r)
+        assert np.allclose(np.sort(np.abs(c), axis=1)[:, 0], 0.0, atol=1e-12)
+        assert np.allclose(np.abs(c).max(axis=1), 1.0 + 0.05 + r)
+        assert np.allclose(c[0], [1.05 + r, 0.0])           # the +x unit ("shelves") first
+    for scene in MOBILE_PILLAR_SCENES:
+        with HiddenPrints():
+            d = BuildEnv(None, SceneFile("iiwa", "pose", scene))
+        plant = d.GetSubsystemByName("plant")
+        for k in range(1, 5):
+            plant.GetModelInstanceByName(f"pillar{k}")
+        ctx = d.CreateDefaultContext()
+        pc = plant.GetMyContextFromRoot(ctx)
+        inst = plant.GetModelInstanceByName(G.MOBILE_MODEL)
+        slots = [plant.GetJointByName(j, inst).position_start() for j in G.BASE_JOINTS]
+        platform = set(plant.GetCollisionGeometriesForBody(
+            plant.GetBodyByName(G.PLATFORM_BODY, inst)))
+        pillar = set(plant.GetCollisionGeometriesForBody(
+            plant.GetBodyByName("pillar_link", plant.GetModelInstanceByName("pillar1"))))
+
+        def gap(base):
+            q = plant.GetPositions(pc)
+            q[slots] = base
+            plant.SetPositions(pc, q)
+            query = plant.get_geometry_query_input_port().Eval(pc)
+            ds = [p.distance for p in query.ComputeSignedDistancePairwiseClosestPoints(2.0)
+                  if {p.id_A, p.id_B} & platform and {p.id_A, p.id_B} & pillar]
+            return min(ds) if ds else math.inf
+        assert gap(np.array(G.HOME_BASE)) < 0, scene
+        assert gap(np.array(G.HOME_BASE) + [0.75, 0.0, 0.0]) > 0, scene
+    from src.mobile_base.harness import CheckMobileArgs, CheckMobileObstacles
+    from src.target_screening import MAX_CONSECUTIVE_REJECTIONS
+    ns = lambda **kw: argparse.Namespace(**{**dict(
+        scene="mobile_pillars_r080", base_start="facing", arms="numerical", guess_filter="none",
+        obstacles="none", max_target_rejections=MAX_CONSECUTIVE_REJECTIONS), **kw})
+    assert CheckMobileArgs(ns())
+    CheckMobileObstacles(ns(scene="mobile", obstacles="per_target"))
+    try:
+        CheckMobileObstacles(ns(obstacles="per_target"))
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("spheres accepted on a mobile pillar scene")
+    print("PASS mobile pillars: axes 1.05 + r out on each unit's normal, four per scene, the "
+          "home platform overlaps the +x pillar on every rung; spheres refused on pillar scenes")
+
+
 ## ------------------------------------ programs ---------------------------------------- ##
 
 def test_panda_calibration_is_base_invariant_and_matches_fixed_base():
@@ -324,6 +380,7 @@ def test_driver_refusals():
 GROUPS = {"fast": [test_generated_files_match_generator,
                    test_mobile_regions_match_plant,
                    test_base_slots_limits_and_planar_map,
+                   test_mobile_pillar_scenes,
                    test_driver_refusals,
                    test_panda_calibration_is_base_invariant_and_matches_fixed_base,
                    test_panda_learned_map_start_and_gradients,
