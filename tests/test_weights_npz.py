@@ -93,11 +93,13 @@ def test_npz_roundtrip_and_object_arrays_refused():
 def _outputs(solver):
     model = solver.nn_model.double().eval()
     dev = next(model.parameters()).device
-    g = torch.Generator().manual_seed(0)
-    z = torch.randn(4, solver.network_width, generator=g, dtype=torch.float64).to(dev)
+    # draw on the CPU explicitly: on a GPU host ikflow sets CUDA as torch's default device, and a CPU generator
+    # then refuses (tests_slow 6385817)
+    g = torch.Generator(device="cpu").manual_seed(0)
+    z = torch.randn(4, solver.network_width, generator=g, dtype=torch.float64, device="cpu").to(dev)
     c = torch.tensor([[0.4, 0.0, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0]] * 4, dtype=torch.float64,
                      device=dev)
-    c[:, :3] += 0.05 * torch.randn(4, 3, generator=g, dtype=torch.float64).to(dev)
+    c[:, :3] += 0.05 * torch.randn(4, 3, generator=g, dtype=torch.float64, device="cpu").to(dev)
     with torch.no_grad():
         q, _ = model(z, c=c, rev=True)
     return q.cpu()
