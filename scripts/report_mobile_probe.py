@@ -61,9 +61,9 @@ def main():
     rows = sorted({(k[0], k[1]) for k in data})
     print(f"{len(data)} prepare.json files; trip odds at a cap of {a.cap:.0e} consecutive "
           "rejections over 60 targets")
-    print(f"\n{'row':22s} {'scene':13s} {'accept':>9s} {'P(trip)':>8s}   "
-          f"{'starts in collision /480':>26s}   spheres: short / cap-hit / min certificate")
-    print(f"{'':22s} {'':13s} {'':>9s} {'':>8s}   {'uniform':>8s} {'facing':>8s} {'home':>8s}")
+    print(f"\n{'row':22s} {'scene':13s} {'tgts':>4s} {'accept':>9s} {'P(trip)':>8s}   "
+          f"{'starts in collision (of 8 x tgts)':>26s}   spheres: short / cap-hit / min certificate")
+    print(f"{'':22s} {'':13s} {'':>4s} {'':>9s} {'':>8s}   {'uniform':>8s} {'facing':>8s} {'home':>8s}")
     for robot, task in rows:
         for config in CONFIGS:
             recs = {rule: data.get((robot, task, config, rule)) for rule in RULES}
@@ -91,7 +91,7 @@ def main():
                 clear = [c for c in clear if c is not None]
                 sph = (f"{len(ob.get('short_targets', []))} / {len(ob.get('cap_hits', []))} / "
                        + (f"{min(clear):.4f}" if clear else "n/a"))
-            print(f"{robot + ' ' + task:22s} {config:13s} {p:9.2e} "
+            print(f"{robot + ' ' + task:22s} {config:13s} {ts.get('accepted', 0):4d} {p:9.2e} "
                   f"{trip_probability(p, a.cap):8.1e}   {' '.join(cells)}   {sph}")
             table.append(dict(robot=robot, task=task, config=config, accept_rate=p,
                               drawn=ts.get("drawn"), accepted=ts.get("accepted"),
