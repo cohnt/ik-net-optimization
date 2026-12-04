@@ -229,12 +229,14 @@ SVGD_ENUM_FIELDS = {
     "svgd_method": ("al_svgd",),
     "svgd_dtype": ("float32", "float64"),
     "svgd_paired_init": ("jitter", "native"),
-    "svgd_kernel": ("q", "none", "x", "z", "c", "cz", "qz", "pose"),
+    "svgd_kernel": ("q", "none", "x", "z", "c", "cz", "qz", "pose", "bcz", "bq"),
     "svgd_warmup": ("none", "cem"),
     "svgd_metric": ("gn", "identity"),
     "svgd_row_units": ("natural", "tolerance"),
     "svgd_collision_backend": ("autodiff", "clearances"),
     "svgd_resample": ("native", "drop", "keep"),
+    "svgd_bandwidth_particles": ("all", "in_range"),
+    "svgd_runaway_check": ("check", "step"),
     "svgd_stop_select_objective": ("full", "shared"),
     "svgd_polish": ("none", "newton"),
 }
@@ -717,7 +719,7 @@ class ProgramOptions:
     svgd_gn_lm: float = field(default=10.0, metadata={"help": "svgd: delta, the Levenberg damping added to the GN Hessian under svgd_metric=gn (10: the 2026-10-10 probe, most feasible of {1e-2, 1, 10} on 12 Panda cells)"})
     svgd_row_units: str = field(default="natural", metadata={"help": "svgd: 'natural' -- the AL is formed on the rows exactly as the program's bindings evaluate them (orientation-type rows times svgd_row_length_scale); 'tolerance' -- every row divided by acceptable_constr_viol_tol (the pre-2026-10-09 path, a control). Feasibility is per row against the tolerance either way"})
     svgd_row_length_scale: float = field(default=1.0, metadata={"help": "svgd: metres per radian on the orientation-type rows (rpy residuals, the c box's rpy rows; NOT joint limits) under svgd_row_units=natural"})
-    svgd_kernel: str = field(default="cz", metadata={"help": "svgd: the space of the RBF kernel, median bandwidth per factor (floored by svgd_bandwidth_floor in that factor's units; fielded 2026-10-12: 'cz', was 'q') -- 'q' (the configuration; repulsion pulled back to y through the flow's VJP; every svgd round through R19 that does not name a kernel ran it); 'x' (all of the normalised decision vector y = x / s, repulsion directly in y; on joint space this is q divided by its half-range); 'z' / 'c' (the latent / conditioning-pose block of y alone, repulsion on that block only; learned arm only); 'cz' (fielded: the product of the c and z RBFs, each its own bandwidth; learned only -- the joint-space arm must name another space, e.g. 'q'); 'qz' (the product of the q RBF, pulled back, and the z RBF, direct; learned only); 'pose' (the task frame's [position; canonical quaternion wxyz], pulled back through d pose / d q and the VJP); 'none' (no interaction: both kernel terms dropped, the batched-AL control). z / c / cz / qz are refused on the joint-space arm at solver construction"})
+    svgd_kernel: str = field(default="cz", metadata={"help": "svgd: the space of the RBF kernel, median bandwidth per factor (floored by svgd_bandwidth_floor in that factor's units; fielded 2026-10-12: 'cz', was 'q') -- 'q' (the configuration; repulsion pulled back to y through the flow's VJP; every svgd round through R19 that does not name a kernel ran it); 'x' (all of the normalised decision vector y = x / s, repulsion directly in y; on joint space this is q divided by its half-range); 'z' / 'c' (the latent / conditioning-pose block of y alone, repulsion on that block only; learned arm only); 'cz' (fielded: the product of the c and z RBFs, each its own bandwidth; learned only -- the joint-space arm must name another space, e.g. 'q'); 'qz' (the product of the q RBF, pulled back, and the z RBF, direct; learned only); 'pose' (the task frame's [position; canonical quaternion wxyz], pulled back through d pose / d q and the VJP); 'none' (no interaction: both kernel terms dropped, the batched-AL control). z / c / cz / qz are refused on the joint-space arm at solver construction. On a MOBILE base (--scene mobile) only 'bcz' (learned: the product of the base b, conditioning-pose c and latent z RBFs, each its own bandwidth), 'bq' (joint space: the product of the base RBF and the RBF on the arm configuration, pulled back), 'x' and 'none' are accepted; bcz / bq are refused on a fixed base"})
     svgd_bandwidth_floor: float = field(default=0.05, metadata={"help": "svgd: floor on the median-heuristic kernel bandwidth"})
     svgd_constraint_inside_kernel: bool = field(default=False, metadata={"help": "svgd: False is the Tabor-Hermans form (each particle's own constraint gradient outside the kernel average); True the literal SVGD on exp(-L_rho), the whole AL gradient inside it -- an A/B"})
     svgd_rho: float = field(default=100000.0, metadata={"help": "svgd: the penalty rho of the augmented Lagrangian -- ONE scalar, fixed for the whole solve, shared by every particle (1e5: fielded 2026-10-12 with svgd_kernel=cz, rounds R14/R17/R17S/R17P/R18/R19; was 1000, the 2026-10-10 screen -- 10/1e3/1e4/1e5 solved 5/12/12/12 learned and 0/10/9/11 joint space of 12 Panda cells, 1e3 the smallest that works with the least resampling)"})
@@ -726,6 +728,9 @@ class ProgramOptions:
     svgd_inner_iters: int = field(default=10, metadata={"help": "svgd: K -- every K steps the unconditional dual-ascent step on every particle, runaway resampling, the stop rule and the wall clock"})
     svgd_outer_iters: int = field(default=300, metadata={"help": "svgd: cap on outer checks (the 'iterations' column); `max_iter`, when set, also binds"})
     svgd_resample_q_max: float = field(default=10.0, metadata={"help": "svgd: |q|_inf (rad) above which a particle counts as runaway at the next outer check; what then happens to it is svgd_resample"})
+    svgd_bandwidth_particles: str = field(default="all", metadata={"help": "svgd: which particles the median-heuristic bandwidth is taken over -- 'all' (the pin): every finite live particle; 'in_range' (mobile-base smoke diagnostic, Thomas 2026-12-01): only those that are finite and NOT runaway (|cfg|_inf <= svgd_resample_q_max), so a swarm whose majority has run away keeps the in-range particles' bandwidth instead of one set by the runaways. Runaways still enter the kernel average and repulsion until the check handles them. With no runaway particle the two are the same value"})
+    svgd_runaway_check: str = field(default="check", metadata={"help": "svgd: when the runaway / non-finite test of svgd_resample runs -- 'check' (the pin): at the outer checks, every svgd_inner_iters steps; 'step' (mobile-base smoke diagnostic, Thomas 2026-12-01): ALSO after every inner step, on the configuration alone (|cfg|_inf > svgd_resample_q_max or a non-finite cfg; one extra no-grad map evaluation per step), handled exactly as at a check (redrawn under native, dropped under drop / keep). The dual step, the stop rule and the wall clock stay at the checks"})
+    svgd_particle_log: bool = field(default=False, metadata={"help": "svgd: record every particle LIFE (from a draw to its resample / drop or the end of the solve) aggregated by the arm-frame conditioning reach at the draw (mobile learned arm only; 0.1 m bins), plus particle 0's first life: result svgd.particle_log. A diagnostic; changes nothing the swarm does"})
     svgd_resample: str = field(default="native", metadata={"help": "svgd: what happens at a check to a RUNAWAY particle (|q|_inf > svgd_resample_q_max) or a NON-FINITE one (a non-finite configuration or row) -- 'native' (fielded): both are redrawn from the arm's native start with zero multipliers (n_resampled); 'drop': both are removed from the swarm for the rest of the solve -- frozen, out of every other particle's kernel average, repulsion and median bandwidth, never feasible or selected (n_dropped; n_live at stop; every particle dropped stops the swarm, stop_reason all_dead, scored infeasible); 'keep': a runaway is NOT redrawn and keeps stepping, while a non-finite particle, which cannot keep stepping without poisoning the kernel average, is dropped exactly as under 'drop' (n_dropped)"})
     svgd_recheck_topk: int = field(default=10, metadata={"help": "svgd: how many particles feasible on the batched rows, in objective order, get the exact Drake `EvalBinding` re-check (float64); the first passer is returned. The same re-check gates a stall stop (the gate-edge rule, 2026-10-12): if none passes, the swarm continues with its feasibility level tightened x0.9 (n_recheck_failures, feas_level)"})
     svgd_time_reserve: float = field(default=0.1, metadata={"help": "svgd: fraction of `max_wall_time` held back from the swarm for the selection and the Drake re-check"})
@@ -1501,6 +1506,17 @@ class IKFlowProgram:
         does not carry the compile.
         """
         from src.svgd.solver import SvgdSolver
+        if getattr(self, "MOBILE", False):
+            ## On a mobile base the product kernels are per formulation (`bcz` learned, `bq`
+            ## joint space). A joint-space-only run still builds a LEARNED sampler, which
+            ## refuses `bq`: there is nothing of the sampler's structure to warm then (every
+            ## arm's own first-cell program is warmed by `_warm_up_svgd_arms`).
+            from src.svgd import fused
+            try:
+                fused.check_kernel_for_arm(str(self.options.svgd_kernel), hasattr(self, "z"),
+                                           arm=type(self).__name__, mobile=True)
+            except ValueError:
+                return 0.0
         return SvgdSolver(self).warm_up()
 
     def PrepareSvgdSolve(self):
@@ -1706,10 +1722,21 @@ class IKFlowProgram:
         # on whether calibrate_flow_frame was on.
         rng = np.random.default_rng(0)
         offsets = []
+        ## A program on a MOBILE base (src/mobile_base/program.py) supplies the arm's base
+        ## frame `A`, the frame the flow's training FK is expressed in, and a plant vector
+        ## with a random base as well; the scene pose is then measured relative to `A`, so the
+        ## constancy check also proves the offset does not depend on the base. Every
+        ## fixed-base program has neither hook and takes the original world-frame path
+        ## unchanged (it requires the base welded at the origin, where `A` IS the world).
+        arm_base = getattr(self, "ArmBaseFrame", None)
         for _ in range(samples):
             q_arm = rng.uniform(lower, upper)
-            self.plant.SetPositions(self.plant_context, self.ConfigToPlantQ(q_arm))
-            X_scene = self.frame_for_flow.CalcPoseInWorld(self.plant_context)
+            if arm_base is None:
+                self.plant.SetPositions(self.plant_context, self.ConfigToPlantQ(q_arm))
+                X_scene = self.frame_for_flow.CalcPoseInWorld(self.plant_context)
+            else:
+                self.plant.SetPositions(self.plant_context, self.CalibrationPlantQ(q_arm, rng))
+                X_scene = self.frame_for_flow.CalcPose(self.plant_context, arm_base())
             pose = self.ik_solver.robot.forward_kinematics(
                 torch.tensor(q_arm[None, :], dtype=torch.float64, device=DEVICE))
             pose = pose.detach().cpu().numpy()[0]

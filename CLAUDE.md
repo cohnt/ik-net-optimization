@@ -489,4 +489,6 @@ session gaps are deliberate, never diagnosed.
 - **Non-dimensionalise the conditioning pose's translation against rotation** (cf. `eaik-experiment`'s
   1.12 m length scale). Never tried.
 - **Least-squares domain extension** (Thomas's unreleased IFT-IK paper): deferred, belongs here.
-- **A harder problem formulation** beyond the hardened scene — his idea, his call.
+- **A harder problem formulation** beyond the hardened scene — his idea, his call. **Mobile base**
+  (branch `mobile-base`, pilot 2026-11-29): harder; learned + AL-SVGD stays at or near 64/64 on
+  rigid-arm facing starts, collapses on far base starts (clock stops). `docs/notes-mobile-base.md`.

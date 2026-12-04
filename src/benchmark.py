@@ -278,7 +278,9 @@ _SVGD_DETAIL_KEYS = ("method", "dtype", "n_particles", "iterations", "inner_step
                      "multiplier_clips_by_group", "multiplier_inf_median_by_group",
                      "feasible_q_spread", "lambda_max_median", "lambda_max_max",
                      "frobenius_over_lambda_median", "repulsion_ratio_median",
-                     "kernel", "bandwidths", "feasible_spread_kernel")
+                     "kernel", "bandwidths", "feasible_spread_kernel",
+                     "n_resampled_step", "n_dropped_step", "bandwidth_particles",
+                     "runaway_check", "particle_log")
 
 
 def is_timeout(exit_string):
@@ -678,7 +680,14 @@ def start_diagnostics(program, q_init):
         ## quaternion components, reads ~1.2 rad on an EXACT start, and scores every cell
         ## `unrepresentable_start` before a single solve is attempted.
         q0 = np.asarray([float(v) for v in program.Config(x0)], dtype=float)
-        out["start_q_error"] = _finite(np.max(np.abs(q0[:n] - np.asarray(q_init, dtype=float)[:n])))
+        q_ref = np.asarray(q_init, dtype=float)
+        if hasattr(program, "SplitPlantQ"):
+            ## A mobile base: `q_init` is a full plant vector, base entries first in no
+            ## guaranteed order, so compare the ARM configuration against the arm's slots
+            ## and record the base start beside it.
+            b_ref, q_ref = program.SplitPlantQ(q_init)
+            out.update(program.MobileStartDiagnostics(x0, b_ref))
+        out["start_q_error"] = _finite(np.max(np.abs(q0[:n] - q_ref[:n])))
     except Exception:
         out["start_q_error"] = None
     ## The program's own collision criterion at the start, on the program's own scene: the

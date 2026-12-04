@@ -1099,6 +1099,54 @@ def test_joint_space_refuses_latent_kernels():
     print("PASS z / c / cz / qz refused on the joint-space arm at construction; q / x / pose / none accepted")
 
 
+def test_in_range_bandwidth():
+    """`svgd_bandwidth_particles = in_range` (StepConfig.bandwidth_in_range): with no runaway
+    particle the kernel terms are BIT-IDENTICAL to the pin's; with runaways (|cfg|_inf > q_max)
+    the bandwidth is the median over the in-range particles alone (as if the runaways were
+    absent), while the runaways stay in the kernel matrix (only the bandwidth moves); a
+    product-kernel space (`x`) takes the same set; below two in-range particles, the floor."""
+    for dtype, device, tol in _targets():
+        gen = _gen(41, device)
+        N, d, n = 12, 7, 7
+        sc0 = fused.StepConfig(kernel="q", bandwidth_floor=0.05, inside=False, lr=0.3, rho=10.0)
+        sc1 = fused.StepConfig(kernel="q", bandwidth_floor=0.05, inside=False, lr=0.3, rho=10.0,
+                               bandwidth_in_range=True, q_max=10.0)
+        y = _randn(N, d, dtype=dtype, device=device, gen=gen)
+        X = y.clone()
+        finite = torch.ones(N, dtype=torch.bool, device=device)
+        K0, R0, _, h0 = fused.kernel_terms(sc0, y, finite, X)
+        K1, R1, _, h1 = fused.kernel_terms(sc1, y, finite, X)
+        assert torch.equal(K0, K1) and torch.equal(R0, R1) and torch.equal(h0, h1)
+        yr = y.clone()
+        far = [0, 3, 4, 7, 8, 9, 10]                       # a majority runs away
+        yr[far] = yr[far] * 1e6
+        inr = torch.ones(N, dtype=torch.bool, device=device)
+        inr[far] = False
+        _, _, _, hp = fused.kernel_terms(sc0, yr, finite, yr)
+        K2, _, _, h2 = fused.kernel_terms(sc1, yr, finite, yr)
+        sub = yr[inr]
+        h_sub = kernels.median_bandwidth(kernels.pairwise_sqdist(sub), int(inr.sum()), floor=0.05)
+        assert _maxabs(h2.reshape(()), h_sub) <= tol * float(h_sub), (h2, h_sub)
+        assert float(hp) > 1e6 * float(h2), (hp, h2)     # the pin's bandwidth follows the runaways
+        Kr = torch.exp(-kernels.pairwise_sqdist(yr) / h2.reshape(()))
+        assert _maxabs(K2, Kr) <= tol, "runaways must stay in the kernel matrix"
+        ## The feature path (a non-q space) through the same set: `x` on joint space.
+        tg = SimpleNamespace(bp=SimpleNamespace(is_learned=False, ndof=d, ncfg=d, base_off=0),
+                             s=torch.ones(n, dtype=dtype, device=device))
+        scx0 = fused.StepConfig(kernel="x", bandwidth_floor=0.05, inside=False, lr=0.3, rho=10.0)
+        scx1 = fused.StepConfig(kernel="x", bandwidth_floor=0.05, inside=False, lr=0.3, rho=10.0,
+                                bandwidth_in_range=True, q_max=10.0)
+        Kx0, _, _, hx0 = fused.kernel_terms(scx0, y, finite, X, tg=tg)
+        Kx1, _, _, hx1 = fused.kernel_terms(scx1, y, finite, X, tg=tg)
+        assert torch.equal(Kx0, Kx1) and torch.equal(hx0, hx1)
+        _, _, _, hxr = fused.kernel_terms(scx1, yr, finite, yr, tg=tg)
+        assert _maxabs(hxr.reshape(()), h_sub) <= tol * float(h_sub), (hxr, h_sub)
+        yall = y * 1e6
+        _, _, _, hf = fused.kernel_terms(sc1, yall, finite, yall)
+        assert torch.equal(hf.reshape(()), torch.full((), 0.05 ** 2, dtype=dtype, device=device))
+    print("PASS in_range bandwidth: pin-identical without runaways, the in-range median with them, floor with none")
+
+
 GROUPS = {"fast": [test_al_value_and_coefficients_agree_with_autograd,
                    test_al_with_zero_multipliers_is_the_quadratic_penalty,
                    test_dual_update_is_unconditional_and_per_particle,
@@ -1113,6 +1161,7 @@ GROUPS = {"fast": [test_al_value_and_coefficients_agree_with_autograd,
                    test_svn_step_lands_on_the_minimiser_of_a_quadratic,
                    test_identity_metric_is_projected_gradient_descent_with_the_frobenius_step,
                    test_resample_mask, test_live_weights_drop_particles_exactly,
+                   test_in_range_bandwidth,
                    test_no_host_synchronising_calls_in_the_modules,
                    test_compiled_chain_matches_eager,
                    test_fielded_kernel_and_metric_reproduce_the_previous_step_bitwise,
