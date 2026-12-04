@@ -12,6 +12,9 @@ Synthetic summary.json fixtures on a 6 x 4 = 24-cell grid (plain JSON, written t
   - McNemar and cost / tie arithmetic on a hand-checked example, and the time-matched column;
   - a missing run prints `missing` and is not fatal;
   - >= 24 cells at a budget gives `no verdict` (and 23 does not);
+  - cusp7 (stages OBSTC / PILLARC): the reporter lists a "cusp" row only when a cusp run exists, reads it
+    from the sc_OBSTC<n>_ / sc_PILLARC<label>_ prefixes, and leaves the four robots' rows untouched;
+    both manifests are cusp7's native record items (CUSP IPOPT, SVGD_CUSP pin4 / pin4kq) verbatim;
   - cluster/manifest_stageOBST.txt and ..._stagePILLAR.txt: every item is its record item (PAPER /
     SVGD_R2 IPOPT, R29 `pin4`, R30 `pin4kq`, native) with ONLY the obstacle arguments (OBST) or the
     `--scene` value (PILLAR) and the tag / id prefix changed.
@@ -318,6 +321,109 @@ def checks_manifests():
                   and "pin4s2" not in a[a.index("--tag") + 1] for _, _, a in items.values()))
 
 
+def checks_cusp_reporter():
+    with tempfile.TemporaryDirectory() as root:
+        _row(root, "sc_OBSTV8_", fp="f8")
+        _row(root, "sc_OBSTV0_", fp="f0")
+        rc0, out0, _ = _main(root, "--family", "OBSTV")
+        check("no cusp run on disk: no cusp row, the four robots' output as before",
+              rc0 == 0 and "cusp" not in out0 and ("cusp7", "mugshelf") not in
+              RO.build(root, ["OBSTV"], 50, 0)["OBSTV"])
+        # a cusp run under the OBSTV prefix is NOT read: cusp7 has its own token
+        _row(root, "sc_OBSTV8_", robot="cusp7", rung="n6", fp="fx")
+        check("sc_OBSTV<n>_cusp7 is not a cusp run (cusp reads sc_OBSTC<n>_ only)",
+              "cusp" not in _main(root, "--family", "OBSTV")[1])
+        _row(root, "sc_OBSTC8_", robot="cusp7", rung="n6", fp="c8")
+        rc, out, err = _main(root, "--family", "OBSTV")
+        d = RO.build(root, ["OBSTV"], 50, 0)["OBSTV"]
+        check("sc_OBSTC<n>_ cusp7 runs give a cusp row; absent rungs print missing, not a crash",
+              rc == 0 and "| cusp grasp native | 8 |" in out and "| cusp grasp native | 16 |" in out
+              and d[("cusp7", "mugshelf")]["8"]["an"]["succ"]["L+SVGD"] == 18
+              and d[("cusp7", "mugshelf")]["16"]["an"]["succ"].get("L+SVGD") is None
+              and d[("cusp7", "posetip")]["8"]["an"]["succ"].get("L+SVGD") is None, err[-200:])
+        check("the four robots' rows are unchanged by a cusp row",
+              d[("iiwa", "mugshelf")]["8"]["an"]["succ"]["L+SVGD"] == 18)
+    with tempfile.TemporaryDirectory() as root:
+        _row(root, "sc_PILLARC040_", robot="cusp7", rung="n6", fp="p40")
+        rc, out, err = _main(root, "--family", "PILLAR")
+        check("PILLAR: sc_PILLARC<label>_ cusp7 runs give a cusp row", rc == 0 and "| cusp grasp native | 040 |" in out,
+              err[-200:])
+    check("cusp7 display name and tags",
+          RO.ROBOT_NAME["cusp7"] == "cusp"
+          and RO.tag_of(RO.CUSP_PREFIX["PILLAR"]("120"), "cusp7", "n6", "posetip", "svgdkq")
+          == "sc_PILLARC120_cusp7_n6_svgd_posetip_480_180_native_pin4kq")
+
+
+def checks_cusp_manifests():
+    cl = os.path.join(REPO, "cluster")
+    rec = {}
+    for stage in ("CUSP", "SVGD_CUSP"):
+        for i, v in _parse(os.path.join(cl, f"manifest_stage{stage}.txt")).items():
+            rec[i] = (stage, v)
+    for family, token in (("OBSTC", "OBSTC"), ("PILLARC", "PILLARC")):
+        items = _parse(os.path.join(cl, f"manifest_stage{family}.txt"))
+        bad, tags = [], set()
+        rungs = ["0", "8", "16", "32", "64"] if family == "OBSTC" else ["000", "040", "080", "120"]
+        for i, (env, script, args) in items.items():
+            tag = args[args.index("--tag") + 1]
+            m = re.match(rf"sc_{token}(\d+)_(cusp7_.*)$", tag)
+            if not m or not i.startswith(f"sc_{token}{m.group(1)}_") or m.group(1) not in rungs:
+                bad.append(("tag", i))
+                continue
+            tail = i[len(f"sc_{token}{m.group(1)}_"):]
+            cands = [rec[f"sc_{s}_{tail}"] for s in ("CUSP", "SVGD_CUSP") if f"sc_{s}_{tail}" in rec]
+            if len(cands) != 1:
+                bad.append(("no unique record item", i, len(cands)))
+                continue
+            stage, (renv, rscript, rargs) = cands[0]
+            a = list(args)
+            if family == "OBSTC":
+                n = int(m.group(1))
+                if n:
+                    if a[-4:] != ["--obstacles", "per_target", "--obstacle-count", str(n)]:
+                        bad.append(("obstacle args", i))
+                        continue
+                    a = a[:-4]
+            else:
+                cap = ["--max-target-rejections", "500000"]
+                if (a[-2:] == cap) != (m.group(1) == "120"):
+                    bad.append(("max-target-rejections only and exactly on r120", i))
+                    continue
+                if m.group(1) == "120":
+                    a = a[:-2]
+                scene = {"000": "hardened", "040": "pillars_r040", "080": "pillars_r080",
+                         "120": "pillars_r120"}[m.group(1)]
+                j = a.index("--scene")
+                if a[j + 1] != scene:
+                    bad.append(("scene", i))
+                    continue
+                a[j + 1] = "hardened"
+            a[a.index("--tag") + 1] = rargs[rargs.index("--tag") + 1]
+            if (env, script, a) != (renv, rscript, rargs):
+                bad.append(("differs from the record item", i))
+            rtag = rargs[rargs.index("--tag") + 1]
+            if "_native" not in rtag or "_paired" in rtag:
+                bad.append(("not native", i))
+            if stage == "CUSP" and "_ipopt_" not in rtag:
+                bad.append(("CUSP not ipopt", i))
+            if stage == "SVGD_CUSP" and not rtag.endswith(("_native_pin4", "_native_pin4kq")):
+                bad.append(("SVGD_CUSP not pin4 / pin4kq", i))
+            tags.add(tag)
+        per_rung = 112
+        check(f"{family}: every item is cusp7's record item with only the obstacle args / scene and tag changed",
+              not bad and bool(items), bad[:3])
+        check(f"{family}: {per_rung} items per rung, 6 logical runs per rung",
+              len(items) == per_rung * len(rungs) and len(tags) == 6 * len(rungs), (len(items), len(tags)))
+        prefixes = [RO.CUSP_PREFIX["OBSTV" if family == "OBSTC" else "PILLAR"](r) for r in rungs]
+        expect = {RO.tag_of(p, "cusp7", "n6", t, k) for p in prefixes
+                  for t, _ in RO.TASKS for k in ("svgd", "svgdkq", "ipopt")}
+        check(f"{family}: the reporter's cusp tag patterns are exactly the manifest's tags",
+              expect == tags, sorted(expect ^ tags)[:3])
+        check(f"{family}: only IPOPT and AL-SVGD, native, the cusp checkpoint, no snopt",
+              all(a[a.index("--solver") + 1] in ("ipopt", "svgd") and a[a.index("--start") + 1] == "native"
+                  and a[a.index("--robot") + 1] == "cusp7" for _, _, a in items.values()))
+
+
 def _lines(path):
     with open(path) as fh:
         return [l.rstrip("\n") for l in fh if l.strip() and not l.startswith("#")]
@@ -341,7 +447,8 @@ def checks_rerun_manifests():
           and all(i.startswith("sc_OBSTV64_") and "_svgd_" in i for i in listed), len(listed))
 
 
-GROUPS = {"fast": [checks_reporter, checks_manifests, checks_rerun_manifests]}
+GROUPS = {"fast": [checks_reporter, checks_manifests, checks_rerun_manifests,
+                   checks_cusp_reporter, checks_cusp_manifests]}
 
 
 def main():
