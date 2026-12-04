@@ -33,6 +33,10 @@ from src.target_screening import (MAX_CONSECUTIVE_REJECTIONS, SCENES,
 from src.generic_program import ProgramOptions, orientation_error_rpy
 from src.obstacles import benchmark_hooks as bh
 from src.target_screening import PILLAR_SCENES
+from src.mobile_base.pillars import MOBILE_PILLAR_SCENES
+from src.mobile_base.harness import (AddMobileArgs, CheckMobileArgs, CheckMobileObstacles,
+                                     MobileClass, MobileSetup, MobileTagTokens)
+from src.target_screening import RobotInstances
 from src.cusp_arm.params import PRIMARY, SPECS, GetSpec
 from src.cusp_arm_program import (CuspArmIKProgram, CuspArmIKProgramNumerical,
                                   CuspArmMugProgram, CuspArmMugProgramNumerical)
@@ -131,7 +135,7 @@ def parse_args():
                         "fixed cap, so runs being compared must set it the same way.")
     p.add_argument("--set", dest="overrides", action="append", default=[], metavar="NAME=VALUE",
                    help="override any ProgramOptions field, e.g. --set correction_bound=0.4")
-    p.add_argument("--scene", choices=("hardened", "nobin", "legacy") + PILLAR_SCENES, default="hardened",
+    p.add_argument("--scene", choices=("hardened", "nobin", "legacy", "mobile") + PILLAR_SCENES + MOBILE_PILLAR_SCENES, default="hardened",
                    help="`hardened` is the campaign scene: four shelves, two tables, no bin "
                         "and no decorative mugs. `nobin` drops ONLY the bin, keeping the "
                         "clutter -- it exists to separate 'targets must be in a shelf' from "
@@ -179,9 +183,11 @@ def parse_args():
                    help="consecutive rejected candidates before target sampling gives up. "
                         "A tail bound, not a budget; the default is sized from the measured "
                         "acceptance rates.")
+    AddMobileArgs(p)
     bh.add_arguments(p)
     args = p.parse_args()
     bh.check_arguments(args)
+    CheckMobileObstacles(args)
     return args
 
 
@@ -206,6 +212,7 @@ def main():
     if args.shard and args.cells:
         raise SystemExit("--shard and --cells are mutually exclusive")
     shard = bm.parse_shard(args.shard)
+    mobile = CheckMobileArgs(args)
     # A non-default checkpoint goes in the tag as well as the metadata: two runs of the
     # same grid against DIFFERENT networks are not comparable, and without this they would
     # resolve to the same summary.json and overwrite each other (the same trap --shard hit).
@@ -254,6 +261,8 @@ def main():
     with HiddenPrints():
         diagram = BuildEnv(meshcat=meshcat, directives_file=yaml_file)
         sampler_cls = CuspArmMugProgram if args.task == "mug" else CuspArmIKProgram
+        if mobile:
+            sampler_cls = MobileClass(args.robot, args.task, "learned")
         sampler = sampler_cls(diagram, options=base_options, robot=args.robot,
                               checkpoint=args.checkpoint)
         sampler.create_prog()
@@ -266,6 +275,7 @@ def main():
         raise SystemExit(
             f"{args.robot}: the plant's position limits are not finite, so the target "
             f"sampler would draw nan.")
+    mobile_setup = MobileSetup(args.robot, sampler, args) if mobile else None
 
     def sample_collision_free():
         while True:
@@ -285,16 +295,19 @@ def main():
         ## Both tasks, since 2026-09-19. See --target-placement's help.
         placement = "shelf"
     regions = (ShelfCompartmentRegions(args.shelf_inset) if placement == "shelf" else None)
+    if mobile and regions is not None:
+        regions = mobile_setup.Regions(args.shelf_inset)
     target_pose_of, placement_point = ContainmentPose(
         sampler.plant, sampler.plant_context, spec, args.placement_point)
     mug_screen = None
     if regions is not None and args.task == "mug":
         with HiddenPrints():
-            mug_screen = FloatingMugScreen(yaml_file, spec.robot_instances)
+            mug_screen = FloatingMugScreen(yaml_file, RobotInstances(args.robot, args.task, args.scene))
 
     target_qs, target_stats = SampleShelfTargets(
         args.targets,
-        draw=lambda: rng.uniform(lower, upper),
+        draw=((lambda: mobile_setup.Draw(rng)) if mobile
+              else (lambda: rng.uniform(lower, upper))),
         collision_free=lambda q: sampler.collision_free_constraint_eval.Eval(q) < 1,
         target_pose=target_pose_of, regions=regions,
         screen=(lambda X: mug_screen.Penetrates([X])) if mug_screen else None,
@@ -303,7 +316,11 @@ def main():
         progress=tqdm(total=args.targets, desc="targets"))
     print(FormatTargetStats(f"{args.robot}/{args.task}", target_stats))
     # Per-target guesses; see the panda script for the rationale.
-    guesses = [[sample_collision_free() for _ in range(args.guesses)] for _ in range(args.targets)]
+    if mobile:
+        guesses = mobile_setup.Guesses(target_qs, args.guesses)
+    else:
+        guesses = [[sample_collision_free() for _ in range(args.guesses)]
+                   for _ in range(args.targets)]
     # The task is a suffix rather than part of the hash input: the mug and pose grids are
     # drawn from the same seed over the same joint limits, so they hashed *identically*
     # (9f5953e3c669 for both) and `collate.py --pair` would happily have compared a mug run
@@ -316,7 +333,7 @@ def main():
     ## Obstacles (src/obstacles/benchmark_hooks.py): prepared AFTER the grid is drawn, from their
     ## own per-target generators, so the grid and grid_hash are exactly the record's; the tag
     ## (it carries the scene fingerprint) is therefore resolved here, not at the top.
-    plan = bh.ObstaclePlan(args, args.robot, yaml_file, spec.robot_instances)
+    plan = bh.ObstaclePlan(args, args.robot, yaml_file, RobotInstances(args.robot, args.task, args.scene))
     plan.set_grid(sampler, target_qs, guesses, target_pose_of, target_stats)
     scene_fp = bm.scene_fingerprint(
         yaml_file, extra_models=([os.path.join(RepoDir(), bm.MUG_MODEL_FILE)]
@@ -325,7 +342,8 @@ def main():
     tag = args.tag or "_".join(
         [args.robot, args.task, args.config, args.solver, args.start] + ckpt_tok
         + [f"{k}{v}" for k, v in (i.split("=", 1) for i in args.overrides)]
-        + (["compiled"] if args.compile else []) + [scene_fp[:8]] + plan.tag_tokens())
+        + (["compiled"] if args.compile else []) + MobileTagTokens(args) + [scene_fp[:8]]
+        + plan.tag_tokens())
     if shard is not None:
         tag = f"{tag}_shard{shard[0]}of{shard[1]}"
     log_dir = os.path.join(RepoDir(), "results/cusp_arm/benchmark", tag)
@@ -414,6 +432,8 @@ def main():
                 program = cls(plan.pose_diagram(cell[0], diagram), options=options, robot=args.robot,
                               model=ik_solver)
                 program.create_prog(target)
+        if mobile:
+            mobile_setup.Attach(program)
         with HiddenPrints():
             if args.start == "paired":
                 program.clip_distance = program.SetStartFromQ(q_init)
@@ -427,13 +447,16 @@ def main():
     learned_cls = CuspArmIKProgram
     if mug:
         learned_cls = CuspArmMugProgram
+    if mobile:
+        learned_cls = MobileClass(args.robot, args.task, "learned")
     all_arms = {
         "learned": bm.Arm("learned",
                           lambda t, g, c: build(learned_cls, base_options, t, g, c),
                           base_options.joint_centering_cost),
         "numerical": bm.Arm("numerical",
                             lambda t, g, c: build(
-                                CuspArmMugProgramNumerical if mug else CuspArmIKProgramNumerical,
+                                (MobileClass(args.robot, args.task, "numerical") if mobile
+                                 else CuspArmMugProgramNumerical if mug else CuspArmIKProgramNumerical),
                                 numerical_options, t, g, c),
                             numerical_options.joint_centering_cost),
     }
@@ -477,6 +500,7 @@ def main():
                                         # run records which network it solved through, not only a path.
                                         chart_arch=ik_solver.arch,
                                         obstacles=plan.metadata(),
+                                        **(mobile_setup.Metadata() if mobile else {}),
                                         robot_family="cusp_arm",
                                         latent_trust_region=base_options.latent_trust_region,
                                         **bm.provenance()))

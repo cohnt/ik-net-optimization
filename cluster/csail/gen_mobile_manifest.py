@@ -32,8 +32,11 @@ ROBOTS = {   # name -> (driver, robot-selection args, checkpoint): the record's 
                     "models/screw7_p050/screw7_p050__n6__step620000.pkl"),
     "soft12": ("scripts/soft_arm/soft_arm_benchmark.py", "--rung soft12",
                "models/soft12/soft12__n6__step620000.pkl"),
+    ## The cuspidal arm (Thomas, 2026-12-03: in the matrix). Its record chart is the .npz.
+    "cusp7": ("scripts/cusp_arm/cusp_arm_benchmark.py", "--robot cusp7",
+              "models/cusp7/cusp7__n6__step620000.npz"),
 }
-CHART = {"panda": "n6", "iiwa": "n4", "screw7_p050": "n6", "soft12": "n6"}
+CHART = {"panda": "n6", "iiwa": "n4", "screw7_p050": "n6", "soft12": "n6", "cusp7": "n6"}
 SVGD_PIN = ("--set svgd_compile=True --set svgd_cuda_graph=True --set svgd_collision_backend=clearances "
             "--set svgd_outer_iters=1000000 --set svgd_kernel={kernel} --set svgd_rho=100000 "
             "--set svgd_paired_init=native --set svgd_gn_lm=10 --set svgd_lr=0.3 "
