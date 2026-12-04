@@ -19,7 +19,11 @@ the mobile hooks (after the pillar branch lands on main).
 `--arms numerical`: a prepare-only item solves nothing, so the arms list never runs; the grid
 does not depend on it. That keeps every item inside submit_bench.sh's xeon-p8 guard as well.
 
-    python cluster/gen_mobile_probe_manifest.py -o cluster/manifest_mb_probe.txt
+    python cluster/gen_mobile_probe_manifest.py -o cluster/manifest_mb_probe2.txt
+
+(`probe2`: a fresh state directory; the first submission, job 6386720, left 192 dead claims.
+Run it with PIN_ITEMS=1: every driver imports JAX, and 32 unpinned workers exhaust the node's
+threads.)
 """
 import argparse
 import os

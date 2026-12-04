@@ -316,12 +316,17 @@ Worker() {
         ## unpinned workers approach the node's soft process limit -- cluster/cpu_slice.py
         ## says why and how. Scoped to the GVS driver on purpose: every other robot's rows
         ## were measured unpinned, and pinning them would change the record's conditions.
+        ## PIN_ITEMS=1 (job-level, opt-in, default 0) pins EVERY item the same way: for
+        ## many-worker CPU jobs whose items import JAX (every driver does, through the robot
+        ## registries), e.g. the mobile-base geometry probe -- 32 unpinned workers on an xeon-p8
+        ## node died of `pthread_create failed` (job 6386720, 2026-12-03). Never set it for a
+        ## measured stage that was not measured pinned.
         PIN=()
         case "$SCRIPT" in
-            scripts/gvs_arm/*)
-                PIN=(taskset -c "$("$PY" "$REPO/cluster/cpu_slice.py" "$PROCS" "$LOCAL")")
-                echo "    pinned: ${PIN[*]}" >> "$LOG" 2>&1 ;;
+            scripts/gvs_arm/*) PIN=(taskset -c "$("$PY" "$REPO/cluster/cpu_slice.py" "$PROCS" "$LOCAL")") ;;
+            *) [ "${PIN_ITEMS:-0}" = 1 ] && PIN=(taskset -c "$("$PY" "$REPO/cluster/cpu_slice.py" "$PROCS" "$LOCAL")") ;;
         esac
+        [ ${#PIN[@]} -gt 0 ] && echo "    pinned: ${PIN[*]}" >> "$LOG" 2>&1
         ## The overrun watcher's relaunch loop (header): a launch that ends after a watcher kill
         ## (the marker is there) is relaunched and resumes; anything else ends the item as before.
         ## Every launch gets what is left of ITEM_TIMEOUT, so the item as a whole stays inside the
