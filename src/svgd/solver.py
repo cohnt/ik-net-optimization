@@ -859,16 +859,58 @@ class SvgdSolver:
         fro = H.flatten(1).norm(dim=1)
         return lam, fro / torch.clamp(lam, min=torch.finfo(lam.dtype).tiny)
 
-    def _step_split(self, X, S, want_lam=False):
+    def _stage1(self, X):
+        """`(pre, cfg)`: what a step computes first from `X` -- the split runner's stage 1
+        `(cfg, q_plant)`, or the eager step's evaluation -- handed to the step as `pre` so it is
+        not computed twice, and the configuration the runaway test reads
+        (`svgd_runaway_check = step_fused`)."""
+        if self._runner is not None:
+            out = self._runner.s1(X)
+            self._tg._count("map_forward")
+            return out, out[0]
+        ev = self._tg.evaluate(X)
+        return ev, ev.cfg.detach()
+
+    def _runaway_step(self, X, S, m_k, mode, live_b, n_live, stats, plog, step_no):
+        """A runaway found between inner steps (`svgd_runaway_check` step / step_fused),
+        handled exactly as at a check: redrawn under `native`, dropped otherwise. Returns
+        `(X, S, live_b, n_live)`."""
+        N = X.shape[0]
+        n_k = int(m_k.sum().item())
+        if mode == "native":
+            fresh, _ = self._draw_native(N, self._gen)
+            fresh, _ = self._tg.project(fresh)
+            X = torch.where(m_k.unsqueeze(1), fresh, X)
+            S = al.reset(S, m_k)
+            stats["n_resampled"] += n_k
+            stats["n_resampled_step"] += n_k
+            if plog is not None:
+                plog.die(m_k, step_no, self._particle_reach(X), reborn=True)
+        else:
+            live_b = live_b & ~m_k
+            S = al.drop(S, m_k)
+            n_live -= n_k
+            stats["n_dropped"] += n_k
+            stats["n_dropped_step"] += n_k
+            self._col.dead = (~live_b).cpu().numpy()
+            if plog is not None:
+                plog.die(m_k, step_no, None, reborn=False)
+        return X, S, live_b, n_live
+
+    def _step_split(self, X, S, want_lam=False, pre=None):
         """One step as `fused`'s three stages with the collision row between them: stage 1,
         the plant vector copied to the host, stage 2 launched on the GPU, the collision row on
         the CPU (in this process), stage 3. Returns `(X_new, clip [N], n_clip [N], lambda_max
         [N] or None, ||H||_F / lambda_max [N] or None, repulsion/drive ratio [], the kernel's
-        bandwidth(s) [n_factors])`."""
+        bandwidth(s) [n_factors])`. `pre`: stage 1's output for this `X` (`_stage1`), if
+        already computed."""
         r = self._runner
         bp = self._tg.bp
-        cfg, q_plant = r.s1(X)
-        self._tg._count("map_forward")
+        if pre is None:
+            cfg, q_plant = r.s1(X)
+            self._tg._count("map_forward")
+        else:
+            cfg, q_plant = pre
         col = (None, None)
         qp = q_plant.to("cpu", torch.float64).numpy() if bp._has_collision else None
         out2 = r.s2(X, cfg)          # (J_q, kin), plus (ld, J_ld) with the flow log-det term
@@ -884,11 +926,12 @@ class SvgdSolver:
         lam, fro_ratio = self._diagnose(o["H"], want_lam)
         return o["X"], o["clip"], o["n_clip"], lam, fro_ratio, o["ratio"], o["bw"]
 
-    def _step_eager(self, X, S, want_lam=False):
-        """The same step through autograd (a robot behind its own pose provider)."""
+    def _step_eager(self, X, S, want_lam=False, pre=None):
+        """The same step through autograd (a robot behind its own pose provider). `pre`: this
+        `X`'s evaluation (`_stage1`), if already computed."""
         tg = self._tg
         sc = self._sc
-        ev = tg.evaluate(X)
+        ev = tg.evaluate(X) if pre is None else pre
         J_q = tg.jacobian_q(ev).detach()
         J_h, J_g = tg.row_jacobians_ev(ev, J_q)
         dFc, dFx = tg.cost_parts(ev)
@@ -973,44 +1016,41 @@ class SvgdSolver:
         ## `svgd_runaway_check = step` (a smoke diagnostic): the configuration-only runaway test
         ## after every inner step too, handled as at a check. `svgd_particle_log`: every particle
         ## life, by its conditioning reach at the draw (`ParticleLog`).
-        every_step = str(getattr(opts, "svgd_runaway_check", "check")) == "step"
+        check_mode = str(getattr(opts, "svgd_runaway_check", "check"))
+        every_step = check_mode == "step"
+        ## `step_fused`: the same test at the same points (before inner step k > 0 = after
+        ## step k - 1, never after the last, which the check follows), on stage 1's own output.
+        fused_check = check_mode == "step_fused"
+        all_b = torch.ones(N, dtype=torch.bool, device=self.device)
         plog = ParticleLog(self._particle_reach(X)) if getattr(opts, "svgd_particle_log", False) else None
         stats["n_resampled_step"] = 0
         stats["n_dropped_step"] = 0
         for t_outer in range(outer_iters):
             clip_check = torch.zeros((), dtype=self.dtype, device=self.device)
             for k in range(inner_iters):
-                X, clip, n_clip, lam, fro_ratio, ratio, bw = step_fn(X, S, want_lam=(k == inner_iters - 1))
+                pre = None
+                if fused_check and k > 0:
+                    pre, cfg_k = self._stage1(X)
+                    m_k = al.resample_mask(cfg_k, all_b, q_max) & live_b
+                    if bool(m_k.any()):
+                        ## stats["inner"] already counts step k - 1: the same step number
+                        ## `step` records after it.
+                        X, S, live_b, n_live = self._runaway_step(
+                            X, S, m_k, mode, live_b, n_live, stats, plog, stats["inner"])
+                        if mode == "native":
+                            pre, _ = self._stage1(X)
+                X, clip, n_clip, lam, fro_ratio, ratio, bw = step_fn(
+                    X, S, want_lam=(k == inner_iters - 1), pre=pre)
                 stats["bw"] = bw
                 if every_step and k < inner_iters - 1:
                     ## The last inner step is followed by the check itself.
                     with torch.no_grad():
                         cfg_k = tg.bp._config(X)
                     tg._count("map_forward")
-                    m_k = al.resample_mask(cfg_k, torch.ones(N, dtype=torch.bool, device=self.device),
-                                           q_max) & live_b
+                    m_k = al.resample_mask(cfg_k, all_b, q_max) & live_b
                     if bool(m_k.any()):
-                        step_no = stats["inner"] + 1
-                        if mode == "native":
-                            n_k = int(m_k.sum().item())
-                            fresh, _ = self._draw_native(N, self._gen)
-                            fresh, _ = tg.project(fresh)
-                            X = torch.where(m_k.unsqueeze(1), fresh, X)
-                            S = al.reset(S, m_k)
-                            stats["n_resampled"] += n_k
-                            stats["n_resampled_step"] += n_k
-                            if plog is not None:
-                                plog.die(m_k, step_no, self._particle_reach(X), reborn=True)
-                        else:
-                            n_k = int(m_k.sum().item())
-                            live_b = live_b & ~m_k
-                            S = al.drop(S, m_k)
-                            n_live -= n_k
-                            stats["n_dropped"] += n_k
-                            stats["n_dropped_step"] += n_k
-                            self._col.dead = (~live_b).cpu().numpy()
-                            if plog is not None:
-                                plog.die(m_k, step_no, None, reborn=False)
+                        X, S, live_b, n_live = self._runaway_step(
+                            X, S, m_k, mode, live_b, n_live, stats, plog, stats["inner"] + 1)
                 if lam is not None:
                     lam_f = torch.where(torch.isfinite(lam), lam, torch.full_like(lam, float("nan")))
                     stats["lam_med"].append(torch.nanmedian(lam_f))

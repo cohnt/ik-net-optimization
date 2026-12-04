@@ -1,0 +1,52 @@
+#!/bin/bash
+# SUBMIT WITH: JOB_ENV="LEARNED_IK_ROOT=\$HOME/learned-ik-mb" SC_ROOT=learned-ik-mb \
+#     bash cluster/submit_job.sh cluster/tests_fast_cpu_job.sh -s 16 -q xeon-p8 -T 0:45:00
+# The tests' FAST tier (tests/run_fast.py, 4 files at once), CPU only, as a JOB -- for when the
+# laptop must not run anything (e.g. while it renders). Pass/fail only: its seconds are this
+# node's, never compared with anything. Optional TEST_FILES="tests/a.py tests/b.py" runs just
+# those files (fast tier), one at a time, instead.
+#
+# ============================ STANDING REMINDER ============================
+# If even REMOTELY unsure about a SuperCloud action, STOP and ask Thomas.
+# ===========================================================================
+#
+# Read: $ROOT/tests_fast_cpu/<stamp>/job.log (run_fast's summary, or one rc line per file).
+source /etc/profile
+set -uo pipefail
+
+ROOT="${LEARNED_IK_ROOT:-$HOME/learned-ik}"
+REPO="$ROOT/repo"
+source "$REPO/cluster/verify_staged_tree.sh" || exit 1; lik_job_check "$REPO"   # code integrity (README)
+STAMP="$(date +%Y%m%d-%H%M%S)"
+OUT="$ROOT/tests_fast_cpu/$STAMP"
+mkdir -p "$OUT"
+exec > >(tee "$OUT/job.log") 2>&1
+
+export HOME="${TMPDIR:-/tmp}/home.tests_fast_cpu"
+mkdir -p "$HOME/.cache"
+ln -sfn "$ROOT/home/.cache/ikflow" "$HOME/.cache/ikflow" 2>/dev/null || true
+ln -sfn "$ROOT/home/.cache/drake" "$HOME/.cache/drake" 2>/dev/null || true
+export PYTHONPATH="$ROOT/drake/lib/python3.12/site-packages"
+export LD_LIBRARY_PATH="$ROOT/sysdeps/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export OMP_NUM_THREADS=1 TQDM_DISABLE=1 PYTHONUNBUFFERED=1 GVS_ARM_XLA_THREADS=1
+export CUDA_VISIBLE_DEVICES=""
+export MPLBACKEND=Agg MPLCONFIGDIR="${TMPDIR:-/tmp}/mpl.tests_fast_cpu"
+mkdir -p "$MPLCONFIGDIR"
+PY="$ROOT/venv/bin/python"
+cd "$REPO" || { echo "no repo at $REPO"; exit 1; }
+
+hostname; date -Is
+echo "staged commit: $(cat .staged-commit 2>/dev/null || echo UNKNOWN)"
+if [ -n "${TEST_FILES:-}" ]; then
+    FAILED=0
+    for f in $TEST_FILES; do
+        "$PY" -u "$f" > "$OUT/$(basename "$f" .py).log" 2>&1
+        rc=$?
+        echo "$f rc=$rc"
+        [ "$rc" -eq 0 ] || FAILED=$((FAILED + 1))
+    done
+    echo "===== tests_fast_cpu (files) complete at $(date -Is): $FAILED file(s) failed ====="
+else
+    "$PY" -u tests/run_fast.py
+    echo "===== tests_fast_cpu (run_fast) complete at $(date -Is): rc=$? ====="
+fi
