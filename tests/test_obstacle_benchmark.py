@@ -9,7 +9,7 @@ fast  iiwa pose and mug at 2 targets x 2 guesses: rung 0 (`--obstacles none`) an
       differ from it and each other; rung 8's centres are the head of rung 16's; every
       certificate holds; a pillar scene redraws the targets and records itself; bad flag
       combinations are refused; the start's collision value is a per-cell record field.
-slow  ALL EIGHT record rows (panda / iiwa / screw7_p050 / soft12 x mug / pose) at the record's
+slow  ALL TEN record rows (panda / iiwa / screw7_p050 / soft12 / cusp7 x mug / pose) at the record's
       grid (60 x 8, seed 1, the manifests' scene arguments) reproduce the record's grid_hash and
       scene_fingerprint at rung 0 -- the bit-identity of rung 0 to the record -- and one
       end-to-end solve on an obstacle scene completes and records the metadata.
@@ -58,6 +58,14 @@ RECORD = {
                               ["--robot", "screw7_p050", "--checkpoint",
                                "models/screw7_p050/screw7_p050__n6__step620000.pkl"],
                               "4918db68403b-pose", "screw7_p050"),
+    ("cusp7", "mug"): ("cusp_arm/cusp_arm_benchmark.py",
+                       ["--robot", "cusp7", "--checkpoint",
+                        "models/cusp7/cusp7__n6__step620000.npz"],
+                       "036172bf58e2-mug", "cusp7"),
+    ("cusp7", "pose"): ("cusp_arm/cusp_arm_benchmark.py",
+                        ["--robot", "cusp7", "--checkpoint",
+                         "models/cusp7/cusp7__n6__step620000.npz"],
+                        "b34ef8bddcf4-pose", "cusp7"),
     ("soft12", "mug"): ("soft_arm/soft_arm_benchmark.py",
                         ["--rung", "soft12", "--checkpoint",
                          "models/soft12/soft12__n6__step620000.pkl"],
