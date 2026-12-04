@@ -75,6 +75,8 @@ ROBOTS = {
     "screw7_p050": ("models/screw7_p050/screw7_p050_collision_hardened.yaml",
                     "models/screw7_p050/screw7_p050_collision_mobile.yaml",
                     "screw7_p050::base_link"),
+    "cusp7": ("models/cusp7/cusp7_collision_hardened.yaml",
+              "models/cusp7/cusp7_collision_mobile.yaml", "cusp7::base_link"),
     "soft12": ("models/soft12/soft12_collision_hardened.yaml",
                "models/soft12/soft12_collision_mobile.yaml", "soft12::base"),
 }

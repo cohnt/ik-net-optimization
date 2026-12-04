@@ -52,7 +52,7 @@ def MobileTagTokens(args):
 def MobileClass(robot, task, arm):
     from src.mobile_base.robots import MOBILE_CLASSES
     key = ("screw" if robot.startswith("screw") else "soft" if robot.startswith("soft")
-           else robot)
+           else "cusp" if robot.startswith("cusp") else robot)
     return MOBILE_CLASSES[(key, task, arm)]
 
 

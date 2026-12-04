@@ -13,8 +13,8 @@ Each check guards something that would otherwise fail silently:
 * the start rules not being reproducible per cell, leaving the base box, or the facing rule's
   stand-off not being ../codebase's.
 
-Tiers (tests/_tiers.py): `fast` only, ~1-2 min on one CPU core (it builds two Panda programs
-and one soft PCS program).
+Tiers (tests/_tiers.py): `fast` only, ~1-2 min on one CPU core (it builds two Panda programs,
+two soft PCS and four cusp7 programs).
 """
 
 import argparse
@@ -165,6 +165,71 @@ def test_panda_learned_map_start_and_gradients():
           f"joint space [b | q] lands in the plant's slots")
 
 
+def test_cusp_mobile_programs_end_to_end():
+    """cusp7 (the cuspidal arm) on the mobile base, pose and grasp, learned and joint space:
+    calibration spread over random bases and equality with the fixed-base offset, the learned
+    map's float and AutoDiffXd values, a native start per formulation, and every binding
+    evaluating finitely at it."""
+    from dataclasses import replace
+    from src.cusp_arm_program import CuspArmIKProgram
+    from src.generic_program import ProgramOptions
+    from src.mobile_base.robots import MOBILE_CLASSES
+    from src.utils import GenerateDiagramWithMug
+    opts = ProgramOptions(visualize=False, use_float64=True, joint_centering_cost=1e-4,
+                          correction_cost_weight=10.0, mug_height=0.04)
+    jopts = replace(opts, joint_centering_cost=1.0)
+    ckpt = "models/cusp7/cusp7__n6__step620000.npz"
+    with HiddenPrints():
+        d = BuildEnv(None, _scene("cusp7"))
+        L = MOBILE_CLASSES[("cusp", "pose", "learned")](d, options=opts, checkpoint=ckpt)
+        J = MOBILE_CLASSES[("cusp", "pose", "numerical")](d, options=jopts, model=L.ik_solver)
+        fixed = CuspArmIKProgram(BuildEnv(None, os.path.join(
+            RepoDir(), "models/cusp7/cusp7_collision_hardened.yaml")),
+            options=opts, model=L.ik_solver)
+    assert L.flow_frame_spread < 1e-6
+    dd = L.X_ee_flow.inverse() @ fixed.X_ee_flow
+    err = np.linalg.norm(dd.translation()) + abs(dd.rotation().ToAngleAxis().angle())
+    assert err < 1e-6, err
+    rng = np.random.default_rng(4)
+    grid = MobileGrid(L, lambda v: True, "hand")
+    v = grid.Draw(rng)
+    with HiddenPrints():
+        L.create_prog(_target_of(L, v))
+        J.create_prog(_target_of(J, v))
+    L.SetStartFromQ(v)
+    x0 = L.prog.GetInitialGuess(L.lumped_vars)
+    assert np.max(np.abs(L.VarsToQ(x0) - v)) < 1e-6
+    x = x0 + 0.01 * rng.standard_normal(len(x0))
+    qa = L.VarsToQ(InitializeAutoDiff(x).ravel())
+    assert np.max(np.abs(ExtractValue(qa).ravel() - L.VarsToQ(x))) < 1e-10
+    J.SetNativeStart(v, rng)
+    xj = J.prog.GetInitialGuess(J.lumped_vars)
+    assert np.array_equal(J.VarsToQ(xj), v)
+    ## The grasp task: a mug welded at a collision-free configuration's gripper pose.
+    while True:
+        vm = grid.Draw(rng)
+        qm = L.GridToPlantQ(vm)
+        if np.ravel(L.collision_free_constraint_eval.Eval(qm))[0] < 1.0:
+            break
+    with HiddenPrints():
+        dm, mug = GenerateDiagramWithMug(qm, L, _scene("cusp7"), None)
+        Lm = MOBILE_CLASSES[("cusp", "mug", "learned")](dm, options=opts, model=L.ik_solver)
+        Jm = MOBILE_CLASSES[("cusp", "mug", "numerical")](dm, options=jopts, model=L.ik_solver)
+        Lm.create_prog(target_mug=mug)
+        Jm.create_prog(target_mug=mug)
+    Lm.SetStartFromQ(vm)
+    Jm.SetNativeStart(vm, rng)
+    for prog in (L, J, Lm, Jm):
+        x = np.asarray(prog.prog.GetInitialGuess(prog.lumped_vars), dtype=float)
+        assert prog.prog.generic_constraints(), prog
+        for b in prog.prog.generic_constraints():
+            vals = prog.prog.EvalBinding(b, prog.prog.GetInitialGuess(b.variables()))
+            assert np.all(np.isfinite(vals)), prog
+    print(f"PASS cusp7 mobile pose and grasp, learned and joint space: calibration spread "
+          f"{L.flow_frame_spread:.1e}, fixed-base offset {err:.1e}, paired start exact, "
+          f"native start, bindings finite")
+
+
 def test_soft_composed_map():
     from dataclasses import replace
     from src.generic_program import ProgramOptions
@@ -262,6 +327,7 @@ GROUPS = {"fast": [test_generated_files_match_generator,
                    test_driver_refusals,
                    test_panda_calibration_is_base_invariant_and_matches_fixed_base,
                    test_panda_learned_map_start_and_gradients,
+                   test_cusp_mobile_programs_end_to_end,
                    test_start_rules,
                    test_soft_composed_map]}
 

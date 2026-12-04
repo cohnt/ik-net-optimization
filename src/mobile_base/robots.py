@@ -11,6 +11,8 @@ from src.iiwa_program import (Iiwa14IKProgram, Iiwa14IKProgramNumerical, IiwaMug
 from src.mobile_base.program import MobileJointMixin, MobileLearnedMixin
 from src.panda_program import (PandaIKProgram, PandaIKProgramNumerical, PandaMugProgram,
                                PandaMugProgramNumerical)
+from src.cusp_arm_program import (CuspArmIKProgram, CuspArmIKProgramNumerical,
+                                  CuspArmMugProgram, CuspArmMugProgramNumerical)
 from src.screw_arm_program import (ScrewArmIKProgram, ScrewArmIKProgramNumerical,
                                    ScrewArmMugProgram, ScrewArmMugProgramNumerical)
 
@@ -41,6 +43,10 @@ MOBILE_CLASSES.update({
     ("iiwa", "mug", "learned"): _Learned(IiwaMugProgram),
     ("iiwa", "pose", "numerical"): _Joint(Iiwa14IKProgramNumerical),
     ("iiwa", "mug", "numerical"): _Joint(IiwaMugProgramNumerical),
+    ("cusp", "pose", "learned"): _Learned(CuspArmIKProgram),
+    ("cusp", "mug", "learned"): _Learned(CuspArmMugProgram),
+    ("cusp", "pose", "numerical"): _Joint(CuspArmIKProgramNumerical),
+    ("cusp", "mug", "numerical"): _Joint(CuspArmMugProgramNumerical),
     ("screw", "pose", "learned"): _Learned(ScrewArmIKProgram),
     ("screw", "mug", "learned"): _Learned(ScrewArmMugProgram),
     ("screw", "pose", "numerical"): _Joint(ScrewArmIKProgramNumerical),
