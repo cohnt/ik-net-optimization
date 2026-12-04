@@ -79,6 +79,11 @@ class SvgdSolverDetails:
     n_dropped: int = 0             # particles removed from the swarm (drop: runaway or non-finite;
                                    # keep: non-finite only)
     n_live: int = 0                # particles still in the swarm at stop (N under native)
+    n_resampled_step: int = 0      # of n_resampled, those redrawn by the per-step test (svgd_runaway_check)
+    n_dropped_step: int = 0        # of n_dropped, those dropped by the per-step test
+    bandwidth_particles: str = "all"  # svgd_bandwidth_particles: all | in_range
+    runaway_check: str = "check"  # svgd_runaway_check: check | step
+    particle_log: dict = None      # svgd_particle_log: particle lives by conditioning reach
     selected_index: int = -1       # which particle was returned; -1 if none
     phase_times: dict = field(default_factory=dict)
     timed_out: bool = False

@@ -1,0 +1,91 @@
+# Mobile-base runbook (branch `mobile-base`)
+
+Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUNBOOK.md` (load the
+`csail-cluster` skill first, every session). Each submission is cleared through learned-ik-orchestrator
+(cluster, partition, GPU type, count, prefix `mb_`, duration), and Thomas OKs the pilot.
+
+## Items
+
+`python cluster/csail/gen_mobile_manifest.py {smoke,pilot} -o cluster/csail/manifest_mb_<stage>.txt`
+(FULL and SCSMOKE go to `cluster/manifest_mb_<stage>.txt`, where SuperCloud's submitters read them)
+(committed outputs; regenerate, never hand-edit).
+- Each item is a record item with the scene swapped. IPOPT is stage REMEASURE's run (both arms in one
+  process). AL-SVGD is the pin, R29 `pin4` / R30 `pin4kq`, with the kernel `bcz` (learned) / `bq` (joint
+  space) in separate runs on the same grid.
+- `--scene mobile --base-start {uniform,facing,home}`.
+- 180 s, lifted budgets, `--compile --set flow_cuda_graph=True`, native starts, seed 1.
+
+| stage | items | cells | what |
+| --- | --- | --- | --- |
+| `mb_SMOKE_` | 9 | 36 | plumbing: Panda pose, screw grasp, soft PCS pose; facing; 2x2, 60 s |
+| `mb_PILOT_` | 72 | 6,144 | 4 robots x grasp/pose x 3 rules x {ipopt, svgdL, svgdJ}; 16 x 4 |
+| `mb_FULL_` | 304 (72 runs) | 46,080 | the pilot at the record's 60 x 8; sharded, heaviest first |
+
+**FULL sizing (from the pilot, 2026-12-01).**
+- Cell time is the pilot's x 7.5: about 554 GPU-h, and about 630 with the pilot's 14% overhead.
+- Half of it (277 h) is learned AL-SVGD on home/uniform, almost all clock stops.
+- Shards per (combo, rule) are in `SHARDS`: the fewest divisors of 60 that keep the slowest
+  shard at or under about 4 h, inside the 8 h ITEM_TIMEOUT.
+- The mobile shard/merge path is a verified no-op. `cluster/verify_sharding.sh` was run with the
+  mobile flags (Panda pose, uniform, IPOPT, 2 x 2, 2 shards): every record is identical.
+
+## FULL on SuperCloud volta (Thomas, 2026-12-01: "Proceed"; this stage only)
+
+- **Why volta:** the pilot's CSAIL concurrency (about 1.2 GPUs) would take weeks and run into CSAIL's
+  Dec 7 maintenance. This overrides the 2026-11-25 "not volta" ruling for FULL only.
+- **Hardware:** all 304 items run on V100, and no pilot (3090) row is mixed in. The 180 s clock binds
+  many far-start rows, so success there depends on the hardware.
+- **Tree:** `~/learned-ik-mb`, made with `bash cluster/make_tree.sh learned-ik-mb`. Its venv, drake
+  and sysdeps link read-only into `~/learned-ik` (obstacles' tree; never stage into it). Job prefix
+  `mb`. Remove the tree only with Tommy's OK.
+- **Stage:** `SC_ROOT=learned-ik-mb bash cluster/stage_code.sh`. Its iiwa lemon-haze line is
+  irrelevant here, since FULL uses `n4`.
+- **Smoke** (debug-gpu, one item, about 20 min):
+  `JOB_ENV="LEARNED_IK_ROOT=\$HOME/learned-ik-mb MANIFEST=cluster/manifest_mb_scsmoke2.txt PROCS=2 MPS=0 ITEM_TIMEOUT=1800 PYTHONFAULTHANDLER=1"
+  SC_ROOT=learned-ik-mb bash cluster/submit_job.sh cluster/run_items.sh -g volta:2 -s 40 -q debug-gpu -T 0:40:00` (ITEM_TIMEOUT: run_items will not claim with less than ITEM_TIMEOUT + 300 s of job wall left)
+- **Submit** (4 nodes, chained behind OBSTV64RF, as the orchestrator set it):
+  `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=90:00:00 DEPENDENCY=afterany:6371425:6371426:6371427:6371428
+  bash cluster/submit_bench.sh manifest_mb_full.txt 4`
+- **Reports to the orchestrator:** the job IDs; a first-hour V100 rate with a revised projection;
+  an alert if the projection passes 800 GPU-h or ends after Dec 7 12:00.
+
+## Hardware (one kind for the whole campaign)
+
+- `GPU=rtx3090`: on CSAIL, the `torralba-3090-{1,2,3}` nodes. `EXCLUDE_NODES` the `improbablex001-004`
+  nodes, so the CPU model is one, EPYC 7773X (learned-ik-orchestrator, 2026-11-26).
+- Read `logs/<jobid>/machine.a<N>.txt` before comparing any wall clock.
+- These seconds never sit beside the V100 record.
+
+## Blockers (2026-11-26)
+
+- Resolved: the iiwa `n4` chart is in the worktree (sha256 a55e9c39..., copied from SuperCloud; Tommy
+  OK'd this one pickle as-is, 2026-11-26). A 1x1 mobile iiwa item ran on it. Never substitute `n6`.
+- Resolved: placement is CSAIL RTX 3090 under the lab account, Tommy's choice for obstacles' OBST.
+- **Open: Thomas's go on the pilot.** Then send learned-ik-orchestrator the ask: smoke 9 items, then
+  pilot 72 items, `MAX_RUNNING` 8.
+
+## Local checks done before the smoke
+
+- The fast tier passes on the merge with main 65cc48f.
+- `tests/test_mobile_svgd.py` pins the `clearances` backend against the autodiff constraint on the
+  mobile scenes, with the platform included.
+- Two smoke items ran on CPU at 1x1 with the GPU flags dropped, so the driver flags are verified: screw
+  grasp svgdL and soft PCS pose svgdJ, both feasible.
+
+## Reading the pilot
+
+`python scripts/report_mobile.py --prefix mb_PILOT_` gives success, McNemar against the proposed,
+cost on shared cells, wall, time-matched, stops and start reach per robot x task x rule. Read the cap
+check before calling any loss. The verdict "harder" is defined in `docs/notes-mobile-base.md`.
+
+## SuperCloud log (FULL)
+
+| when | job | what | state |
+| --- | --- | --- | --- |
+| 2026-12-01 16:08 | 6371788 | SCSMOKE (soft PCS only), debug-gpu, 30 min | COMPLETED, ran nothing: the claim guard needs ITEM_TIMEOUT + 300 s of wall |
+| 2026-12-01 16:10 | 6371847 | the same, ITEM_TIMEOUT=1200, d-7-5-1 | FAILED: the item sat silent after target sampling for 20 min (status 124); cause unknown, did not recur |
+| 2026-12-01 16:38 | 6371952 | scsmoke2 (Panda + soft PCS), ITEM_TIMEOUT=1800, d-7-1-1 | COMPLETED 5m32s: Panda 1/1; soft PCS 0/1 at its 60 s clock with the pilot's soft-facing failure signature; compile 24-28 s, warm-up 89-95 s; Drake 1.58.0 09bc913, torch 2.14.0+cu126 and scene 11fa63d0 as on CSAIL |
+| 2026-12-01 16:50 | 6371969-72 | mb_FULL_, 304 items, 4 x 1 volta node, PROCS=2, MPS=0, 90 h wall, afterany OBSTV64RF 6371425-28, staged f80842a | held by Thomas, then CANCELLED (never ran); FULL resubmits at a new commit after the smoke |
+| 2026-12-01 ~23:00 | 6372046-49 | mb_SVGDV_ mobile smoke, 168 items, 4 x 1 volta node, PROCS=2, MPS=0, 24 h wall, staged ef58ce8 | COMPLETED ~4.9 h; 167/168. mug_home_svgdL_base on the screw arm: status 139 after 15/16 cells (the known screw segfault) |
+| 2026-12-01 ~23:00 | 6372051-54 | mb_SVGDV_ fixed-base inertness, 136 items, the same | COMPLETED ~6 h, 136/136, 0 kills. Two items on d-7-13-1 silent for 25+ min at start, then fine: that node's first flow-Jacobian compile took 188 s (10-30 s elsewhere). NOT a hang; 6371847 was probably the same thing under a 20 min ITEM_TIMEOUT. Keep ITEM_TIMEOUT long |
+

@@ -226,6 +226,11 @@ def region_scale(bp):
         radius = LATENT_BOX if radius is None else float(radius)
         s = ([float(opts.c_position_slack)] * 3 + [math.pi] * 3 + [radius] * bp.width
              + [float(opts.correction_bound)] * bp.ndof)
+        if bp.is_mobile:
+            ## `[b | c6 | z | q_c]`: the base box's half-widths (x, y in metres, yaw in rad;
+            ## a true bounding box, as joint space's) in front of the learned scales.
+            blo, bhi = (b.detach().cpu().double().numpy()[:3] for b in bp.bounds)
+            s = list(0.5 * (bhi - blo)) + s
         s = np.asarray(s, dtype=float)
     else:
         lo, hi = (b.detach().cpu().double().numpy() for b in bp.bounds)
@@ -272,6 +277,7 @@ class _Target:
         self.dtype, self.device = bp.dtype, bp.device
         self.n = bp.nvars
         self.ndof = bp.ndof
+        self.ncfg = bp.ncfg          # the configuration's width (ndof, +3 off a mobile base)
         kw = dict(dtype=self.dtype, device=self.device)
         self.th = torch.full((len(bp.h_spec),), 1.0 / float(tol), **kw)
         self.tg = torch.full((len(bp.g_spec),), 1.0 / float(tol), **kw)
@@ -394,11 +400,14 @@ class _Target:
 
     ## -- derivatives ------------------------------------------------------------------
     def pullback(self, ev, cots):
-        """`[J_q^T v for v in cots]`, each `v [N, ndof]` -> `[N, n]`: ONE vmapped backward
-        through the flow with all of them stacked; the identity on joint space."""
+        """`[J_q^T v for v in cots]`, each `v [N, ncfg]` -> `[N, n]`: ONE vmapped backward
+        through the flow with all of them stacked; the identity on joint space (a fixed
+        permutation on a mobile base)."""
         if not self.bp.has_map:
+            if self.bp.is_mobile:
+                return [v.detach() @ self.bp._joint_J.to(v.dtype) for v in cots]
             return [v.detach().clone() for v in cots]
-        E = torch.stack([v.detach() for v in cots])                   # [k, N, ndof]
+        E = torch.stack([v.detach() for v in cots])                   # [k, N, ncfg]
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message=".*batching rule.*")
             warnings.filterwarnings("ignore", category=UserWarning, module="torch._functorch")
@@ -408,7 +417,7 @@ class _Target:
         return [G[i] for i in range(len(cots))]
 
     def cost_parts(self, ev):
-        """`(dF/dcfg [N, ndof], dF/dx|direct [N, n])`: closed form in analytic mode; in
+        """`(dF/dcfg [N, ncfg], dF/dx|direct [N, n])`: closed form in analytic mode; in
         autograd mode the whole gradient lands in the direct part."""
         if self.analytic:
             dFc, dFx = self.bp.cost_gradient_parts(ev.Xg, ev.cfg)
@@ -421,18 +430,18 @@ class _Target:
         return torch.zeros_like(ev.cfg), g
 
     def jacobian_q(self, ev):
-        """`dq/dx [N, ndof, n]` from the live graph (identity on joint space)."""
+        """`dq/dx [N, ncfg, n]` from the live graph (identity on joint space)."""
         bp = self.bp
         N = ev.Xg.shape[0]
         if not bp.has_map:
             return bp.jacobian_q(ev.Xg.detach())
-        E = torch.eye(self.ndof, dtype=self.dtype, device=self.device).unsqueeze(1)
+        E = torch.eye(self.ncfg, dtype=self.dtype, device=self.device).unsqueeze(1)
         J = self._batched_grad(ev.cfg, ev.Xg, E, N)
         self._count("map_jacobian")
         return J
 
     def generic_jacobian_cfg(self, ev):
-        """`d drake_rows / d cfg`, `[N, nr, ndof]`. Analytic mode: the batched program's
+        """`d drake_rows / d cfg`, `[N, nr, ncfg]`. Analytic mode: the batched program's
         closed form. Autograd mode: routed by row kind -- the task rows by one vmapped
         backward through the kinematics, the collision row from the evaluator's stored
         `d row / d q_plant` through `config_to_plant_q`, the joint-limit rows the identity."""
@@ -442,18 +451,18 @@ class _Target:
                                     posinf=0.0, neginf=0.0)
         D = out.drake_rows
         N, nr = D.shape
-        Dq = torch.zeros(N, nr, self.ndof, dtype=D.dtype, device=D.device)
+        Dq = torch.zeros(N, nr, self.ncfg, dtype=D.dtype, device=D.device)
         if self._task_rows.numel():
             Dq[:, self._task_rows] = self._batched_grad(D[:, self._task_rows], ev.cfg, self._E_task, N)
         if self._jl_rows.numel():
-            Dq[:, self._jl_rows] = torch.eye(self.ndof, dtype=D.dtype, device=D.device)[
+            Dq[:, self._jl_rows] = torch.eye(self.ncfg, dtype=D.dtype, device=D.device)[
                 :self._jl_rows.numel()].unsqueeze(0).expand(N, -1, -1)
         if self._col_rows.numel():
             cg = out.extras.get("collision_grad")
             if cg is None:                          # evaluated without a graph: no row grad
                 cg = torch.zeros(N, out.q_plant.shape[1], dtype=D.dtype, device=D.device)
             if self.bp.plant_q_is_padded_cfg:
-                gcol = cg[:, :self.ndof]
+                gcol = cg[:, :self.ncfg]
             else:
                 (gcol,) = torch.autograd.grad((out.q_plant * cg).sum(), ev.cfg, retain_graph=True)
             Dq[:, self._col_rows[0]] = gcol
@@ -585,6 +594,67 @@ class _Target:
 ##                                      the solver                                       ##
 ## ------------------------------------------------------------------------------------ ##
 
+class ParticleLog:
+    """`svgd_particle_log`: every particle LIFE -- from a draw (the start, or a redraw) to its
+    resample or drop, or the end of the solve -- aggregated by the arm-frame conditioning reach
+    at the draw, in 0.1 m bins up to 3 m (the last bin open). Per bin: lives, how many ended in
+    a resample / drop, and their summed length in inner steps (deaths / steps is the hazard).
+    Particle 0's FIRST life (the cell's own start) is kept whole. A diagnostic of the coupling
+    hypothesis (docs/notes-mobile-base.md, step 1): if particles born inside the chart's
+    workspace die as fast as those born outside, the swarm couples them. Without a reach (not a
+    mobile learned program) everything lands in one bin, `reach` None."""
+
+    EDGES = np.round(np.arange(0.0, 3.01, 0.1), 2)
+
+    def __init__(self, reach):
+        n = len(self.EDGES)
+        self.has_reach = reach is not None
+        self.lives = np.zeros(n, dtype=np.int64)
+        self.deaths = np.zeros(n, dtype=np.int64)
+        self.steps = np.zeros(n, dtype=np.int64)
+        self.reach = None if reach is None else np.asarray(reach, dtype=float).copy()
+        self.born = None
+        self.p0 = None if reach is None else {"reach": float(reach[0])}
+
+    def _bin(self, r):
+        if r is None or not np.isfinite(r):
+            return len(self.EDGES) - 1
+        return int(min(np.searchsorted(self.EDGES, r, side="right") - 1, len(self.EDGES) - 1))
+
+    def _end(self, idx, step, died):
+        if self.born is None:
+            self.born = {}
+        for i in idx:
+            r = None if self.reach is None else self.reach[i]
+            b = self._bin(r)
+            n = step - self.born.get(i, 0)
+            self.lives[b] += 1
+            self.deaths[b] += int(died)
+            self.steps[b] += n
+            if i == 0 and self.p0 is not None and "steps" not in self.p0:
+                self.p0.update(steps=int(n), died=bool(died))
+
+    def die(self, mask, step, new_reach, reborn):
+        idx = np.flatnonzero(mask.detach().cpu().numpy())
+        self._end(idx, step, True)
+        if reborn:
+            for i in idx:
+                self.born[i] = step
+                if self.reach is not None and new_reach is not None:
+                    self.reach[i] = new_reach[i]
+        else:
+            self.gone = getattr(self, "gone", set()) | set(int(i) for i in idx)
+
+    def finish(self, live_b, step):
+        gone = getattr(self, "gone", set())
+        alive = [i for i in range(len(live_b)) if i not in gone]
+        self._end(alive, step, False)
+        keep = self.lives > 0
+        return {"bin_lo_m": [float(e) for e in self.EDGES[keep]] if self.has_reach else None,
+                "lives": self.lives[keep].tolist(), "deaths": self.deaths[keep].tolist(),
+                "steps": self.steps[keep].tolist(), "particle0": self.p0}
+
+
 def _median_pairwise_distance(Q):
     """The median over pairs of `||q_a - q_b||` for `Q [k, ndof]` (numpy), None for k < 2."""
     k = Q.shape[0]
@@ -610,7 +680,8 @@ class SvgdSolver:
         ## construction (WarmUpSvgdStep builds a solver before the first cell), never in the step.
         fused.check_kernel_for_arm(str(opts.svgd_kernel), hasattr(program, "z"),
                                    arm=type(program).__name__,
-                                   formulation=formulation_hint(program))
+                                   formulation=formulation_hint(program),
+                                   mobile=bool(getattr(program, "MOBILE", False)))
         self._sc = fused.StepConfig.from_options(opts)
         self._runner = None
         self.N = int(opts.svgd_n)
@@ -634,7 +705,7 @@ class SvgdSolver:
             return
         bp = BatchedProgram.from_program(self.program, dtype=self.dtype)
         fused.check_kernel_for_arm(self._sc.kernel, bp.is_learned, arm=type(self.program).__name__,
-                                   formulation=bp.formulation)
+                                   formulation=bp.formulation, mobile=bp.is_mobile)
         if bp.device.type == "cuda":
             ## cuSOLVER for the GN metric's batched `solve_ex`. PROCESS-WIDE, and deliberate:
             ## torch's default heuristic routes the [N, 20, 20] batches to MAGMA, whose
@@ -675,6 +746,11 @@ class SvgdSolver:
             z = torch.randn(N, bp.width, generator=gen, dtype=self.dtype, device=self.device)
             c = bp.native_c().unsqueeze(0).expand(N, 6)
             qc = torch.zeros(N, bp.ndof, dtype=self.dtype, device=self.device)
+            if bp.is_mobile:
+                ## The base from the cell's base-start rule (`MobileSetup.Attach`), through a
+                ## numpy generator seeded from the torch one, so the swarm is reproducible.
+                b = self._native_base(N, gen)
+                return torch.cat([b, c, z, qc], dim=1), stats
             return torch.cat([c, z, qc], dim=1), stats
         lower, upper = bp.program.ConfigLimits()
         lo = torch.tensor(np.asarray(lower, dtype=float)[:bp.ndof], dtype=self.dtype, device=self.device)
@@ -684,21 +760,46 @@ class SvgdSolver:
         checker = shared_checker(self._spec)
         out = torch.empty(0, self.n, dtype=self.dtype, device=self.device)
         rounds = 0
+        mobile = bp.is_mobile
+        n_arm = bp.ndof
         while out.shape[0] < N and rounds < NATIVE_DRAW_ROUNDS:
-            u = torch.rand(N, self.n, generator=gen, dtype=self.dtype, device=self.device)
-            q = lo + u * (hi - lo)
+            if mobile:
+                ## `[b | q]`: the arm uniform in its limits, the base from the base-start
+                ## rule; collision-filtered together on the full plant vector.
+                u = torch.rand(N, n_arm, generator=gen, dtype=self.dtype, device=self.device)
+                q = lo + u * (hi - lo)
+                b = self._native_base(N, gen)
+                cand = torch.cat([b, q], dim=1)
+                plant_in = torch.cat([q, b], dim=1)
+            else:
+                u = torch.rand(N, self.n, generator=gen, dtype=self.dtype, device=self.device)
+                q = lo + u * (hi - lo)
+                cand, plant_in = q, q
             with torch.no_grad():
-                qp = bp.config_to_plant_q(q).to(device="cpu", dtype=torch.float64).numpy()
+                qp = bp.config_to_plant_q(plant_in).to(device="cpu", dtype=torch.float64).numpy()
             ok = torch.as_tensor(checker.collision_free(qp), device=self.device)
-            out = torch.cat([out, q[ok]], dim=0)
+            out = torch.cat([out, cand[ok]], dim=0)
             rounds += 1
         if out.shape[0] < N:
             ## Documented fallback: fill with uniform draws regardless of collision.
-            u = torch.rand(N - out.shape[0], self.n, generator=gen, dtype=self.dtype, device=self.device)
-            stats["native_fallback"] = int(N - out.shape[0])
-            out = torch.cat([out, lo + u * (hi - lo)], dim=0)
+            k = N - out.shape[0]
+            if mobile:
+                u = torch.rand(k, n_arm, generator=gen, dtype=self.dtype, device=self.device)
+                fill = torch.cat([self._native_base(k, gen), lo + u * (hi - lo)], dim=1)
+            else:
+                u = torch.rand(k, self.n, generator=gen, dtype=self.dtype, device=self.device)
+                fill = lo + u * (hi - lo)
+            stats["native_fallback"] = int(k)
+            out = torch.cat([out, fill], dim=0)
         stats["native_rounds"] = rounds
         return out[:N], stats
+
+    def _native_base(self, N, gen):
+        """`[N, 3]` native base draws of a mobile program (`SvgdNativeBase`, the cell's
+        base-start rule), from a numpy generator seeded off the torch generator `gen`."""
+        seed = int(torch.randint(2 ** 31 - 1, (1,), generator=gen, device=self.device).item())
+        b = self._tg.bp.program.SvgdNativeBase(N, np.random.default_rng(seed))
+        return torch.as_tensor(np.asarray(b, dtype=float), dtype=self.dtype, device=self.device)
 
     def _draw(self, N, x0, gen):
         """N fresh particles from the init distribution (unprojected); `(X, stats)`."""
@@ -815,6 +916,17 @@ class SvgdSolver:
         return li(bp.h_row_group), li(bp.g_row_group), len(bp.row_groups)
 
     ## ---------------------------------- swarm -----------------------------------------
+    def _particle_reach(self, X):
+        """`[N]` numpy: each particle's arm-frame conditioning reach |X_WA(b)^-1 X(c)| (m) on a
+        mobile learned program -- the distance the flow is asked to reach -- else None."""
+        bp = self._tg.bp
+        if not (bp.is_learned and getattr(bp, "is_mobile", False)):
+            return None
+        with torch.no_grad():
+            c6, _, _ = bp._split(X)
+            p = bp._local_pose7(bp.base(X), c6)[:, :3]
+        return p.norm(dim=1).detach().to("cpu", torch.float64).numpy()
+
     def _swarm(self, X, S, deadline, outer_iters, inner_iters, record):
         """The outer/inner loop; returns `(X, S, stop_status, stats)`.
 
@@ -858,11 +970,47 @@ class SvgdSolver:
         q_max = math.inf if mode == "keep" else float(opts.svgd_resample_q_max)
         n_live = N
         live_b = torch.ones(N, dtype=torch.bool, device=self.device)
+        ## `svgd_runaway_check = step` (a smoke diagnostic): the configuration-only runaway test
+        ## after every inner step too, handled as at a check. `svgd_particle_log`: every particle
+        ## life, by its conditioning reach at the draw (`ParticleLog`).
+        every_step = str(getattr(opts, "svgd_runaway_check", "check")) == "step"
+        plog = ParticleLog(self._particle_reach(X)) if getattr(opts, "svgd_particle_log", False) else None
+        stats["n_resampled_step"] = 0
+        stats["n_dropped_step"] = 0
         for t_outer in range(outer_iters):
             clip_check = torch.zeros((), dtype=self.dtype, device=self.device)
             for k in range(inner_iters):
                 X, clip, n_clip, lam, fro_ratio, ratio, bw = step_fn(X, S, want_lam=(k == inner_iters - 1))
                 stats["bw"] = bw
+                if every_step and k < inner_iters - 1:
+                    ## The last inner step is followed by the check itself.
+                    with torch.no_grad():
+                        cfg_k = tg.bp._config(X)
+                    tg._count("map_forward")
+                    m_k = al.resample_mask(cfg_k, torch.ones(N, dtype=torch.bool, device=self.device),
+                                           q_max) & live_b
+                    if bool(m_k.any()):
+                        step_no = stats["inner"] + 1
+                        if mode == "native":
+                            n_k = int(m_k.sum().item())
+                            fresh, _ = self._draw_native(N, self._gen)
+                            fresh, _ = tg.project(fresh)
+                            X = torch.where(m_k.unsqueeze(1), fresh, X)
+                            S = al.reset(S, m_k)
+                            stats["n_resampled"] += n_k
+                            stats["n_resampled_step"] += n_k
+                            if plog is not None:
+                                plog.die(m_k, step_no, self._particle_reach(X), reborn=True)
+                        else:
+                            n_k = int(m_k.sum().item())
+                            live_b = live_b & ~m_k
+                            S = al.drop(S, m_k)
+                            n_live -= n_k
+                            stats["n_dropped"] += n_k
+                            stats["n_dropped_step"] += n_k
+                            self._col.dead = (~live_b).cpu().numpy()
+                            if plog is not None:
+                                plog.die(m_k, step_no, None, reborn=False)
                 if lam is not None:
                     lam_f = torch.where(torch.isfinite(lam), lam, torch.full_like(lam, float("nan")))
                     stats["lam_med"].append(torch.nanmedian(lam_f))
@@ -917,7 +1065,11 @@ class SvgdSolver:
                 X = torch.where(mask.unsqueeze(1), fresh, X)
                 S = al.reset(S, mask)
                 stats["n_resampled"] += n_re
+                if plog is not None:
+                    plog.die(mask, stats["inner"], self._particle_reach(X), reborn=True)
             if n_die:
+                if plog is not None:
+                    plog.die(die, stats["inner"], None, reborn=False)
                 S = al.drop(S, die)
                 n_live -= n_die
                 stats["n_dropped"] += n_die
@@ -958,6 +1110,8 @@ class SvgdSolver:
                 break
         stats["n_live"] = n_live
         stats["feas_level"] = feas_level
+        if plog is not None:
+            stats["particle_log"] = plog.finish(live_b, stats["inner"])
         stats["bound_clip"] = float(clip_tot.item())
         stats["bound_clip_count"] = int(nclip_tot.item())
         stats["multiplier_clips_by_group"] = dict(zip(
@@ -1319,7 +1473,8 @@ class SvgdSolver:
         selected, drake_viol, cands = sel.selected, sel.drake_viol, sel.cands
         extras["bound_rounding"] = sel.bound_rounding
         cfg_np = evf.cfg.detach().cpu().double().numpy()
-        spread = _median_pairwise_distance(cfg_np[feas]) if n_feasible >= 2 else None
+        spread = (_median_pairwise_distance(cfg_np[:, :bp.ndof][feas])
+                  if n_feasible >= 2 else None)
         spread_kernel = self._kernel_spread(X, evf, feas) if n_feasible >= 2 else None
         phase["select"] = sel.seconds + (time.perf_counter() - t)
 
@@ -1366,6 +1521,11 @@ class SvgdSolver:
             iterations=int(sstats.get("outer", 0)), inner_steps=int(sstats.get("inner", 0)),
             map_evals=map_evals, n_feasible=n_feasible, n_resampled=int(sstats.get("n_resampled", 0)),
             resample_mode=self._resample, n_dropped=int(sstats.get("n_dropped", 0)), n_live=n_live,
+            n_resampled_step=int(sstats.get("n_resampled_step", 0)),
+            n_dropped_step=int(sstats.get("n_dropped_step", 0)),
+            bandwidth_particles=str(getattr(opts, "svgd_bandwidth_particles", "all")),
+            runaway_check=str(getattr(opts, "svgd_runaway_check", "check")),
+            particle_log=sstats.get("particle_log"),
             selected_index=int(selected), phase_times=phase,
             timed_out=(stop == STATUS_WALL_CLOCK), hit_iteration_cap=(stop == STATUS_STEP_CAP),
             solver_feasible=bool(solver_ok), drake_feasible=bool(drake_ok),
