@@ -295,3 +295,7 @@ D1-D3 are Tommy's; nothing is adopted.
   draw per grid: rigid arms <= 12 CPU-h per rung; soft PCS 16 CPU-h at r040 but ~128 at r080 and
   r120, serial -- pillars >= r080 on the soft PCS arm would also need parallel sub-stream
   sampling, a change to grid construction.
+
+**Open questions for Tommy (not recommendations):** (a) raise the 2e6 mobile rejection cap for
+pillars r080/r120? (b) parallelise the soft PCS arm's target sampling over seeded sub-streams
+(changes how the grid is built)? (c) drop the soft PCS arm from pillars >= r080?
