@@ -219,7 +219,6 @@ def main():
     ## q's, so a run on a defective gripper SDF and one on the fixed SDF share a grid hash
     ## and would otherwise pair. The grasp task's in-memory mug is folded in.
     yaml_file = SceneFile(args.robot, args.task, args.scene)
-    out_path = os.path.join(log_dir, "summary.json")
 
     base_options = ProgramOptions(
         visualize=False, joint_centering_cost=1e-4, max_wall_time=args.wall_time,
