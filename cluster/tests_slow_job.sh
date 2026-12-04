@@ -43,7 +43,8 @@ echo "staged commit: $(cat .staged-commit 2>/dev/null || echo UNKNOWN)"
 
 printf "file\trc\tseconds\n" > "$OUT/times.tsv"
 FAILED=0
-for f in tests/test_*.py; do
+# TESTS_ONLY (opt-in): a space-separated subset, e.g. a one-file yes/no re-check on debug-gpu; default every file
+for f in ${TESTS_ONLY:-tests/test_*.py}; do
     name="$(basename "$f" .py)"
     t0=$(date +%s)
     "$PY" -u "$f" all > "$OUT/$name.log" 2>&1
