@@ -422,6 +422,13 @@ def checks_cusp_manifests():
         check(f"{family}: only IPOPT and AL-SVGD, native, the cusp checkpoint, no snopt",
               all(a[a.index("--solver") + 1] in ("ipopt", "svgd") and a[a.index("--start") + 1] == "native"
                   and a[a.index("--robot") + 1] == "cusp7" for _, _, a in items.values()))
+    ## CUSPOBST: the one submission = OBSTC + PILLARC minus r120, lines VERBATIM (ids and tags too).
+    comb = _lines(os.path.join(cl, "manifest_stageCUSPOBST.txt"))
+    want = (_lines(os.path.join(cl, "manifest_stageOBSTC.txt"))
+            + [l for l in _lines(os.path.join(cl, "manifest_stagePILLARC.txt"))
+               if not l.startswith("sc_PILLARC120_")])
+    check("CUSPOBST is exactly OBSTC's and PILLARC 000/040/080's lines, verbatim, none repeated",
+          sorted(comb) == sorted(want) and len(comb) == len(set(comb)) == 896, (len(comb), len(want)))
 
 
 def _lines(path):

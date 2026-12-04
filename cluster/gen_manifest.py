@@ -5305,6 +5305,16 @@ def stage_PILLARC():
     return items
 
 
+def stage_CUSPOBST():
+    """ONE submission for cusp7's obstacle rows: every OBSTC item plus PILLARC's rungs 000/040/080,
+    VERBATIM (same ids and tags, so `collect_results.sh --stage OBSTC<n>` / `PILLARC<label>`
+    still find them), so the nodes never idle between two manifests. PILLARC r120 is left out: the
+    probe (2026-12-03) tripped cusp7's target sampler at 500000 rejections on both tasks (5 of 60
+    targets from 1.2M draws, acceptance ~4e-6); whether and how r120 runs is Tommy's call, as its
+    own stage. `order` is each stage's own (schedule groups interleave; LPT within each)."""
+    return stage_OBSTC() + [it for it in stage_PILLARC() if not it["id"].startswith("sc_PILLARC120_")]
+
+
 OBSTV64R_ITEMS = "obstv64_rerun_items.txt"
 
 
@@ -7528,7 +7538,7 @@ def main():
                                  "ANALYTIC_SVGD", "ANALYTIC_SVGD_SMOKE",
                                  "CVAE", "CVAE_SVGD", "CVAESMOKE", "CVAESMOKE_SVGD",
                                  "CVAEF", "CVAEF_SVGD", "OBST", "OBSTV", "OBSTV64R", "OBSTV64RF", "PILLAR",
-                                 "OBSTC", "PILLARC",
+                                 "OBSTC", "PILLARC", "CUSPOBST",
                                  "SCREWREDO", "SCREWREDO_NLOPT", "SCREWREDO_SVGD",
                                  "A", "B", "B2", "B3",
                                    "C", "D", "Dbase", "E", "F", "F2", "F3", "G", "H", "FIN"])
@@ -7695,6 +7705,7 @@ def main():
              "PILLAR": lambda: stage_PILLAR(),
              "OBSTC": lambda: stage_OBSTC(),
              "PILLARC": lambda: stage_PILLARC(),
+             "CUSPOBST": lambda: stage_CUSPOBST(),
              "ANALYTIC": lambda: stage_ANALYTIC("ANALYTIC"),
              "ANALYTIC_NLOPT": lambda: stage_ANALYTIC("ANALYTIC_NLOPT"),
              "ANALYTIC_CPP": lambda: stage_ANALYTIC_CPP(),
