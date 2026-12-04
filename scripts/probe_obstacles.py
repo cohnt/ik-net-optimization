@@ -40,6 +40,8 @@ ROWS = {
     "screw7_p050": ("screw_arm/screw_arm_benchmark.py",
                     ["--robot", "screw7_p050", "--checkpoint",
                      "models/screw7_p050/screw7_p050__n6__step620000.pkl"]),
+    "cusp7": ("cusp_arm/cusp_arm_benchmark.py",
+              ["--robot", "cusp7", "--checkpoint", "models/cusp7/cusp7__n6__step620000.npz"]),
     "soft12": ("soft_arm/soft_arm_benchmark.py",
                ["--rung", "soft12", "--checkpoint", "models/soft12/soft12__n6__step620000.pkl"]),
 }
