@@ -5256,6 +5256,55 @@ def stage_PILLAR():
     return items
 
 
+## The cuspidal arm (`cusp7`, chart n6) joins the campaign as stages OBSTC and PILLARC, under their
+## own tags: the same recipe on cusp7's NATIVE-start record items, VERBATIM. Source runs (6): stage
+## CUSP's IPOPT native grasp + pose (NOT snopt), stage SVGD_CUSP's native `pin4` (learned) and
+## `pin4kq` (joint space) for both tasks (NOT paired). 112 items per rung.
+OBSTC_SOURCES = (("CUSP", "ipopt", None), ("SVGD_CUSP", "svgd", "pin4"),
+                 ("SVGD_CUSP", "svgd", "pin4kq"))
+
+
+def _obstc_source_items():
+    """[(record item, record tag token, solver kind)] for cusp7's 6 native-start logical runs."""
+    out = []
+    for stage, kind, suffix in OBSTC_SOURCES:
+        for it in (stage_CUSP() if stage == "CUSP" else stage_SVGD(stage)):
+            a = it["args"]
+            tag = a[a.index("--tag") + 1]
+            if _svgd_flag(a, "--start") != "native" or _svgd_flag(a, "--solver") != kind:
+                continue
+            if suffix is not None and not tag.endswith("_native_" + suffix):
+                continue
+            out.append((it, stage, kind))
+    return out
+
+
+def stage_OBSTC():
+    """cusp7's version of stage OBSTV: per-target spheres, rungs 0/8/16/32/64 x 6 native runs."""
+    items = []
+    src = _obstc_source_items()
+    for ri, n in enumerate(OBST_RUNGS):
+        extra = [] if n == 0 else ["--obstacles", "per_target", "--obstacle-count", str(n)]
+        for it, stage, kind in src:
+            items.append(_obst_swap(it, stage, f"OBSTC{n}", extra, None,
+                                    2 * ri + (0 if kind == "ipopt" else 1)))
+    return items
+
+
+def stage_PILLARC():
+    """cusp7's version of stage PILLAR: scenes hardened / pillars_r040 / r080 / r120 x 6 runs
+    (r120 with the raised sampler abort threshold, exactly as PILLAR)."""
+    items = []
+    src = _obstc_source_items()
+    for ri, (label, scene) in enumerate(PILLAR_RUNGS):
+        extra = (["--max-target-rejections", str(PILLAR_R120_MAX_REJECTIONS)]
+                 if scene == "pillars_r120" else [])
+        for it, stage, kind in src:
+            items.append(_obst_swap(it, stage, f"PILLARC{label}", extra, scene,
+                                    2 * ri + (0 if kind == "ipopt" else 1)))
+    return items
+
+
 OBSTV64R_ITEMS = "obstv64_rerun_items.txt"
 
 
@@ -7479,6 +7528,7 @@ def main():
                                  "ANALYTIC_SVGD", "ANALYTIC_SVGD_SMOKE",
                                  "CVAE", "CVAE_SVGD", "CVAESMOKE", "CVAESMOKE_SVGD",
                                  "CVAEF", "CVAEF_SVGD", "OBST", "OBSTV", "OBSTV64R", "OBSTV64RF", "PILLAR",
+                                 "OBSTC", "PILLARC",
                                  "SCREWREDO", "SCREWREDO_NLOPT", "SCREWREDO_SVGD",
                                  "A", "B", "B2", "B3",
                                    "C", "D", "Dbase", "E", "F", "F2", "F3", "G", "H", "FIN"])
@@ -7643,6 +7693,8 @@ def main():
              "OBSTV64R": lambda: stage_OBSTV64R(),
              "OBSTV64RF": lambda: stage_OBSTV64R(full=True),
              "PILLAR": lambda: stage_PILLAR(),
+             "OBSTC": lambda: stage_OBSTC(),
+             "PILLARC": lambda: stage_PILLARC(),
              "ANALYTIC": lambda: stage_ANALYTIC("ANALYTIC"),
              "ANALYTIC_NLOPT": lambda: stage_ANALYTIC("ANALYTIC_NLOPT"),
              "ANALYTIC_CPP": lambda: stage_ANALYTIC_CPP(),
