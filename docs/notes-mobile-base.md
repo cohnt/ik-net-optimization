@@ -266,3 +266,32 @@ It is an interpretation, not a test.
 **Recommendation (to Thomas): C alone.** Adopting it into the pin, and the wall fix, are his call.
 B is the inert fallback, with about half the rescue. R is not fielded.
 
+
+## Obstacles on the mobile base: the geometry probe (D4, 2026-12-03/04)
+
+Prepare-only items (no solves) on the PROPOSED placement (spheres: OBST unchanged, witness the
+full (b*, q*), the platform counted as robot; pillars: the fixed rule re-anchored to each shelf
+unit's outward opening, `src/mobile_base/pillars.py`), every robot x task x base rule x scene.
+Jobs and manifests: cluster/MOBILE_BASE_RUNBOOK.md; reader `scripts/report_mobile_probe.py
+--logs ...`; the full table is `results/mobile_probe_report/report.txt` (job 6387395). Decisions
+D1-D3 are Tommy's; nothing is adopted.
+
+* **Target acceptance** (accepted / drawn, mug ~ pose). none: iiwa 1.6e-4, screw 9.3e-5, Panda
+  6.0e-5, cusp7 4.1e-5, soft PCS 4.1e-5. Pillars r040 / r080 / r120: iiwa 3.3e-5 / 1.8e-5 /
+  1.2e-5; screw 3.4e-5 / 1.8e-5 / ~1e-5; Panda 1.2e-5 / 7.7e-6 / ~3e-6; cusp7 1.2e-5 / 6.7e-6 /
+  3.5e-6; soft PCS 9e-6 / ~1e-6 / ~1e-6 (censored tallies; r080/r120 from 1-2 acceptances). At
+  r080/r120 the 2e6 mobile cap trips with odds 1e-5 to 0.17 (Panda, cusp7) and ~1 (soft PCS).
+* **Starts in collision** (on each target's solve scene): **home is in collision on 100% of
+  pillar cells, every rung, every robot measured** (the KMR home overlaps the +x pillar; D3).
+  uniform 0-5 of 480 everywhere; facing 0-28 (none), rising with sphere count to 19-59 at 64,
+  0-31 on pillars.
+* **Spheres**: every rung reaches its count but Panda obst64 (1 target short; that target hits
+  the candidate cap on every rung); smallest witness certificate >= 0.030 m.
+* **Sampling cost.** Draw rates (xeon-p8, 2 pinned threads): rigid arms ~2.2k/s, soft PCS
+  ~220/s. Every FULL shard redraws its row's 60 targets on its V100, so a FULL idles (uniform +
+  facing, both tasks, 33 items per task with the C arm): none 28 GPU-h without the soft PCS arm /
+  149 with it; r040 114 / 651; r080 194 / ~4400; r120 383 / ~4600 (all three rules: x1.6).
+  **Caching each grid once per robot x task x scene** (infrastructure, unbuilt) makes it one CPU
+  draw per grid: rigid arms <= 12 CPU-h per rung; soft PCS 16 CPU-h at r040 but ~128 at r080 and
+  r120, serial -- pillars >= r080 on the soft PCS arm would also need parallel sub-stream
+  sampling, a change to grid construction.
