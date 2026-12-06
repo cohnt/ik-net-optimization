@@ -227,6 +227,9 @@ def robots_for(root, family):
 def build(root, families, n_perm, seed):
     """{family: {(robot, task): {rung label: dict(runs, an, diag)}}}; refuses on any bad pairing."""
     rng = np.random.default_rng(seed)
+    ## cusp7 rows draw their time-matched permutations from their own stream, so adding them
+    ## leaves every record robot's Monte Carlo estimate byte-identical to the tables without them
+    rng_cusp = np.random.default_rng([seed, 1])
     data = {}
     for family in families:
         rows = {}
@@ -242,9 +245,9 @@ def build(root, families, n_perm, seed):
                     by_rung[label] = dict(runs=runs)
                 rows[(robot, task)] = by_rung
         check_across_rungs(family, {k: {l: v["runs"] for l, v in br.items()} for k, br in rows.items()})
-        for by_rung in rows.values():
+        for (robot, _task), by_rung in rows.items():
             for v in by_rung.values():
-                v["an"] = analyse_row(v["runs"], n_perm, rng)
+                v["an"] = analyse_row(v["runs"], n_perm, rng_cusp if robot == CUSP[0] else rng)
                 v["diag"] = obstacle_diag(v["runs"])
         data[family] = rows
     return data

@@ -166,8 +166,26 @@ before any solve. **Never re-ladder, never select a rung, and report every rung.
 - The geometry probe tripped cusp7's target sampler at 500000 consecutive rejections on both tasks
   (5 of 60 targets from 1.2M draws, acceptance ~4e-6). PILLARC r040/r080 and every OBSTC rung
   build.
-- Stage CUSPOBST (jobs 6386804-07, tree `~/learned-ik-pilc`) runs OBSTC plus PILLARC 000/040/080.
+- Stage CUSPOBST (jobs 6386804-07, tree `~/learned-ik-pilc`) ran OBSTC plus PILLARC 000/040/080.
   r120 is left out pending Tommy's call; the ladder is unchanged.
+
+## CUSPOBST run (SuperCloud volta, 2026-12-05)
+
+- **Where:** SuperCloud `xeon-g6-volta` (V100), 4 nodes, PROCS=2, tree `~/learned-ik-pilc`, jobs
+  6386804-07. The items are cusp7's record items (sc_CUSP IPOPT, sc_SVGD_CUSP pin4 / pin4kq) with
+  only the obstacle arguments and the tag changed.
+- **Size:** 48 runs, 896 items (112 per rung). The jobs ran 04:45 to 20:30 Dec 5 (15.3-15.6 h each,
+  ~124 GPU-h). Every item finished: no overrun kills, no orphan claims, all four COMPLETED 0:0.
+- **Tables:** `docs/obstacle-tables.md`, cusp rows in "OBSTV" and "PILLAR" (PILLAR r120 prints
+  `missing`). The reporter gives cusp rows their own permutation stream, so the four record robots'
+  time-matched estimates are byte-identical to the tables without cusp.
+- **Rung 0:** OBSTC0 and PILLARC000 share `grid_hash` and `scene_fingerprint` with the cusp record
+  (sc_CUSP / sc_SVGD_CUSP) and match its success on every combination except PILLARC000 grasp
+  JS+SVGD (437 v 438; AL-SVGD is not bit reproducible).
+- **Cap check:** IPOPT is never at its iteration cap; every budget stop is the 180 s clock.
+  - Runs at >= 24 clock-bound cells: JS+SVGD on every grasp row x rung (OBSTC 42 / 87 / 138 / 266 /
+    374, PILLARC 43 / 138 / 206) and on PILLARC r080 pose (29).
+  - L+IPOPT: at most 12 timed-out cells (PILLARC r080 grasp). L+SVGD: none.
 
 ## Pillars on a moving base: what the rule would need
 
