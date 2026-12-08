@@ -299,3 +299,12 @@ D1-D3 are Tommy's; nothing is adopted.
 **Open questions for Tommy (not recommendations):** (a) raise the 2e6 mobile rejection cap for
 pillars r080/r120? (b) parallelise the soft PCS arm's target sampling over seeded sub-streams
 (changes how the grid is built)? (c) drop the soft PCS arm from pillars >= r080?
+
+**Tommy's rulings, 2026-12-08** (via learned-ik-orchestrator): **D1 and D2 approved as proposed**:
+spheres are OBST ported unchanged, with the platform counted as robot. Pillars are re-anchored on
+the outward openings, with targets and starts redrawn per pillar scene. **D3: drop the home base
+start on the mobile base in general, not only on pillars** ("a set home pose for the base wouldn't
+be interesting for a mobile robot"), so the mobile FULL runs uniform + facing only. This is a spec
+ruling for the run, not a code default: `--base-start home` stays available, and the pilot's home
+rows stand as history. Still open: the sizing option (O1-O4, plus the de-risk pilot) and D4
+(a)-(c) above.
