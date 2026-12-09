@@ -140,3 +140,69 @@ before any solve. **Never re-ladder, never select a rung, and report every rung.
   x rung x row. Exact McNemar within a rung; never pair cells across rungs (different
   fingerprints). Cap check (`timed_out` and `hit_iteration_cap`) on every row before any
   verdict.
+
+## PILLAR run (SuperCloud volta, 2026-12-04/05)
+
+- **Where:** SuperCloud `xeon-g6-volta` (V100), 4 nodes, PROCS=2 (one solve per GPU), isolated
+  tree `~/learned-ik-pil`, jobs 6386610-13. OBSTV ran there too, not on Engaging/CSAIL as
+  "Measurement" above planned.
+- **Size:** 96 runs, 1792 items (448 per rung). The jobs ran 04:26 Dec 4 to 04:44 Dec 5 (24.3 h,
+  ~194 GPU-h). Every item finished: no overrun kills, no orphan claims.
+- **Per-rung makespan:** r000 2.3 h, r040 3.0 h, r080 5.0 h, r120 13.9 h.
+- **r120's cost is target sampling.** Every shard redraws the whole 60-target grid. A Panda grasp
+  r120 shard spent ~15 min of its 31 min sampling (1.87M candidates at 3.2e-5 acceptance,
+  against 0.40M at r080) and 15 min solving.
+- **Tables:** `docs/obstacle-tables.md`, "PILLAR". PILLAR rung 0 is the hardened scene; its
+  success matches OBSTV rung 0 on every row except screw JS+SVGD (462 v 461 grasp, 477 v 476 pose;
+  AL-SVGD is not bit reproducible).
+- **Cap check:** IPOPT is never at its iteration cap; every budget stop is the 180 s clock.
+  - Runs at >= 24 clock-bound cells: JS+SVGD on 12 row x rungs (r120 on every row but soft PCS pose;
+    also r040/r080 on iiwa and screw grasp, r080 on Panda pose).
+  - L+IPOPT at r120 on Panda, iiwa and screw grasp (26 / 31 / 35 cells).
+  - L+SVGD: at most 9 timed-out cells, on Panda pose r120.
+
+## cusp7 PILLARC r120 (2026-12-03)
+
+- The geometry probe tripped cusp7's target sampler at 500000 consecutive rejections on both tasks
+  (5 of 60 targets from 1.2M draws, acceptance ~4e-6). PILLARC r040/r080 and every OBSTC rung
+  build.
+- Stage CUSPOBST (jobs 6386804-07, tree `~/learned-ik-pilc`) ran OBSTC plus PILLARC 000/040/080.
+  r120 is left out pending Tommy's call; the ladder is unchanged.
+
+## CUSPOBST run (SuperCloud volta, 2026-12-05)
+
+- **Where:** SuperCloud `xeon-g6-volta` (V100), 4 nodes, PROCS=2, tree `~/learned-ik-pilc`, jobs
+  6386804-07. The items are cusp7's record items (sc_CUSP IPOPT, sc_SVGD_CUSP pin4 / pin4kq) with
+  only the obstacle arguments and the tag changed.
+- **Size:** 48 runs, 896 items (112 per rung). The jobs ran 04:45 to 20:30 Dec 5 (15.3-15.6 h each,
+  ~124 GPU-h). Every item finished: no overrun kills, no orphan claims, all four COMPLETED 0:0.
+- **Tables:** `docs/obstacle-tables.md`, cusp rows in "OBSTV" and "PILLAR" (PILLAR r120 prints
+  `missing`). The reporter gives cusp rows their own permutation stream, so the four record robots'
+  time-matched estimates are byte-identical to the tables without cusp.
+- **Rung 0:** OBSTC0 and PILLARC000 share `grid_hash` and `scene_fingerprint` with the cusp record
+  (sc_CUSP / sc_SVGD_CUSP) and match its success on every combination except PILLARC000 grasp
+  JS+SVGD (437 v 438; AL-SVGD is not bit reproducible).
+- **Cap check:** IPOPT is never at its iteration cap; every budget stop is the 180 s clock.
+  - Runs at >= 24 clock-bound cells: JS+SVGD on every grasp row x rung (OBSTC 42 / 87 / 138 / 266 /
+    374, PILLARC 43 / 138 / 206) and on PILLARC r080 pose (29).
+  - L+IPOPT: at most 12 timed-out cells (PILLARC r080 grasp). L+SVGD: none.
+
+## Pillars on a moving base: what the rule would need
+
+- **The rule has no anchor there.** Each pillar sits on the segment from the fixed base (the world
+  origin) to its unit's opening, positioned from `SHELF_WELDS`. On the mobile scene the base pose
+  `b` is a variable in [-2, 2]^2 m, and the shelves are `MOBILE_SHELF_WELDS` (four units around a
+  central table, facing its centre). An anchor that does not depend on `b` is a spec choice for
+  Tommy. One candidate is a fixed stand-off along each opening's normal. On the fixed base that is
+  not identical to the current rule (the openings are 4-16 deg off the base line).
+- **Screening:** the fixed-base screen checks pillars against shelves and tables at 0.01 m. On the
+  mobile scene, floor-to-ceiling pillars in front of shelves standing on the central table may
+  cross the table. The screen must cover the table, and the pillar's z extent may have to change.
+- **The platform:** the KMP200 collision box (1.12 x 0.63 x 0.67 m) moves with `b`. Pillars remove
+  base poses. Base starts (uniform / facing / home) can land in a pillar, and are recorded as
+  `starts_in_collision`. Whether the home pose stays collision-free must be checked per rung.
+- **Targets:** mobile acceptance is already ~1/9000 at a 2e6 rejection cap. Fixed-base r120 cut
+  Panda acceptance ~55x below rung 0, and every shard pays the full grid draw. Re-probe acceptance
+  and draw time per robot x rung before sizing any stage.
+- **Scenes:** `generate_pillar_scenes.py` reads the hardened YAMLs. A mobile variant would read the
+  `src/mobile_base/generate_scenes.py` outputs, with new fingerprints and a byte-equality test.

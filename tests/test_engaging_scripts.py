@@ -77,6 +77,10 @@ class Fx:
                         TMPDIR=self.root)
         for k in ("SSH_AUTH_SOCK", "SSH_AGENT_PID", "EXPECT_MANIFEST_SHA"):
             self.env.pop(k, None)
+        # run inside a Slurm job (tests_slow_job.sh), the job's own SLURM_*/LLSUB_* would leak into the scripts
+        # under test (SLURM_JOB_ID switches run_items.sh out of its TEST_REPO mode); each check sets what it needs
+        for k in [k for k in self.env if k.startswith(("SLURM_", "LLSUB_"))]:
+            self.env.pop(k)
 
     def git(self, *a):
         return subprocess.run(["git", "-C", self.R, *a], capture_output=True, text=True).stdout
