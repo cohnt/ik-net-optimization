@@ -287,7 +287,11 @@ class ProgramOptions:
     joint_limits: bool = field(default=True, metadata={"help": "Enforce joint limits"})
     ik_constraint_tol: tuple = field(default=(1e-4, 0.01), metadata={"help": "Tolerance for IK constraints: tuple of (position tol, orientation tol in radians). The orientation entry is used only by orientation_error_form='rpy_boxed'; 'rpy' pins the residual to zero"})
     orientation_error_form: str = field(default="rpy", metadata={"help": "'rpy' pins the roll-pitch-yaw residual to zero, as ../codebase's pose constraint does; 'rpy_boxed' allows +-ori_tol on each row"})
-    correction_cost_weight: float = field(default=0.0, metadata={"help": "Weight for correction cost to keep close to zero"})
+    ## Default 10 since 2026-12-08 (Thomas: "If every record run passes 10, use 10 as the default").
+    ## Every record run already passed `--set correction_cost_weight=10`; the exceptions were the
+    ## deliberate weight sweeps (B/B2/B3/EQ, SVGD R28 qc*), which set their weight explicitly.
+    ## Learned-only: guarded in `add_costs`, so the baselines are unaffected.
+    correction_cost_weight: float = field(default=10.0, metadata={"help": "Weight for correction cost to keep close to zero (the stated part of the learned formulation)"})
 
     ## The two Stage F interventions against the flow's runaway regions. BOTH ARE STATED
     ## DEVIATIONS from the draft's eq. (6), authorised by Thomas as experiments while he
