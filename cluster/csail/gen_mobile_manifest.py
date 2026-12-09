@@ -12,6 +12,16 @@ starts, seed 1, shelf-contained targets (fingertips for pose).
     python cluster/csail/gen_mobile_manifest.py pilot -o cluster/csail/manifest_mb_pilot.txt
     python cluster/csail/gen_mobile_manifest.py full -o cluster/manifest_mb_full.txt        # SC volta
     python cluster/csail/gen_mobile_manifest.py scsmoke -o cluster/manifest_mb_scsmoke2.txt  # SC debug-gpu (2: a fresh state dir; the first left a dead claim)
+    python cluster/csail/gen_mobile_manifest.py fullb -o cluster/manifest_mb_fullb.txt      # SC volta, option B
+    python cluster/csail/gen_mobile_manifest.py smokeb -o cluster/manifest_mb_smokeb.txt    # its smoke
+
+FULLB is the FULL Tommy approved on 2026-12-09 ("Let's do B"): five robots x grasp/pose x
+{none, spheres obst64, pillars r120} x base rules {uniform, facing}, arms IPOPT (both formulations),
+learned AL-SVGD, learned AL-SVGD + C (`svgd_runaway_check=step_fused`, the same test and trajectory
+as the smoke's `step`, one decode per step fewer) and joint-space AL-SVGD; 60 x 8. Targets are READ
+from the verified target-grid cache (`--target-cache`, data/target_grid_digests.json). SMOKEB is
+FULLB's own lines at one target (`--shard 0/60`; shard and clock are not in the cache key) and a
+60 s clock: plumbing only, never a measurement.
 
 FULL runs on SuperCloud volta (Thomas, 2026-12-01, this stage only), so its manifest sits where
 cluster/submit_bench.sh reads one (`cluster/<basename>`); the run_items.sh format is shared.
@@ -46,6 +56,33 @@ COMBOS = {   # combo token -> (arms, solver, solver flags)
     "svgdL": ("learned", "svgd", SVGD_PIN.format(kernel="bcz")),
     "svgdJ": ("numerical", "svgd", SVGD_PIN.format(kernel="bq")),
 }
+## FULLB adds the C arm (Thomas, 2026-12-03: C vs default as a compared arm; not a default).
+COMBOS_B = dict(COMBOS, svgdLC=("learned", "svgd", SVGD_PIN.format(kernel="bcz")
+                                + " --set svgd_runaway_check=step_fused"))
+LEVELS_B = {"none": "--scene mobile",
+            "obst64": "--scene mobile --obstacles per_target --obstacle-count 64",
+            "r120": "--scene mobile_pillars_r120"}
+CACHE = "--target-cache results/target_grid_cache"
+## FULLB shards per (combo, rule, level): the fewest divisors of 60 that keep the class's
+## heaviest row at <= 4 GPU-h a shard, inside run_items.sh's 8 h ITEM_TIMEOUT. From the sizing
+## of 2026-12-09 (mobile per-cell seconds from SVGDV on V100 and the pilot x 0.77, obstacle levels
+## by the fixed-base V100 rung / rung-0 factor per arm, capped at the clock).
+SHARDS_B = {("svgdL", "uniform"): {"none": 10, "obst64": 10, "r120": 10},
+            ("svgdLC", "uniform"): {"none": 6, "obst64": 10, "r120": 10},
+            ("svgdJ", "uniform"): {"none": 4, "obst64": 10, "r120": 10},
+            ("ipopt", "uniform"): {"none": 4, "obst64": 4, "r120": 5},
+            ("svgdL", "facing"): {"none": 3, "obst64": 4, "r120": 3},
+            ("svgdLC", "facing"): {"none": 1, "obst64": 1, "r120": 1},
+            ("svgdJ", "facing"): {"none": 3, "obst64": 6, "r120": 6},
+            ("ipopt", "facing"): {"none": 2, "obst64": 2, "r120": 2}}
+## Heaviest first (estimated GPU-h per class, same sizing).
+RANK_B = ["svgdL_uniform", "svgdJ_uniform", "svgdLC_uniform", "ipopt_uniform", "svgdJ_facing",
+          "svgdL_facing", "ipopt_facing", "svgdLC_facing"]
+ROBOTS_B = ("soft12", "cusp7", "screw7_p050", "panda", "iiwa")
+## SMOKEB: one line per robot, covering every combo, level and rule at least once.
+SMOKE_B = [("soft12", "pose", "r120", "facing", "svgdLC"), ("cusp7", "mug", "obst64", "uniform", "svgdJ"),
+           ("panda", "mug", "none", "uniform", "ipopt"), ("iiwa", "pose", "r120", "uniform", "svgdL"),
+           ("screw7_p050", "mug", "obst64", "facing", "svgdL")]
 STAGES = {   # stage -> (targets, guesses, wall, robots, tasks, rules)
     "PILOT": (16, 4, 180.0, ("panda", "iiwa", "screw7_p050", "soft12"), TASKS, RULES),
     # the pilot at the record's grid, 60 x 8 (Thomas, 2026-12-01: "the full grid as it stands")
@@ -96,13 +133,54 @@ def items(stage):
                         yield f"{ident}|-|{driver}|{args}{shard}"
 
 
+def line_b(stage, robot, task, level, rule, combo, shard=None, wall=180.0):
+    driver, robot_args, ckpt = ROBOTS[robot]
+    arms, solver, solver_args = COMBOS_B[combo]
+    tag = f"mb_{stage}_{robot}_{CHART[robot]}_{task}_{level}_{rule}_{combo}"
+    placement = ("--target-placement shelf --placement-point fingertips"
+                 if task == "pose" else "--target-placement shelf")
+    args = " ".join(filter(None, [
+        f"--targets 60 --guesses 8 --wall-time {wall}",
+        f"--arms {arms} --seed 1 --compile --tag {tag}",
+        f"--task {task} --start native --solver {solver} {placement}",
+        "--config latent --set correction_cost_weight=10.0",
+        f"{LEVELS_B[level]} --base-start {rule} --shelf-inset 0.1",
+        robot_args, f"--checkpoint {ckpt}",
+        "--set flow_cuda_graph=True", solver_args, CACHE]))
+    assert "|" not in args and tag.isascii()
+    if shard is None:
+        return [f"{tag}|-|{driver}|{args}"]
+    k, n = shard
+    return [f"{tag}_shard{k}of{n}|-|{driver}|{args} --shard {k}/{n}"]
+
+
+def items_b(stage):
+    if stage == "SMOKEB":
+        for robot, task, level, rule, combo in SMOKE_B:
+            yield from line_b(stage, robot, task, level, rule, combo, shard=(0, 60), wall=60.0)
+        return
+    out = []
+    for robot in ROBOTS_B:
+        for task in TASKS:
+            for level in LEVELS_B:
+                for rule in ("uniform", "facing"):
+                    for combo in COMBOS_B:
+                        n = SHARDS_B[(combo, rule)][level]
+                        for k in range(n):
+                            for ln in line_b(stage, robot, task, level, rule, combo,
+                                             shard=(k, n) if n > 1 else None):
+                                out.append((RANK_B.index(f"{combo}_{rule}"), ln))
+    out.sort(key=lambda x: x[0])          # stable: robot/task/level order kept within a rank
+    yield from (ln for _, ln in out)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=[s.lower() for s in STAGES])
+    ap.add_argument("stage", choices=[s.lower() for s in STAGES] + ["fullb", "smokeb"])
     ap.add_argument("-o", "--output", required=True)
     a = ap.parse_args()
     stage = a.stage.upper()
-    lines = list(items(stage))
+    lines = list(items_b(stage) if stage in ("FULLB", "SMOKEB") else items(stage))
     if stage == "FULL":
         ## Longest items first, so the slowest (~22 h at 480 cells) never start last. The rank is
         ## the pilot's measured GPU hours per (combo, rule) (docs/notes-mobile-base.md, step 2).
