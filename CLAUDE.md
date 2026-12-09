@@ -48,7 +48,6 @@ python scripts/iiwa/iiwa_benchmark.py   --task mug  --targets 12 --guesses 2 --c
 python scripts/collate.py 'results/*/benchmark/*/summary.json'
 ```
 
-Older per-experiment scripts (`panda_mug*.py`, ...) are archive-only.
 **`tests/`** holds invariant guards, no suite: `python tests/run_fast.py` is every
 `fast` tier (~4 min); `python tests/<f>.py [slow|all]` one file, slow: GPU or
 `cluster/tests_slow_job.sh`; see `docs/tests-tiers.md`. Output goes to
@@ -211,7 +210,8 @@ is a budget for the arm that evaluates a network: baselines are flat across caps
 
 - **Paired grid**: `num_targets x num_guesses`, one solve per cell, no retry, identical cells for every
   arm — exact McNemar for success, bootstrap CI over whole targets. Guesses drawn **per target**.
-- **Two start protocols, both first-class** (`--start`): `paired` puts every arm at the same `q_init`
+- **Two start protocols** (`--start`; Thomas 2026-12-09: native = the method, its ideal guess distribution
+  included; paired = the controlled comparison): `paired` puts every arm at the same `q_init`
   in its own variables (`SetStartFromQ`; **invert first, then clip**); `native` gives each its own
   initialisation. Joint space's two protocols coincide. Every cell records `clip_distance` (summed over
   bounds *and* general constraints — not a projection everywhere) and `start_q_error`.
