@@ -99,6 +99,12 @@ is acceptable"*). The draft says `q_c ~ 0` without specifying how; this imposes 
 therefore a **stated** part of the formulation and must appear wherever the learned arm is
 described, and every table must still show what the penalty buys and costs.
 
+**It is the `ProgramOptions` default since 2026-12-08** (Thomas: *"If every record run passes 10, use 10
+as the default"*). Checked first: every merged run in `results/` with a learned arm passes 10 except the
+deliberate weight sweeps (stages B/B2/B3/EQ, SVGD R28 `qc0/qc1/qc100`, which set their weight explicitly)
+and pre-ruling development runs. Before, a run that forgot the `--set` silently dropped the penalty.
+Manifests keep passing `--set correction_cost_weight=10` explicitly, so recorded `overrides` stay comparable.
+
 **Options naming learned-only decision variables must be guarded.** `add_costs` applied
 `correction_cost_weight` unconditionally, but `correction` exists only on the learned arm and all
 three formulations share one `ProgramOptions`. `--set correction_cost_weight=10` therefore raised

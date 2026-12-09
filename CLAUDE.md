@@ -182,7 +182,7 @@ exactly as `PandaMugProgram`/`IiwaMugProgram` implement it. Constraints that *ar
 equalities (a `mug_axis_tol` was removed). Improvements come from the formulation or the solver, never
 from making the question easier.
 
-**The correction penalty** `correction_cost_weight = 10` (Thomas, 2026-09-02) is a **stated** part of
+**The correction penalty** `correction_cost_weight = 10` (Thomas, 2026-09-02; **the default since 2026-12-08**) is a **stated** part of
 the learned formulation; describe it wherever the arm is described. **Options naming learned-only
 variables must be guarded** — an unguarded one once zeroed two columns at ~10 ms/cell.
 **An arm reporting per-cell wall three orders below the cap is not solving at all**; `_abort_on_dead_arm`
