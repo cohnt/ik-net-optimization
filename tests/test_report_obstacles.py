@@ -429,6 +429,17 @@ def checks_cusp_manifests():
                if not l.startswith("sc_PILLARC120_")])
     check("CUSPOBST is exactly OBSTC's and PILLARC 000/040/080's lines, verbatim, none repeated",
           sorted(comb) == sorted(want) and len(comb) == len(set(comb)) == 896, (len(comb), len(want)))
+    ## CUSPR120: PILLARC's r120 lines (ids and tags verbatim, 8/24 shard layout) with only the
+    ## abort threshold raised to 1e7 and the fast sampler appended; nothing else changes.
+    r120 = _lines(os.path.join(cl, "manifest_stageCUSPR120.txt"))
+    old_cap = " --max-target-rejections 500000"
+    src = [l for l in _lines(os.path.join(cl, "manifest_stagePILLARC.txt"))
+           if l.startswith("sc_PILLARC120_")]
+    want = [l[:-len(old_cap)] + " --max-target-rejections 10000000 --target-sampler fast"
+            for l in src if l.endswith(old_cap)]
+    check("CUSPR120 is PILLARC's r120 lines verbatim but for the 1e7 threshold and --target-sampler fast",
+          len(want) == len(src) == 112 and sorted(r120) == sorted(want)
+          and len(r120) == len(set(r120)), (len(r120), len(want), len(src)))
 
 
 def _lines(path):

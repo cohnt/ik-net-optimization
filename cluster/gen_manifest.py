@@ -5315,6 +5315,32 @@ def stage_CUSPOBST():
     return stage_OBSTC() + [it for it in stage_PILLARC() if not it["id"].startswith("sc_PILLARC120_")]
 
 
+## cusp7 PILLARC r120 (Tommy, 2026-12-08, "Handle 2"): acceptance ~4e-6 to 7e-6 (5 of 1.2M draws
+## locally, 5 of 701,511 on SC p8), so 500000 trips. 1e7 puts P(trip over 60 targets) at ~0 at
+## 4.2e-6 and ~8e-5 at the 95% lower bound 1.35e-6. The threshold only stops the sampler.
+CUSP_R120_MAX_REJECTIONS = 10000000
+
+
+def stage_CUSPR120():
+    """PILLARC's r120 lines (cusp7, 112 items: ipopt 8 shards, svgd 24, ids and tags VERBATIM, so
+    `collect_results.sh --stage PILLARC120` finds them) with the abort threshold raised to
+    CUSP_R120_MAX_REJECTIONS and `--target-sampler fast`. The fast sampler returns the plain
+    sampler's targets in the same order and leaves the generator in the same state: the identity
+    check (SC 6414069, 120/120 plain/fast pairs incl. PILLARC 040/080 and every fixed-base
+    OBSTV / PILLAR / OBSTC grid; 78/78 recorded fixed-base grid hashes) is what licenses it here.
+    cusp7 r120 only; no other stage changes."""
+    items = []
+    for it in stage_PILLARC():
+        if not it["id"].startswith("sc_PILLARC120_"):
+            continue
+        a = list(it["args"])
+        assert a[-2:] == ["--max-target-rejections", str(PILLAR_R120_MAX_REJECTIONS)], a[-2:]
+        a[-1] = str(CUSP_R120_MAX_REJECTIONS)
+        a += ["--target-sampler", "fast"]
+        items.append(dict(it, args=a))
+    return items
+
+
 OBSTV64R_ITEMS = "obstv64_rerun_items.txt"
 
 
@@ -7538,7 +7564,7 @@ def main():
                                  "ANALYTIC_SVGD", "ANALYTIC_SVGD_SMOKE",
                                  "CVAE", "CVAE_SVGD", "CVAESMOKE", "CVAESMOKE_SVGD",
                                  "CVAEF", "CVAEF_SVGD", "OBST", "OBSTV", "OBSTV64R", "OBSTV64RF", "PILLAR",
-                                 "OBSTC", "PILLARC", "CUSPOBST",
+                                 "OBSTC", "PILLARC", "CUSPOBST", "CUSPR120",
                                  "SCREWREDO", "SCREWREDO_NLOPT", "SCREWREDO_SVGD",
                                  "A", "B", "B2", "B3",
                                    "C", "D", "Dbase", "E", "F", "F2", "F3", "G", "H", "FIN"])
@@ -7706,6 +7732,7 @@ def main():
              "OBSTC": lambda: stage_OBSTC(),
              "PILLARC": lambda: stage_PILLARC(),
              "CUSPOBST": lambda: stage_CUSPOBST(),
+             "CUSPR120": lambda: stage_CUSPR120(),
              "ANALYTIC": lambda: stage_ANALYTIC("ANALYTIC"),
              "ANALYTIC_NLOPT": lambda: stage_ANALYTIC("ANALYTIC_NLOPT"),
              "ANALYTIC_CPP": lambda: stage_ANALYTIC_CPP(),
