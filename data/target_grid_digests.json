@@ -25,6 +25,7 @@
    },
    "drawn": 1352259,
    "grid_hashes": {
+    "g8_facing": "966dfb00912f-mug",
     "g8_uniform": "700b5de2d271-mug"
    },
    "indices_sha256": "1a8428f37b12fbbc48911f541cbba41cfe7c51dbb9b56a41db0927195ea8fe95",
@@ -73,6 +74,7 @@
    },
    "drawn": 7819578,
    "grid_hashes": {
+    "g8_facing": "d8bba311e857-mug",
     "g8_uniform": "a2760c1f1809-mug"
    },
    "indices_sha256": "3c2c6c42359e5a3c3cb60b09fa9d721155f7bccaa3d55d503cef77411b8ae76c",
@@ -120,6 +122,7 @@
    },
    "drawn": 648383,
    "grid_hashes": {
+    "g8_facing": "e3a1ad1667a6-mug",
     "g8_uniform": "0197ce0f3966-mug"
    },
    "indices_sha256": "a2a3d22b919a0693a0df05ec8df5e99765b9df74bab75ddea34ca25d562f0916",
@@ -168,6 +171,7 @@
    },
    "drawn": 1337416,
    "grid_hashes": {
+    "g8_facing": "5ea59e8fbb56-pose",
     "g8_uniform": "e24376fe1470-pose"
    },
    "indices_sha256": "4f1e171ff52da71dda205d54cffe08b5a95d5f6a25ee88d4ee60dfb3a3068022",
@@ -216,6 +220,7 @@
    },
    "drawn": 15958350,
    "grid_hashes": {
+    "g8_facing": "d619bcd75b5c-mug",
     "g8_uniform": "6fa4024b7a97-mug"
    },
    "indices_sha256": "731d4404e91c421b2d551aa4a38c280df7f9c29fa66283248495a6ae91f6f635",
@@ -262,6 +267,7 @@
    },
    "drawn": 984860,
    "grid_hashes": {
+    "g8_facing": "b308ed64f8bc",
     "g8_uniform": "9010b6b42145"
    },
    "indices_sha256": "8ac8b1602251271bfa1c88a895983413c40204c62420ba4bb2dbc903fe63df64",
@@ -309,6 +315,7 @@
    },
    "drawn": 7003121,
    "grid_hashes": {
+    "g8_facing": "99327748415c-pose",
     "g8_uniform": "dd9602daf416-pose"
    },
    "indices_sha256": "d4252b3bf86b66572745d8b7a81d1049ca81e4f52e93e8db28c50583aaed3f50",
@@ -356,6 +363,7 @@
    },
    "drawn": 394873,
    "grid_hashes": {
+    "g8_facing": "81e386d163b7-mug",
     "g8_uniform": "51b9d2359155-mug"
    },
    "indices_sha256": "a018f4c9096777ad2c22662e13ef217474aa711a459e4c077b2ab68945dcc960",
@@ -403,6 +411,7 @@
    },
    "drawn": 15892646,
    "grid_hashes": {
+    "g8_facing": "aa2861125861-pose",
     "g8_uniform": "db9ed2d38200-pose"
    },
    "indices_sha256": "d3fa3286673b22949fb9efa3a7d230e4157711216decf04d2fb9320aebac5b1c",
@@ -449,6 +458,7 @@
    },
    "drawn": 20647776,
    "grid_hashes": {
+    "g8_facing": "762b5e81e5c9",
     "g8_uniform": "b43ae65dc767"
    },
    "indices_sha256": "98190b0c826e896de0140151530c844fc934dc4a5889fbf751d9e8d8d6e38a7f",
@@ -496,6 +506,7 @@
    },
    "drawn": 5271763,
    "grid_hashes": {
+    "g8_facing": "ebbc34ca0573-pose",
     "g8_uniform": "bdbacf3f769f-pose"
    },
    "indices_sha256": "cface382afcd8ec7d5959f409c8f1fe716490d0899555cc47853b485ec174e8b",
@@ -543,6 +554,7 @@
    },
    "drawn": 1467937,
    "grid_hashes": {
+    "g8_facing": "4124047d3610-mug",
     "g8_uniform": "04b5470aa085-mug"
    },
    "indices_sha256": "f8aab879ad51f31a04ae50ec5b9898494fef0a2bfaece3b0e89b9e3163875763",
@@ -639,6 +651,7 @@
    },
    "drawn": 648383,
    "grid_hashes": {
+    "g8_facing": "9f310f36fb0b-pose",
     "g8_uniform": "0197ce0f3966-pose"
    },
    "indices_sha256": "a2a3d22b919a0693a0df05ec8df5e99765b9df74bab75ddea34ca25d562f0916",
@@ -685,6 +698,7 @@
    },
    "drawn": 1015100,
    "grid_hashes": {
+    "g8_facing": "b40051a37eed",
     "g8_uniform": "25ba53cee4dd"
    },
    "indices_sha256": "e0942af97494c26d1cbee06d920c5979c9eab82d797e1997d7f7b0f49b12a55c",
@@ -732,6 +746,7 @@
    },
    "drawn": 5436017,
    "grid_hashes": {
+    "g8_facing": "a2071a751361-mug",
     "g8_uniform": "3abae80187b9-mug"
    },
    "indices_sha256": "53d118200b422d58e8938fdb39179a46a566ab0b13807cc4b5cb6834ab198b72",
@@ -778,6 +793,7 @@
    },
    "drawn": 19688417,
    "grid_hashes": {
+    "g8_facing": "68bed267005a",
     "g8_uniform": "85c3cd7445da"
    },
    "indices_sha256": "2d4d384564475f795d1fbed702e3502658f3407767af35bcf05e7378132ec7db",
@@ -874,6 +890,7 @@
    },
    "drawn": 1442785,
    "grid_hashes": {
+    "g8_facing": "9f358113fa2b-pose",
     "g8_uniform": "e880a1c4aafa-pose"
    },
    "indices_sha256": "3258d9d89a6156073910f594b975d570662eea748ae86de1e6451a0a0cb54457",
@@ -921,6 +938,7 @@
    },
    "drawn": 369431,
    "grid_hashes": {
+    "g8_facing": "4a083a369499-pose",
     "g8_uniform": "2efa1ef29bef-pose"
    },
    "indices_sha256": "1d13e6288b1362017b234213280906c691526afa368f704e874743faabbb1171",

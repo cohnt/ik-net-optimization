@@ -433,3 +433,21 @@ into the tracked `data/target_grid_digests.json`. The fast-tier test is
     grid_hash on both rules;
   * a sphere item loads the none grid with the same grid_hash;
   * a load takes 0.1 s.
+* **Cluster build and verify (2026-12-09, SC xeon-p8, staged 6db45d4 / 8a7215a)**:
+  * BUILD job 6415752: all 20 keys in 1:24 wall, every item status 0. Build seconds:
+    iiwa 86-90 / 1726-1813 (none / r120); screw 150 / 1248-1252; Panda 228-234 / 4529-4757;
+    cusp 343-346 / 3813-3879; soft PCS 355-360 / 4714-4890. Digests: `data/target_grid_digests.json`.
+  * VERIFY jobs 6416369 + 6416867 (138 items):
+    * 18 independent regenerations, under the facing rule and AL-SVGD: none for all five
+      robots, r120 for the four rigid arms. Every one reproduced the tracked digests bit for bit.
+    * 60 uniform reads (IPOPT): grid_hash checked in-run against the build's; all pass.
+    * 58 facing reads (AL-SVGD): their label was not yet tracked when they ran, so the check
+      was post hoc. Each equals its regeneration's grid_hash.
+    * Spheres 8/16/32/64 load the none grid with the same grid_hash.
+    * Load seconds: rigid arms 0.26-0.30; soft PCS 6.5-9.9 (its acceptance spot check), against
+      86-4890 s to regenerate.
+    * Soft PCS r120 facing was not regenerated (~80 min each). Its two grid_hashes are recorded
+      only by reads and are not tracked.
+  * Job 6416369 claimed nothing after its first 5 min: `run_items` claims only with
+    ITEM_TIMEOUT + 300 s of wall left, and ITEM_TIMEOUT was 13800 on a 4 h wall. Size
+    ITEM_TIMEOUT to the longest item. The 108 unread items ran as 6416867.
