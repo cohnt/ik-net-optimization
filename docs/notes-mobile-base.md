@@ -339,7 +339,7 @@ narrower bounding box and there are no sub-streams, so the grid is the plain sam
     * every fixed grid of OBSTV, PILLAR, OBSTC and PILLARC (5 robots, both tasks);
     * cusp7 PILLARC r120 at 5 targets;
     * 5 robots x 2 tasks x mobile none, r040, r080 and r120.
-  * The **62 fixed grids with a collected run match the `grid_hash` recorded in that run's
+  * The **78 fixed grids with a collected run (all 80 fixed pairs but PILLARC r120) match the `grid_hash` recorded in that run's
     metadata**.
   * `tests/data/record_scene_fingerprints.json` still holds (fast tier 48 of 48).
   * The largest batched-FK error is 0.0 m on all 24 soft PCS fast items.
