@@ -13,6 +13,10 @@ from src.shelf_regions import MOBILE_SHELF_WELDS, ShelfCompartmentRegions
 from src.target_screening import MAX_CONSECUTIVE_REJECTIONS, SCENES
 
 MOBILE_MAX_CONSECUTIVE_REJECTIONS = 2_000_000
+## The mobile PILLAR scenes (Tommy, 2026-12-08, step 5): acceptance there is 1e-5 to ~1e-6, at
+## which 2e6 consecutive rejections trip with odds from ~1e-5 to ~1 over 60 targets (the D4
+## probe). The cap only stops the sampler; a grid that completes is the same at any cap.
+MOBILE_PILLAR_MAX_CONSECUTIVE_REJECTIONS = 200_000_000
 
 
 def AddMobileArgs(p):
@@ -21,6 +25,12 @@ def AddMobileArgs(p):
                         "uniform = base uniform in its box; facing = ../codebase's target-aware "
                         "facing_axis stand-off with jitter; home = (1.5, 0, 0) every cell. "
                         "Applied identically to every arm of the run.")
+    p.add_argument("--target-sampler", choices=("plain", "fast"), default="plain",
+                   help="any scene: `fast` draws EXACTLY the plain sampler's targets "
+                        "(same grid, same generator state after) more cheaply -- cheap tests "
+                        "first, a rigorous reach pre-reject, batched soft PCS FK "
+                        "(src/fast_target_sampling.py). Only the rejection counters differ. Registered "
+                        "here because every driver calls AddMobileArgs.")
 
 
 def CheckMobileArgs(args):
@@ -42,7 +52,9 @@ def CheckMobileArgs(args):
         ## 50000 a 60-target grid would give up about one time in five. ../codebase's PR2
         ## (1 in 10500) used 2e6; so does this, unless the caller set a value.
         if args.max_target_rejections == MAX_CONSECUTIVE_REJECTIONS:
-            args.max_target_rejections = MOBILE_MAX_CONSECUTIVE_REJECTIONS
+            args.max_target_rejections = (
+                MOBILE_PILLAR_MAX_CONSECUTIVE_REJECTIONS if args.scene != "mobile"
+                else MOBILE_MAX_CONSECUTIVE_REJECTIONS)
     return mobile
 
 

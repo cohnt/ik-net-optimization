@@ -40,6 +40,7 @@ from src.panda_program import (PandaIKProgram, PandaIKProgramNumerical,
                                PandaIKProgramAnalytic, PandaMugProgram,
                                PandaMugProgramNumerical, PandaMugProgramAnalytic)
 from src.mobile_base.pillars import MOBILE_PILLAR_SCENES
+from src.fast_target_sampling import SampleTargets
 from src.mobile_base.harness import (AddMobileArgs, CheckMobileArgs, CheckMobileObstacles,
                                      MobileClass,
                                      MobileSetup, MobileTagTokens)
@@ -324,8 +325,8 @@ def main():
             mug_screen = FloatingMugScreen(yaml_file,
                                            RobotInstances("panda", args.task, args.scene))
 
-    target_qs, target_stats = SampleShelfTargets(
-        args.targets,
+    target_qs, target_stats = SampleTargets(
+        sampler, mobile_setup, rng, placement_point, args, args.targets,
         draw=((lambda: mobile_setup.Draw(rng)) if mobile
               else (lambda: rng.uniform(lower, upper))),
         collision_free=lambda q: sampler.collision_free_constraint_eval.Eval(q) < 1,
