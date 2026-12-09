@@ -389,3 +389,47 @@ narrower bounding box and there are no sub-streams, so the grid is the plain sam
   identical to `plain` on every grid checked (job 6414069), so no result changes. Only the
   rejection counters differ: a draw is charged to the first test it fails, and `reach_rejected`
   is new.
+
+## The target-grid cache (`--target-cache`, 2026-12-08/09)
+
+Tommy approved a cache on 2026-12-08: "You can build the grid cache -- sounds like we need to?"
+At his leaning FULL size the fast sampler still leaves 633 GPU-h idle; a cache draws each grid
+once. Code is `src/target_grid_cache.py`; the build, verify and pending stages come from
+`cluster/gen_target_cache_manifest.py`; `scripts/collect_target_grid_cache.py` merges builds
+into the tracked `data/target_grid_digests.json`. The fast-tier test is
+`tests/test_target_grid_cache.py`.
+
+* **Design, after ../codebase**:
+  * sha256 digests of the targets (`InputDigest`, as in `src/results_io.py`) in a tracked json;
+  * refuse on any disagreement.
+  * ../codebase's per-target streams are NOT adopted. They would change the grids, and the
+    cache must equal regeneration.
+* **What is cached**: what sampling hands the driver -- the targets, their stream positions, the
+  generator state after them, and the stats. It lives in `results/target_grid_cache/<key>/`.
+* **Key**: the arguments that decide the targets, plus the generator state before sampling.
+  * Solve-only arguments are excluded: arms, solver, base rule, guesses, sphere obstacles,
+    shard, compile, and `--set` svgd_/ipopt_/snopt_/nlopt_/flow_cuda_graph/
+    correction_cost_weight/max_iter.
+  * The leaning matrix needs 20 keys: robot x task x {mobile, mobile_pillars_r120}. Every
+    item of the existing FULL manifest maps onto these keys.
+  * An argument missing from the exclusions only blocks sharing, and the load then refuses.
+* **A load refuses unless all of these hold**:
+  * the key is tracked, and the npz matches its digests;
+  * the run's own draw, replayed on its own generator, reproduces every target bit for bit at
+    its position. Replay jumps PCG64 by `advance` when each draw consumes a fixed number of
+    outputs; otherwise it replays every draw.
+  * the stream ends in the tracked state;
+  * the run's exact acceptance test accepts every target and rejects 2000 other draws from
+    the stream. This is a guard against gross drift, not a proof: a change that flips none
+    of those draws passes.
+  * the run's rejection cap is at least the stream's longest rejection run;
+  * the grid_hash matches, for every guess layout a building run recorded.
+* **Build**:
+  * the fast sampler, checkpointed every 5 min at block boundaries;
+  * a resumed build is the uninterrupted one (tested), so a grid longer than a job's wall
+    continues in the next job.
+* **Local end-to-end (iiwa, mobile, 3 targets)**:
+  * build, collect, then load under a different solver and base rule: the regenerated
+    grid_hash on both rules;
+  * a sphere item loads the none grid with the same grid_hash;
+  * a load takes 0.1 s.

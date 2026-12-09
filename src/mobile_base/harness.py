@@ -32,6 +32,15 @@ def AddMobileArgs(p):
                         "first, a rigorous reach pre-reject, batched soft PCS FK "
                         "(src/fast_target_sampling.py). Only the rejection counters differ. Registered "
                         "here because every driver calls AddMobileArgs.")
+    p.add_argument("--target-cache", default=None, metavar="DIR",
+                   help="any scene, shelf placement: the target-grid cache (src/target_grid_cache.py). "
+                        "read: load this grid's targets, checked against the tracked digests and "
+                        "replayed against this run's own stream and acceptance test, refusing on "
+                        "any disagreement; write: sample (resumably) and store them. Relative "
+                        "paths are from the repository root.")
+    p.add_argument("--target-cache-mode", choices=("read", "write"), default="read")
+    p.add_argument("--target-cache-digests", default="data/target_grid_digests.json",
+                   metavar="FILE", help="the tracked digests a read checks against")
 
 
 def CheckMobileArgs(args):
