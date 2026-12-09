@@ -230,6 +230,9 @@ def build(root, families, n_perm, seed):
     ## cusp7 rows draw their time-matched permutations from their own stream, so adding them
     ## leaves every record robot's Monte Carlo estimate byte-identical to the tables without them
     rng_cusp = np.random.default_rng([seed, 1])
+    ## cusp7 PILLAR r120 ran later (stage CUSPR120), so each of its rows has a stream of its own
+    ## too: the cusp rows of stage CUSPOBST keep their published estimates byte-identical
+    late_cusp = {("PILLAR", "120")}
     data = {}
     for family in families:
         rows = {}
@@ -245,9 +248,15 @@ def build(root, families, n_perm, seed):
                     by_rung[label] = dict(runs=runs)
                 rows[(robot, task)] = by_rung
         check_across_rungs(family, {k: {l: v["runs"] for l, v in br.items()} for k, br in rows.items()})
-        for (robot, _task), by_rung in rows.items():
-            for v in by_rung.values():
-                v["an"] = analyse_row(v["runs"], n_perm, rng_cusp if robot == CUSP[0] else rng)
+        for (robot, task), by_rung in rows.items():
+            for label, v in by_rung.items():
+                if robot != CUSP[0]:
+                    r = rng
+                elif (family, label) in late_cusp:
+                    r = np.random.default_rng([seed, 1, int(label), [t for t, _ in TASKS].index(task)])
+                else:
+                    r = rng_cusp
+                v["an"] = analyse_row(v["runs"], n_perm, r)
                 v["diag"] = obstacle_diag(v["runs"])
         data[family] = rows
     return data
