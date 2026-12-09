@@ -167,7 +167,7 @@ before any solve. **Never re-ladder, never select a rung, and report every rung.
   (5 of 60 targets from 1.2M draws, acceptance ~4e-6). PILLARC r040/r080 and every OBSTC rung
   build.
 - Stage CUSPOBST (jobs 6386804-07, tree `~/learned-ik-pilc`) ran OBSTC plus PILLARC 000/040/080.
-  r120 is left out pending Tommy's call; the ladder is unchanged.
+  r120 was left out of it and ran later as its own stage, CUSPR120 (next sections). The ladder is unchanged.
 
 ## CUSPOBST run (SuperCloud volta, 2026-12-05)
 
@@ -186,6 +186,47 @@ before any solve. **Never re-ladder, never select a rung, and report every rung.
   - Runs at >= 24 clock-bound cells: JS+SVGD on every grasp row x rung (OBSTC 42 / 87 / 138 / 266 /
     374, PILLARC 43 / 138 / 206) and on PILLARC r080 pose (29).
   - L+IPOPT: at most 12 timed-out cells (PILLARC r080 grasp). L+SVGD: none.
+
+## CUSPR120 run: cusp7 PILLARC r120 (SuperCloud volta, 2026-12-08/09)
+
+- **Go-ahead:** Tommy, 2026-12-08 ("Handle 2"), via the orchestrator, which cleared the sizing.
+- **Items:** stage CUSPR120 (`cluster/gen_manifest.py`). It is PILLARC's 112 r120 lines verbatim,
+  with the same ids, tags (`sc_PILLARC120_`) and shard layout (IPOPT 8 shards, AL-SVGD 24), plus
+  two changes:
+  - **`--max-target-rejections 10000000`** instead of 500000. Acceptance is ~4-7e-6, so 500000
+    trips. At 1e7, P(trip over 60 targets) is ~0 at 4.2e-6 and ~8e-5 at the 95% lower bound
+    1.35e-6. The threshold only stops the sampler.
+  - **`--target-sampler fast`.** It returns the plain sampler's targets in the same order and
+    leaves the generator in the same state (`src/fast_target_sampling.py`).
+  - `tests/test_report_obstacles.py` pins both changes against PILLARC's lines.
+- **What licenses the fast sampler on r120: the identity check** (SC job 6414069, mobile-base
+  branch).
+  - 120/120 plain/fast pairs were identical in `grid_hash` and generator state. They include
+    PILLARC r040/r080 and every other fixed-base OBSTV, PILLAR and OBSTC grid.
+  - 78/78 recorded fixed-base grid hashes matched their runs.
+  - r120 itself was timed there, not identity-checked on a full grid: the plain sampler needs
+    ~69 min per 60-target grid.
+  - Since main 57e7a37, `fast` is the default sampler. The CUSPR120 lines still name it.
+- **Where:** SuperCloud `xeon-g6-volta` (V100), 4 nodes, PROCS=2, MPS=0, WALL 18 h. Tree
+  `~/learned-ik-pilc`, staged at 0cfb69f (`pillar` = main 57e7a37 + stage CUSPR120). Jobs
+  6414751-54 ran 21:09 Dec 8 to 03:36-04:09 Dec 9 (6.45-7.00 h each).
+  - 27.07 node-h = **54.1 GPU-h**, against the cleared estimate of ~70 (60-80).
+  - All four jobs COMPLETED 0:0; 112/112 items done, no overrun kills.
+  - The run metadata records neither the commit nor the sampler. Both come from the staged tree
+    and the manifest.
+- **Sampling:**
+  - Every shard drew the same grid: grasp 9,759,148 candidates (acceptance 6.15e-6,
+    `11e549c8db64-mug`), pose 8,928,013 (6.72e-6, `ec439ec2ed5e-pose`). One `scene_fingerprint`
+    per task.
+  - On volta, sampling plus startup took a median 22.1 min per grasp item and 14.7 per pose item.
+  - Local timing (one core, prepare-only): fast 0.049 ms/draw, plain 0.190 (3.9x). SC xeon-p8:
+    fast 0.128 / 0.136, plain 0.494 / 0.489 (grasp / pose).
+- **Tables:** the cusp r120 rows in `docs/obstacle-tables.md` "PILLAR". Each of these rows draws
+  its time-matched permutations from a stream of its own, so every other row is byte-identical
+  to the tables before r120 (only the `missing` lines changed).
+- **Cap check:** IPOPT is never at its iteration cap; every budget stop is the 180 s clock.
+  - JS+SVGD: 282 timed-out cells on grasp and 90 on pose, so both rows carry no verdict v B.
+  - L+IPOPT: 12 on grasp, 6 on pose. L+SVGD and JS+IPOPT: none.
 
 ## Pillars on a moving base: what the rule would need
 
