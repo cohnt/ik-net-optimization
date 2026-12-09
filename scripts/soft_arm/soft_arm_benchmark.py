@@ -33,6 +33,7 @@ from src.obstacles import benchmark_hooks as bh
 from src.target_screening import PILLAR_SCENES
 from src.shelf_regions import DEFAULT_SHELF_DEPTH_INSET, ShelfCompartmentRegions
 from src.mobile_base.pillars import MOBILE_PILLAR_SCENES
+from src.fast_target_sampling import SampleTargets
 from src.mobile_base.harness import (AddMobileArgs, CheckMobileArgs, CheckMobileObstacles,
                                      MobileClass,
                                      MobileSetup, MobileTagTokens)
@@ -229,8 +230,8 @@ def main():
         with HiddenPrints():
             mug_screen = FloatingMugScreen(yaml_file, RobotInstances(args.rung, args.task, args.scene))
 
-    target_cfgs, target_stats = SampleShelfTargets(
-        args.targets,
+    target_cfgs, target_stats = SampleTargets(
+        sampler, mobile_setup, rng, placement_point, args, args.targets,
         draw=((lambda: mobile_setup.Draw(rng)) if mobile
               else (lambda: sampler.SampleConfiguration(rng))),
         collision_free=lambda cfg: sampler.collision_free_constraint_eval.Eval(

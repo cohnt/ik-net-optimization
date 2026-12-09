@@ -34,6 +34,7 @@ from src.generic_program import ProgramOptions, orientation_error_rpy
 from src.obstacles import benchmark_hooks as bh
 from src.target_screening import PILLAR_SCENES
 from src.mobile_base.pillars import MOBILE_PILLAR_SCENES
+from src.fast_target_sampling import SampleTargets
 from src.mobile_base.harness import (AddMobileArgs, CheckMobileArgs, CheckMobileObstacles,
                                      MobileClass, MobileSetup, MobileTagTokens)
 from src.target_screening import RobotInstances
@@ -304,8 +305,8 @@ def main():
         with HiddenPrints():
             mug_screen = FloatingMugScreen(yaml_file, RobotInstances(args.robot, args.task, args.scene))
 
-    target_qs, target_stats = SampleShelfTargets(
-        args.targets,
+    target_qs, target_stats = SampleTargets(
+        sampler, mobile_setup, rng, placement_point, args, args.targets,
         draw=((lambda: mobile_setup.Draw(rng)) if mobile
               else (lambda: rng.uniform(lower, upper))),
         collision_free=lambda q: sampler.collision_free_constraint_eval.Eval(q) < 1,

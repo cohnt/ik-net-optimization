@@ -391,6 +391,12 @@ def SampleShelfTargets(n, draw, collision_free, target_pose, regions=None, scree
 
 def FormatTargetStats(label, stats):
     """One line for the job log, so a viability problem is visible rather than inferred."""
+    if stats.get("sampler") == "fast":     # src/fast_target_sampling.py: first failed test
+        return ("%s target sampling (fast): %d accepted from %d draws (%.4f%%) -- rejected %d "
+                "by reach, %d outside a shelf, %d on collision, %d penetrating"
+                % (label, stats["accepted"], stats["drawn"], 100 * stats["accept_rate"],
+                   stats["reach_rejected"], stats["containment_rejected"],
+                   stats["collision_rejected"], stats["penetration_rejected"]))
     return ("%s target sampling: %d accepted from %d draws (%.2f%%; %.2f%% of collision-free) "
             "-- rejected %d on collision, %d outside a shelf, %d penetrating"
             % (label, stats["accepted"], stats["drawn"], 100 * stats["accept_rate"],

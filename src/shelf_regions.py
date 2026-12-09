@@ -36,6 +36,8 @@ weld's translation and yaw, and the predicate rotates the query point into the r
 frame rather than rotating the box into the world.
 """
 
+import math
+
 import numpy as np
 
 ## The boards' x extent and the inner faces of the side walls, both local to a shelf unit.
@@ -112,6 +114,24 @@ def PointInShelfCompartments(point_world, regions):
         if np.all(p_local >= lo_local) and np.all(p_local <= hi_local):
             return True
     return False
+
+
+def DistanceToShelfCompartments(point_world, regions):
+    """Euclidean distance from `point_world` to the nearest region's true (rotated) box; 0
+    inside one. The reach pre-reject's test (src/fast_target_sampling.py)."""
+    point_world = np.asarray(point_world, dtype=float)
+    best = math.inf
+    for translation, yaw, lo_local, hi_local in regions:
+        c, s = np.cos(yaw), np.sin(yaw)
+        dx, dy, dz = point_world - translation
+        p_local = np.array([c * dx + s * dy, -s * dx + c * dy, dz])
+        best = min(best, float(np.linalg.norm(p_local - np.clip(p_local, lo_local, hi_local))))
+    return best
+
+
+def PaddedShelfCompartments(regions, pad):
+    """Every region grown by `pad` metres on each face (the batched pre-screen's slack)."""
+    return [(t, yaw, lo - pad, hi + pad) for t, yaw, lo, hi in regions]
 
 
 def ShelfRegionsFromPlant(plant, plant_context, shelf_depth_inset=0.0, welds=SHELF_WELDS):
