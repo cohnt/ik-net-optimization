@@ -49,6 +49,29 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
 - **Reports to the orchestrator:** the job IDs; a first-hour V100 rate with a revised projection;
   an alert if the projection passes 800 GPU-h or ends after Dec 7 12:00.
 
+## FULLB: the mobile FULL at option B (Tommy, 2026-12-09: "Let's do B")
+
+- **Design:** 5 robots x grasp/pose x {none, obst64, pillars r120} x {uniform, facing} x
+  {ipopt (L+JS), svgdL, svgdLC (`svgd_runaway_check=step_fused`), svgdJ}, 60 x 8. That is 240 runs
+  and 1270 items (`python cluster/csail/gen_mobile_manifest.py fullb -o cluster/manifest_mb_fullb.txt`).
+  Targets are READ from the verified grid cache (`--target-cache results/target_grid_cache`). The
+  cache must sit in the staged tree's `results/`, which staging never touches.
+- **Sizing (2026-12-09): ~1700 GPU-h (range ~1400-2100).**
+  - Mobile per-cell seconds: svgdL and svgdLC from SVGDV on V100. ipopt and svgdJ from the pilot on
+    3090, with non-capped cells x 0.77 and capped cells kept. cusp7 is screw scaled by the
+    fixed-base ratio.
+  - Obstacle levels: each cell x the fixed-base V100 rung / rung-0 factor per arm, capped at the
+    clock.
+  - Cells come to 1651 GPU-h, or 1363 with an additive variant, plus ~65 GPU-h of item overhead.
+    Orchestrator threshold: <= ~3000 GPU-h.
+- **Grant:** SC xeon-g6-volta, <= 4 nodes, PROCS=2, MPS=0, walls <= 4-04:00:00, every job ending
+  before the Jan 11 2027 evening maintenance.
+- **Smoke:** `cluster/manifest_mb_smokeb.txt`, 5 FULLB lines at one target and a 60 s clock (debug-gpu,
+  PROCS=2, ITEM_TIMEOUT=1500, 1:15).
+- **Submit:** `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=4-04:00:00 bash cluster/submit_bench.sh
+  manifest_mb_fullb.txt 4`, then two waves of 4 more with `DEPENDENCY=afterany:<job>`, one per
+  first-wave job. run_items.sh's default 8 h ITEM_TIMEOUT applies: an item is <= ~4 GPU-h by sizing.
+
 ## Hardware (one kind for the whole campaign)
 
 - `GPU=rtx3090`: on CSAIL, the `torralba-3090-{1,2,3}` nodes. `EXCLUDE_NODES` the `improbablex001-004`
