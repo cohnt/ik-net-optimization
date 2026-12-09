@@ -160,7 +160,18 @@ space gains 10-12 cells on every soft grasp row, 27-28 on `soft16` and 51 on Pan
 learned arm 0-14. Three soft LADDER verdicts moved (soft PCS arm's section). Thomas reversed his
 2026-09-28 "record the caveat, re-measure nothing": **a row with >= 24 of 480 cells at a budget
 carries no verdict until it is re-measured with the iteration budget lifted (the clock never is)**;
-within a push, flag it and re-run it as a follow-up. Lifting SNOPT's has one cost:
+within a push, flag it and re-run it as a follow-up.
+
+**Tempered by Thomas, 2026-12-09 (the cusp7 PILLARC r120 joint-space AL-SVGD row: 282 grasp / 90 pose
+clock stops, mean wall 30-100x the proposed method's):** *"we can't make a judgement on the formulation solely
+from success rate if we're wall-clock-capped. If a method takes significantly longer, is wall-clock-capped
+frequently, and gets lower success rate, we can still judge that method worse in the aggregate of metrics
+(assuming no bugs, reasonable engineering effort, etc.), even if we can't trust the success rate metric alone.
+And we don't need to massively increase the budget to eliminate the cap, when we can already dismiss the
+ablation as inferior without that. We have more important compute to do."* So a clock-bound row's SUCCESS
+McNemar stays unreadable on its own, but the row is judged on success + wall + clock-stop count together, and
+no compute is spent lifting a cap to settle an ablation that aggregate already dismisses. (The iteration-cap
+re-run rule above is unchanged: the clock is never raised either way.) Lifting SNOPT's has one cost:
 **SNOPT does not check its time limit on a major with zero minors**, so a cycling cell runs to the
 major limit -- 0.4-2.2 h at 1e5 (~3 callbacks per major) -- and in the record stages none has ever
 been scored feasible, so no verdict depends on it, but the record's mean-wall columns carry the

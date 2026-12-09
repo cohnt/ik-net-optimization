@@ -198,9 +198,10 @@ Baselines get bug fixes and standard treatments, no novel research (Thomas).
 **Cap check before reporting any loss: read BOTH `timed_out` AND `hit_iteration_cap`.** `max_iter`
 `None` means IPOPT's own 3000, reachable inside the clock. **A row with >= 24 of 480 cells at a budget
 carries no verdict until re-measured with the iteration budget lifted — never the clock** (Thomas:
-*"Don't raise the wall clock timeout. If it's that slow, it's not usable."*). Record budgets: IPOPT
-`max_iter` 1e6, SNOPT 1e5 majors / 1e8 minors. SNOPT does not check its time limit on a major with
-zero minors, so a cycling cell ran 0.4-2.2 h in the record. **Since 2026-10-21 `run_items.sh`'s
+*"Don't raise the wall clock timeout. If it's that slow, it's not usable."*). **Clock-bound is not void**
+(Thomas, 2026-12-09): under a clock cap success alone judges no formulation, but an arm much slower, often
+clock-stopped AND less successful is worse in aggregate (no bugs, fair engineering); never spend compute
+lifting the cap to dismiss it. Record budgets: IPOPT `max_iter` 1e6, SNOPT 1e5 majors / 1e8 minors. **Since 2026-10-21 `run_items.sh`'s
 watcher kills a solve past 1.5x its clock**; the item resumes from its per-cell JSONL and the cell
 is `killed_overrun`, `timed_out=True`, scored from its last iterate (`cluster/README.md`). Stage
 OVR re-ran every affected record SNOPT shard under it (2026-10-22): no verdict moved. The cap
