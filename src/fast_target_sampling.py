@@ -148,6 +148,18 @@ def SampleTargets(program, mobile_setup, rng, frame_name, args, n, **kw):
     base, batched FK on the soft PCS arm. `kw` is the plain sampler's keyword set; its `draw`
     must draw from `rng` only (every driver's does)."""
     from src.target_screening import SampleShelfTargets
+    qs, stats = _Sample(program, mobile_setup, rng, frame_name, args, n, kw)
+    if float(os.environ.get("LIK_TARGET_TALLY_SECONDS", "0") or 0) > 0:
+        ## Opt-in (the probes and the identity check): where the generator stands after the
+        ## grid, so plain and fast can be shown to leave it in the same place.
+        import hashlib
+        stats["rng_state_after"] = hashlib.sha1(
+            repr(rng.bit_generator.state).encode()).hexdigest()[:16]
+    return qs, stats
+
+
+def _Sample(program, mobile_setup, rng, frame_name, args, n, kw):
+    from src.target_screening import SampleShelfTargets
     if getattr(args, "target_sampler", "plain") != "fast" or kw.get("regions") is None:
         return SampleShelfTargets(n, **kw)
     frame = program.plant.GetFrameByName(frame_name)
