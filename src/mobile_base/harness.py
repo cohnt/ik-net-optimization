@@ -25,8 +25,9 @@ def AddMobileArgs(p):
                         "uniform = base uniform in its box; facing = ../codebase's target-aware "
                         "facing_axis stand-off with jitter; home = (1.5, 0, 0) every cell. "
                         "Applied identically to every arm of the run.")
-    p.add_argument("--target-sampler", choices=("plain", "fast"), default="plain",
-                   help="any scene: `fast` draws EXACTLY the plain sampler's targets "
+    p.add_argument("--target-sampler", choices=("plain", "fast"), default="fast",
+                   help="any scene: `fast` (the default since 2026-12-08, after the identity "
+                        "check, docs/notes-mobile-base.md) draws EXACTLY the plain sampler's targets "
                         "(same grid, same generator state after) more cheaply -- cheap tests "
                         "first, a rigorous reach pre-reject, batched soft PCS FK "
                         "(src/fast_target_sampling.py). Only the rejection counters differ. Registered "

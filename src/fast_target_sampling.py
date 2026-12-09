@@ -1,7 +1,7 @@
 """The same shelf targets as `SampleShelfTargets`, drawn cheaper (Tommy, 2026-12-08).
 
-The sampler fix, steps 1-3 (docs/notes-mobile-base.md), on every scene and robot whose
-driver passes `--target-sampler fast` (fixed base too: Tommy, "apply sampler code speedups to
+The sampler fix, steps 1-3 (docs/notes-mobile-base.md), on every scene and robot (`--target-sampler fast`, the
+default since 2026-12-08; `plain` keeps the old loop; fixed base too: Tommy, "apply sampler code speedups to
 all experiments if applicable, so long as results don't change"). It returns EXACTLY the
 targets the plain sampler
 returns from the same generator, in the same order, and leaves the generator in the same
