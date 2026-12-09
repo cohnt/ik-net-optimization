@@ -308,3 +308,82 @@ be interesting for a mobile robot"), so the mobile FULL runs uniform + facing on
 ruling for the run, not a code default: `--base-start home` stays available, and the pilot's home
 rows stand as history. Still open: the sizing option (O1-O4, plus the de-risk pilot) and D4
 (a)-(c) above.
+
+## The target sampler fix (`--target-sampler fast`, 2026-12-08)
+
+Tommy: "Fix the sampler for soft PCS on the mobile base first", then "apply sampler code speedups
+to all experiments if applicable, so long as results don't change". Built: steps 1-3 and 5 of the
+proposal (cheap tests first; exact reach pre-reject; batched soft PCS FK; the mobile pillar cap).
+Step 4, a grid cache, is NOT built (Tommy: revisit only if sampling is still slow). There is no
+narrower bounding box and there are no sub-streams, so the grid is the plain sampler's by construction.
+
+* **Code**: `src/fast_target_sampling.py`, `src/mobile_base/reach.py`, and
+  `DistanceToShelfCompartments` / `PaddedShelfCompartments` in `src/shelf_regions.py`. The flag is
+  `--target-sampler {plain,fast}`, default `plain`, on every driver and every scene.
+* **How the grid stays exact**:
+  * Acceptance is collision-free AND contained AND not screened. That is a conjunction, so the
+    order of the tests does not change which draws are accepted.
+  * Draws come in blocks of 1024. The generator state is saved before each block. After the
+    n-th acceptance (at index k), the state is restored and advanced by k + 1 draws, so the
+    stream ends where the plain sampler leaves it.
+  * The reach pre-reject (mobile only) is a triangle-inequality bound along the kinematic chain,
+    plus a 0.01 m margin. For the soft PCS arm the bound is its total length times the largest
+    strain (a chord is never longer than its arc).
+  * Batched soft PCS FK may only REJECT, and only against compartments padded by 1e-6 m. Every
+    draw it does not reject goes through the plain single-draw path, so the stored target is that
+    draw. A guard recomputes the first draw of each block and raises if the error exceeds 1e-7 m.
+* **Identity check, job 6414069** (xeon-p8; `scripts/report_sampler_identity.py`; table in
+  `results/sampler_identity/report.txt`):
+  * **120 of 120 plain/fast pairs are identical** in `grid_hash` and in the generator state after
+    sampling. The pairs cover:
+    * every fixed grid of OBSTV, PILLAR, OBSTC and PILLARC (5 robots, both tasks);
+    * cusp7 PILLARC r120 at 5 targets;
+    * 5 robots x 2 tasks x mobile none, r040, r080 and r120.
+  * The **62 fixed grids with a collected run match the `grid_hash` recorded in that run's
+    metadata**.
+  * `tests/data/record_scene_fingerprints.json` still holds (fast tier 48 of 48).
+  * The largest batched-FK error is 0.0 m on all 24 soft PCS fast items.
+* **Empirical reach check** (`scripts/check_reach_bound.py`): 3e6 random samples per robot, plus
+  box corners (the stretched rod for the soft PCS arm). No sample exceeds the bound. Slack before
+  the 0.01 m margin:
+  * the bound is attained, so it is tight: iiwa 2e-5 m, soft PCS 0;
+  * screw 1e-3 m; cusp7 0.042 m; Panda 0.14 m.
+* **Speed, ms per draw, plain -> fast, one pinned thread, 32 items per node:**
+
+  | | rigid arms | soft PCS |
+  | --- | --- | --- |
+  | fixed base | 0.31-0.72 -> 0.11-0.15 (2.1-5.5x) | 2.7-3.4 -> 0.29-0.31 (10-12x) |
+  | mobile | 0.33-0.47 -> 0.23-0.30 (1.2-2.0x) | 4.2-4.5 -> 0.26-0.35 (12-17x) |
+  | cusp7 fixed PILLARC r120 | 0.49 -> 0.13 (3.6-3.9x) | |
+
+  * Mobile rigid arms gain least: the reach test rejects only ~8% of base draws, and most draws
+    still need full-plant FK for containment.
+  * cusp7 fixed PILLARC r120 accepts ~7e-6 (5 acceptances), so a 60-target grid takes ~69 min
+    plain and ~18-19 min fast per shard.
+* **Minutes per 60-target mobile grid, plain -> fast** (acceptance from the D4 probe):
+  * none: Panda 7 -> 4, iiwa 2 -> 1.5, screw 4.5 -> 3, cusp7 10 -> 6, soft PCS 109 -> 6.
+  * r080: Panda 59 -> 30, iiwa 20 -> 13-16, screw 25 -> 13, cusp7 69 -> 36, soft PCS ~2500-5000
+    -> ~160-310.
+  * r120: Panda 122-163 -> 60-81, iiwa 29-31 -> 19-20, screw 39-48 -> 21-25, cusp7 133 -> 70,
+    soft PCS ~2700-5200 -> ~160-420.
+  * The soft PCS arm's r080 and r120 acceptance rests on 1-2 accepted draws, so those figures are
+    rough.
+* **FULL idle GPU-h at the size Tommy leans toward** (none + spheres 8/16/32/64 + r120, 5 robots,
+  uniform + facing, 33 items per task; spheres sample on the plain scene, so they cost what
+  `none` costs):
+  * **plain 5430 -> fast 633**. Rigid arms 516 -> 278; soft PCS 4914 -> 355.
+  * The largest remaining items: soft PCS r120 ~320, cusp7 ~109, Panda ~98.
+  * A per-grid cache would make this about 1/33 of the fast figure, ~19 CPU-h. Whether to build
+    one is Tommy's call.
+* **Rejection counters change meaning under `fast`**: a draw is charged to the first test it
+  fails, in the order reach, containment, collision, screen. `reach_rejected` is new.
+  `accept_rate_of_collision_free` is omitted, and the stats carry `sampler: "fast"`. Nothing else
+  in a run's output changes.
+* **Cap**: mobile pillar scenes take `MOBILE_PILLAR_MAX_CONSECUTIVE_REJECTIONS = 2e8` when the cap
+  is at its default. Plain mobile stays at 2e6, and fixed-base caps are unchanged; a fixed-base
+  pillar run raises its cap explicitly with `--max-target-rejections`. The cap stays a per-scene
+  setting.
+* **Default**: still `plain`. Tommy ruled that once identity passes on every grid (it has), turning
+  `fast` on by default counts as "results don't change". When it is flipped, the decision-log
+  entry should say: the targets, grids and stream are identical, and only the rejection counters
+  differ.
