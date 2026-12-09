@@ -45,11 +45,17 @@ from src.shelf_regions import PaddedShelfCompartments, PointInShelfCompartments
 
 def SampleShelfTargetsFast(n, rng, draw, collision_free, target_pose, regions, screen=None,
                            max_consecutive_rejections=None, label="", progress=None,
-                           reach_ok=None, block_points=None, block=1024, pad=1e-6):
+                           reach_ok=None, block_points=None, block=1024, pad=1e-6,
+                           resume=None, on_block=None, record=None):
     """`draw()` -> a candidate, drawing ONLY from `rng` (the plain sampler's own `draw`; its
     state is saved and restored around blocks).
     `reach_ok(q)` -> False only if q's containment point cannot be in a compartment.
     `block_points(list of q)` -> (len, 3) approximate containment points (to within `pad`).
+    Resumable (the target-grid cache's builds, src/target_grid_cache.py): `on_block(snap)` is
+    called after every WHOLE block with the sampler's complete state, `resume` is such a snap
+    to continue from; a block boundary is a point where the stream has advanced exactly
+    `drawn` draws, so a resumed run is the uninterrupted one. `record`, a dict, receives
+    `indices`: each accepted draw's 0-based position in the stream.
     Returns (qs, stats) like SampleShelfTargets."""
     if regions is None:
         raise ValueError("the fast sampler needs shelf regions (there is nothing to pre-reject)")
@@ -61,6 +67,18 @@ def SampleShelfTargetsFast(n, rng, draw, collision_free, target_pose, regions, s
     stats = dict(drawn=0, reach_rejected=0, containment_rejected=0, collision_rejected=0,
                  penetration_rejected=0, accepted=0, sampler="fast")
     consecutive = 0
+    indices = []
+    seconds_before = 0.0
+    if resume is not None:
+        qs = [np.array(q, dtype=float) for q in resume["qs"]]
+        stats = dict(resume["stats"])
+        consecutive = int(resume["consecutive"])
+        indices = [int(i) for i in resume["indices"]]
+        seconds_before = float(resume.get("seconds", 0.0))
+        rng.bit_generator.state = resume["rng_state"]
+        if not (len(qs) == len(indices) == stats["accepted"] < n):
+            raise ValueError(f"{label}: an inconsistent resume point "
+                             f"({len(qs)} targets, {len(indices)} indices, n = {n})")
     tally = float(os.environ.get("LIK_TARGET_TALLY_SECONDS", "0") or 0)
     t0 = time.monotonic()
     t_next = t0 + tally
@@ -122,6 +140,7 @@ def SampleShelfTargetsFast(n, rng, draw, collision_free, target_pose, regions, s
             consecutive = 0
             stats["accepted"] += 1
             qs.append(q)
+            indices.append(stats["drawn"] - 1)
             if progress is not None:
                 progress.update(1)
             if len(qs) == n:
@@ -131,10 +150,18 @@ def SampleShelfTargetsFast(n, rng, draw, collision_free, target_pose, regions, s
                 for _ in range(k + 1):
                     draw()
                 break
+        else:
+            if on_block is not None:
+                on_block(dict(qs=qs, stats=dict(stats), consecutive=consecutive,
+                              indices=list(indices), rng_state=rng.bit_generator.state,
+                              seconds=seconds_before + time.monotonic() - t0))
+    if record is not None:
+        record["indices"] = indices
+        record["seconds"] = seconds_before + time.monotonic() - t0
     if progress is not None:
         progress.close()
     if tally > 0:
-        stats["sampling_seconds"] = time.monotonic() - t0
+        stats["sampling_seconds"] = seconds_before + time.monotonic() - t0
     stats["accept_rate"] = stats["accepted"] / max(stats["drawn"], 1)
     return qs, stats
 
@@ -160,8 +187,35 @@ def SampleTargets(program, mobile_setup, rng, frame_name, args, n, **kw):
 
 def _Sample(program, mobile_setup, rng, frame_name, args, n, kw):
     from src.target_screening import SampleShelfTargets
+    from src.target_grid_cache import CacheFromArgs, KeyDoc
+    cache = CacheFromArgs(args)
+    if cache is not None:
+        if kw.get("regions") is None:
+            raise SystemExit("--target-cache needs shelf placement (the cached grids are shelf grids)")
+        doc = KeyDoc(args, rng, n, frame_name)
+        if cache.mode == "read":
+            regions, target_pose = kw["regions"], kw["target_pose"]
+            collision_free, screen = kw["collision_free"], kw.get("screen")
+            from src.shelf_regions import PointInShelfCompartments
+
+            def accepts(q):
+                X = target_pose(q)
+                return bool(PointInShelfCompartments(X.translation(), regions)
+                            and collision_free(q) and not (screen is not None and screen(X)))
+            if kw.get("progress") is not None:
+                kw["progress"].close()
+            return cache.Load(doc, rng, kw["draw"], accepts, kw.get("max_consecutive_rejections"))
+        if getattr(args, "target_sampler", "plain") != "fast":
+            raise SystemExit("--target-cache-mode write needs --target-sampler fast (resumable)")
+        return cache.Build(doc, rng, lambda resume, on_block, record: _SampleFast(
+            program, mobile_setup, frame_name, n, dict(kw, resume=resume, on_block=on_block,
+                                                       record=record), rng))
     if getattr(args, "target_sampler", "plain") != "fast" or kw.get("regions") is None:
         return SampleShelfTargets(n, **kw)
+    return _SampleFast(program, mobile_setup, frame_name, n, kw, rng)
+
+
+def _SampleFast(program, mobile_setup, frame_name, n, kw, rng):
     frame = program.plant.GetFrameByName(frame_name)
     reach_ok, bound = None, None
     if mobile_setup is not None:

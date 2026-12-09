@@ -39,6 +39,7 @@ from src.target_screening import PILLAR_SCENES
 from src.shelf_regions import DEFAULT_SHELF_DEPTH_INSET, ShelfCompartmentRegions
 from src.mobile_base.pillars import MOBILE_PILLAR_SCENES
 from src.fast_target_sampling import SampleTargets
+from src.target_grid_cache import CheckCachedGrid
 from src.mobile_base.harness import (AddMobileArgs, CheckMobileArgs, CheckMobileObstacles,
                                      MobileClass,
                                      MobileSetup, MobileTagTokens)
@@ -352,6 +353,7 @@ def main():
     ## Obstacles (src/obstacles/benchmark_hooks.py): prepared AFTER the grid is drawn, from their
     ## own per-target generators, so the grid and grid_hash are exactly the record's; the tag
     ## (it carries the scene fingerprint) is therefore resolved here, not at the top.
+    CheckCachedGrid(args, target_stats, grid_hash)   # the target-grid cache: record or check
     plan = bh.ObstaclePlan(args, args.robot, yaml_file, RobotInstances(args.robot, args.task, args.scene))
     plan.set_grid(sampler, target_qs, guesses, target_pose_of, target_stats)
     scene_fp = bm.scene_fingerprint(
