@@ -11,7 +11,9 @@ Synthetic summary.json fixtures on a 6 x 4 = 24-cell grid (plain JSON, written t
     may differ across rungs and are never paired;
   - McNemar and cost / tie arithmetic on a hand-checked example, and the time-matched column;
   - a missing run prints `missing` and is not fatal;
-  - >= 24 cells at a budget gives `no verdict` (and 23 does not);
+  - >= 24 cells at a budget gives `no verdict` (and 23 does not); the one exception (Thomas,
+    2026-12-09) is a clock-bound loser (clock stops only, no error) beaten significantly by an
+    unflagged arm at >= 2x its wall, which gives the winner a verdict `in aggregate`;
   - cusp7 (stages OBSTC / PILLARC): the reporter lists a "cusp" row only when a cusp run exists, reads it
     from the sc_OBSTC<n>_ / sc_PILLARC<label>_ prefixes, and leaves the four robots' rows untouched;
     both manifests are cusp7's native record items (CUSP IPOPT, SVGD_CUSP pin4 / pin4kq) verbatim;
@@ -156,8 +158,60 @@ def checks_reporter():
               a16["flag"]["L+SVGD"]
               and all(c["no_verdict"] for k, c in a16["pairs"].items() if k.startswith("proposed"))
               and not a16["pairs"]["L+IPOPT v JS+IPOPT"]["no_verdict"])
+        check("a clock-bound WINNER gets no aggregate verdict (proposed v B: +8 / -0, proposed flagged)",
+              a16["pairs"]["proposed v B"]["no_verdict"] and a16["pairs"]["proposed v B"]["aggregate"] is None
+              and a16["clock_bound"]["L+SVGD"])
         _, out, _ = _main(root, "--family", "OBST")
-        check("the flag prints", "NO VERDICT" in out and "no verdict" in out)
+        check("the flag prints (clock-only: CLOCK-BOUND)", "**CLOCK-BOUND**" in out and "no verdict" in out)
+
+    ## Thomas, 2026-12-09: a clock-bound run that loses significantly to an unflagged arm, at
+    ## >= AGGREGATE_WALL_RATIO x its wall, is judged worse in aggregate; nothing else is.
+    def agg_case(b_kw, mutate=None, p_kw=None):
+        with tempfile.TemporaryDirectory() as root:
+            k = dict(grid="g1", fp="f8")
+            pre = "sc_OBST8_"
+            _write(root, RO.tag_of(pre, "iiwa", "n4", "mugshelf", "svgd"),
+                   {"learned": _recs(set(range(N)), **(p_kw or {}))}, **k)
+            b = _recs(set(range(10)), cost=3.0, **b_kw)
+            if mutate:
+                mutate(b)
+            _write(root, RO.tag_of(pre, "iiwa", "n4", "mugshelf", "svgdkq"), {"numerical": b}, **k)
+            _write(root, RO.tag_of(pre, "iiwa", "n4", "mugshelf", "ipopt"),
+                   {"learned": _recs(set(range(N)), cost=2.0), "numerical": _recs(set(range(N)), cost=4.0)}, **k)
+            an = RO.build(root, ["OBST"], 50, 0)["OBST"][("iiwa", "mugshelf")]["8"]["an"]
+            _, out, _ = _main(root, "--family", "OBST")
+            return an["pairs"]["proposed v B"], an, out
+
+    c, an, out = agg_case(dict(timed_out=24, wall=10.0))
+    check("clock-bound loser at 5x the wall, +14 / -0: proposed in aggregate",
+          c["no_verdict"] and c["aggregate"] == dict(word="proposed", loser="JS+SVGD", wall_ratio=5.0)
+          and an["clock_bound"]["JS+SVGD"], c)
+    check("the aggregate verdict prints with the loser and the wall ratio",
+          "proposed in aggregate (JS+SVGD clock-bound, wall 5.0x)" in out)
+    c, _, _ = agg_case(dict(timed_out=24, wall=3.0))
+    check("clock-bound loser at 1.5x the wall (< AGGREGATE_WALL_RATIO): no verdict", c["aggregate"] is None, c)
+
+    def itcap(recs):
+        for r in recs[:24]:
+            r["timed_out"], r["hit_iteration_cap"] = False, True
+    c, an, out = agg_case(dict(wall=10.0), mutate=itcap)
+    check("an iteration-budget-bound loser stays no verdict (the re-run rule is unchanged)",
+          c["no_verdict"] and c["aggregate"] is None and not an["clock_bound"]["JS+SVGD"]
+          and "**NO VERDICT**" in out, c)
+    c, an, _ = agg_case(dict(timed_out=24, wall=10.0, errors={23}))
+    check("a clock-bound loser with an error cell stays no verdict", c["aggregate"] is None
+          and not an["clock_bound"]["JS+SVGD"], c)
+    c, _, _ = agg_case(dict(timed_out=24, wall=10.0), p_kw=dict(timed_out=24, wall=2.0))
+    check("a flagged winner blocks the aggregate verdict", c["aggregate"] is None, c)
+
+    recs = _recs(set(range(N)))
+    for i, r in enumerate(recs):
+        r["timed_out"] = False
+        r["svgd"] = {"stop_reason": "wall_clock" if i < 10 else "step_cap" if i < 15 else "stall"}
+    recs[20]["hit_iteration_cap"] = True
+    recs[0]["timed_out"] = True
+    check("budget_split: timed_out / wall_clock are clock, hit_iteration_cap / step_cap iteration budget",
+          RO.budget_split(recs) == (10, 6), RO.budget_split(recs))
 
     ## A cell that raised was never solved: ONE such cell voids the run's verdicts (OBSTV rung 64,
     ## 2026-12-01: no graphed svgd step for a short target's structure).

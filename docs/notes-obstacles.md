@@ -225,8 +225,36 @@ before any solve. **Never re-ladder, never select a rung, and report every rung.
   its time-matched permutations from a stream of its own, so every other row is byte-identical
   to the tables before r120 (only the `missing` lines changed).
 - **Cap check:** IPOPT is never at its iteration cap; every budget stop is the 180 s clock.
-  - JS+SVGD: 282 timed-out cells on grasp and 90 on pose, so both rows carry no verdict v B.
+  - JS+SVGD: 282 timed-out cells on grasp and 90 on pose. Under the aggregate rule (next
+    section) both rows read "proposed in aggregate" v B.
   - L+IPOPT: 12 on grasp, 6 on pose. L+SVGD and JS+IPOPT: none.
+
+## Clock-bound comparisons judged in aggregate (reporter, 2026-12-09)
+
+- **The rule:** Thomas, 2026-12-09 (CLAUDE.md's cap check, `docs/notes-rules-and-benchmarking.md`).
+  A clock-bound row's success McNemar cannot stand alone, but an arm that is much slower, often
+  clock-stopped and less successful is worse in aggregate. It is a guiding principle, not a strict
+  rule (main e829cb7). Lifting a cap is lower priority and often unnecessary, but not ruled out,
+  and the label does not rule it out either.
+- **How `scripts/report_obstacles.py` reads it:**
+  - A run is CLOCK-BOUND when it has at least 24 clock stops (`timed_out`, AL-SVGD `wall_clock`),
+    fewer than 24 iteration-budget stops (`hit_iteration_cap`, AL-SVGD `step_cap`), and no error
+    cells.
+  - A flagged comparison gets "`<winner>` in aggregate (`<loser>` clock-bound, wall Nx)" only when
+    the clock-bound arm loses at p < 0.05, to an arm with no flag, at
+    `AGGREGATE_WALL_RATIO` = 2x or more of the winner's mean wall.
+  - Every other flagged comparison stays `no verdict`: an iteration-budget-bound run, an error
+    cell, or a clock-bound winner. The cap-check table marks a clock-bound run `**CLOCK-BOUND**`
+    and every other flagged run `**NO VERDICT**`.
+- **What it changed in `docs/obstacle-tables.md` (OBSTV + PILLAR):** only labels; every number is
+  byte-identical.
+  - Every one of the 40 flagged comparisons is clock-only.
+  - 37 now read "in aggregate": all JS+SVGD v proposed (OBSTV 14, PILLAR 18); PILLAR r120 grasp
+    L+IPOPT v proposed (Panda, iiwa, screw); and OBSTV soft PCS grasp rung 64 JS+IPOPT, both
+    v proposed and v L+IPOPT. Their wall ratios run from 5.6x (Panda pose r120, JS+SVGD v
+    proposed) to 103x, so the 2x threshold decides none of them.
+  - 3 stay `no verdict`: PILLAR r120 grasp L+IPOPT v JS+IPOPT on Panda, iiwa and screw, where
+    the clock-bound arm (L+IPOPT) is the winner.
 
 ## Pillars on a moving base: what the rule would need
 

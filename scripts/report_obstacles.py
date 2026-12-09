@@ -17,6 +17,16 @@ ablation B is not time-matched, as there), and the cap check (a run with >= 24 c
 `timed_out`, `hit_iteration_cap` or an AL-SVGD clock / step-cap stop, carries no verdict; so
 does a run with any cell that ended `fail_reason="error"`).
 
+Clock-bound is not void (Thomas, 2026-12-09; CLAUDE.md's cap check): a run is CLOCK-BOUND when
+>= 24 of its cells stopped on the clock (`timed_out`, AL-SVGD `wall_clock`), < 24 at an iteration
+budget (`hit_iteration_cap`, AL-SVGD `step_cap`) and none ended in an error. Its success McNemar
+still cannot stand alone, but a comparison it LOSES gets an aggregate verdict for the winner when
+all three metrics agree: the loss is significant (p < 0.05), the clock-bound loser's mean wall is
+at least AGGREGATE_WALL_RATIO x the winner's, and the winner is not flagged at all (so it has
+fewer clock stops). Every other flagged comparison stays `no verdict`: an iteration-budget-bound
+run, a run with an error cell, and a clock-bound WINNER. The reporter cannot check the rule's
+premise (no bugs, fair engineering); the reader does.
+
 Pairing: every run of one rung x row must share `grid_hash`, `scene_fingerprint` and cell set, or
 the report REFUSES (exit 2). Cells are never paired across rungs. Within OBST the grid is
 rung-independent, so every rung of a row must share `grid_hash` and the fingerprints must differ
@@ -38,6 +48,9 @@ from report_svgd_2x2 import BAND, CAP, band, cost_ratio, key, mcnemar, verdict, 
 from report_time_matched import portfolio_stats  # noqa: E402
 
 NO_VERDICT_CELLS = 24
+#: "significantly longer" in Thomas's aggregate rule, as the reporter reads it: the clock-bound
+#: loser's mean wall per cell over the winner's
+AGGREGATE_WALL_RATIO = 2.0
 ROBOTS = [("panda", "n6"), ("iiwa", "n4"), ("screw7_p050", "n6"), ("soft12", "n6")]
 ROBOT_NAME = {"panda": "Panda", "iiwa": "iiwa", "screw7_p050": "screw", "soft12": "soft PCS",
               "cusp7": "cusp"}
@@ -105,6 +118,19 @@ def cells_at_budget(recs):
                for r in recs)
 
 
+def budget_split(recs):
+    """(clock stops, iteration-budget stops): `timed_out` or AL-SVGD `wall_clock`, against
+    `hit_iteration_cap` or AL-SVGD `step_cap` (a cell counted as a clock stop is not counted twice)."""
+    clock = itb = 0
+    for r in recs:
+        sr = (r.get("svgd") or {}).get("stop_reason")
+        if bool(r.get("timed_out")) or sr == "wall_clock":
+            clock += 1
+        elif bool(r.get("hit_iteration_cap")) or sr == "step_cap":
+            itb += 1
+    return clock, itb
+
+
 def start_collision(recs):
     v = [r.get("start_collision_value") for r in recs]
     v = [x for x in v if x is not None]
@@ -149,7 +175,8 @@ def analyse_row(runs, n_perm, rng):
     for name, (kind, arm) in COMBOS.items():
         run = runs.get(kind)
         recs[name] = run["records"].get(arm) if run is not None else None
-    out = dict(recs=recs, succ={}, wall={}, cap={}, flag={}, startcol={}, tm={}, pairs={}, cost={})
+    out = dict(recs=recs, succ={}, wall={}, cap={}, flag={}, clock_bound={}, startcol={}, tm={}, pairs={},
+               cost={})
     for n, r in recs.items():
         if r is None:
             continue
@@ -162,13 +189,17 @@ def analyse_row(runs, n_perm, rng):
         ## A cell that raised was never solved (OBSTV rung 64: no graphed svgd step for a
         ## short target's structure, ~2 s per cell): ONE such cell voids the run's verdicts.
         out["flag"][n] = c >= NO_VERDICT_CELLS or err > 0
+        clock, itb = budget_split(r)
+        out["clock_bound"][n] = clock >= NO_VERDICT_CELLS and itb < NO_VERDICT_CELLS and err == 0
         out["startcol"][n] = start_collision(r)
     for label, a, b, wa, wb in PAIRS:
         if recs[a] is None or recs[b] is None:
             continue
         ap, bp, p = mcnemar(recs[a], recs[b])
+        no_v = out["flag"][a] or out["flag"][b]
         out["pairs"][label] = dict(ap=ap, bp=bp, p=p, verdict=verdict_word(ap, bp, p, wa, wb),
-                                   no_verdict=out["flag"][a] or out["flag"][b])
+                                   no_verdict=no_v,
+                                   aggregate=aggregate_verdict(out, a, b, ap, bp, p, wa, wb) if no_v else None)
     P = recs["L+SVGD"]
     if P is not None:
         for n in COST_CORNERS:
@@ -178,6 +209,20 @@ def analyse_row(runs, n_perm, rng):
             if recs[n] is not None:
                 out["tm"][n] = portfolio_stats(P, recs[n], n_perm, rng, cap=CAP)
     return out
+
+
+def aggregate_verdict(an, a, b, ap, bp, p, wa, wb):
+    """Thomas's aggregate rule for a flagged comparison (module docstring): the winner's word and
+    the clock-bound loser's name and wall ratio, or None when the rule does not apply."""
+    if p >= 0.05 or ap == bp:
+        return None
+    (win, lose, word) = (a, b, wa) if ap > bp else (b, a, wb)
+    if an["flag"][win] or not an["clock_bound"][lose]:
+        return None
+    ratio = an["wall"][lose] / an["wall"][win]
+    if ratio < AGGREGATE_WALL_RATIO:
+        return None
+    return dict(word=word, loser=lose, wall_ratio=ratio)
 
 
 def verdict_word(ap, bp, p, first, second):
@@ -271,6 +316,10 @@ def render(data):
        "base = JS+IPOPT. Native start, 480 cells, 180 s, seed 1. Exact McNemar at p < 0.05 within a rung; "
        f"cost ratio inside [{BAND[0]}, {BAND[1]}] is a tie; a run with >= {NO_VERDICT_CELLS} cells at a "
        "budget (`timed_out`, `hit_iteration_cap`, or AL-SVGD's `stop_reason` wall_clock / step_cap) gives `no verdict` for every comparison it enters, as does a run with any cell that ended in an error (`fail_reason` `error`). "
+       f"Exception (Thomas, 2026-12-09): a CLOCK-BOUND run (>= {NO_VERDICT_CELLS} clock stops, < {NO_VERDICT_CELLS} at an "
+       "iteration budget, no error) that loses significantly to an unflagged arm, at >= "
+       f"{AGGREGATE_WALL_RATIO:g}x its mean wall, gives the winner a verdict `in aggregate` (success, wall and clock stops "
+       "together; success alone still judges nothing, and the rule assumes no bugs and fair engineering). "
        "Cells are never paired across rungs.\n")
     for family, rows in data.items():
         unit = FAMILY_UNIT[family]
@@ -297,8 +346,10 @@ def render(data):
                 if c is None:
                     cells.append("missing")
                 else:
-                    cells.append(f"+{c['ap']} / -{c['bp']}, p={c['p']:.1e}: "
-                                 + ("no verdict" if c["no_verdict"] else c["verdict"]))
+                    g = c.get("aggregate")
+                    word = (c["verdict"] if not c["no_verdict"] else "no verdict" if g is None else
+                            f"{g['word']} in aggregate ({g['loser']} clock-bound, wall {g['wall_ratio']:.1f}x)")
+                    cells.append(f"+{c['ap']} / -{c['bp']}, p={c['p']:.1e}: " + word)
             return cells
 
         table("success (feasible cells of 480) and exact McNemar (first-only / second-only cells)",
@@ -338,11 +389,13 @@ def render(data):
                 c = a["cap"].get(n)
                 cells.append("missing" if c is None else
                              f"{c[0]} t/o, {c[1]} it-cap" + (f", {c[3]} error" if c[3] else "")
-                             + (" **NO VERDICT**" if a["flag"][n] else ""))
+                             + ((" **CLOCK-BOUND**" if a["clock_bound"][n] else " **NO VERDICT**")
+                                if a["flag"][n] else ""))
             return cells
 
         table(f"cap check (cells timed out / at the iteration cap / ended in an error; no verdict at >= "
-              f"{NO_VERDICT_CELLS} cells at a budget or any error)", ORDER, cap_cells)
+              f"{NO_VERDICT_CELLS} cells at a budget or any error; CLOCK-BOUND = only the aggregate rule "
+              "can judge it)", ORDER, cap_cells)
 
         def sc_cells(v):
             a = v["an"]
