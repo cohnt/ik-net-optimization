@@ -200,8 +200,8 @@ Baselines get bug fixes and standard treatments, no novel research (Thomas).
 carries no verdict until re-measured with the iteration budget lifted — never the clock** (Thomas:
 *"Don't raise the wall clock timeout. If it's that slow, it's not usable."*). **Clock-bound is not void**
 (Thomas, 2026-12-09): under a clock cap success alone judges no formulation, but an arm much slower, often
-clock-stopped AND less successful is worse in aggregate (no bugs, fair engineering); never spend compute
-lifting the cap to dismiss it. Record budgets: IPOPT `max_iter` 1e6, SNOPT 1e5 majors / 1e8 minors. **Since 2026-10-21 `run_items.sh`'s
+clock-stopped AND less successful is worse in aggregate (no bugs, fair engineering). A guiding
+principle, not a rule: lifting a cap is low priority, often unneeded, sometimes worth it (one cap binding). Record budgets: IPOPT `max_iter` 1e6, SNOPT 1e5 majors / 1e8 minors. **Since 2026-10-21 `run_items.sh`'s
 watcher kills a solve past 1.5x its clock**; the item resumes from its per-cell JSONL and the cell
 is `killed_overrun`, `timed_out=True`, scored from its last iterate (`cluster/README.md`). Stage
 OVR re-ran every affected record SNOPT shard under it (2026-10-22): no verdict moved. The cap

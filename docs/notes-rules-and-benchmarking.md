@@ -169,8 +169,9 @@ frequently, and gets lower success rate, we can still judge that method worse in
 (assuming no bugs, reasonable engineering effort, etc.), even if we can't trust the success rate metric alone.
 And we don't need to massively increase the budget to eliminate the cap, when we can already dismiss the
 ablation as inferior without that. We have more important compute to do."* So a clock-bound row's SUCCESS
-McNemar stays unreadable on its own, but the row is judged on success + wall + clock-stop count together, and
-no compute is spent lifting a cap to settle an ablation that aggregate already dismisses. (The iteration-cap
+McNemar stays unreadable on its own, but the row is judged on success + wall + clock-stop count together.
+**A guiding principle, not a strict rule** (Thomas, same day): lifting a cap to settle such an ablation is much
+lower priority and often not needed, but sometimes worth trying, especially when one cap is binding. (The iteration-cap
 re-run rule above is unchanged: the clock is never raised either way.) Lifting SNOPT's has one cost:
 **SNOPT does not check its time limit on a major with zero minors**, so a cycling cell runs to the
 major limit -- 0.4-2.2 h at 1e5 (~3 callbacks per major) -- and in the record stages none has ever
