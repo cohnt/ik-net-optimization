@@ -383,7 +383,9 @@ narrower bounding box and there are no sub-streams, so the grid is the plain sam
   is at its default. Plain mobile stays at 2e6, and fixed-base caps are unchanged; a fixed-base
   pillar run raises its cap explicitly with `--max-target-rejections`. The cap stays a per-scene
   setting.
-* **Default**: still `plain`. Tommy ruled that once identity passes on every grid (it has), turning
-  `fast` on by default counts as "results don't change". When it is flipped, the decision-log
-  entry should say: the targets, grids and stream are identical, and only the rejection counters
-  differ.
+* **Default: `fast` since 2026-12-08** (the flip applies Tommy's ruling; learned-ik-orchestrator
+  confirmed). `--target-sampler plain` keeps the old loop. **Decision log:** target sampling
+  defaults to `--target-sampler fast`. Targets, grids (`grid_hash`) and the generator stream are
+  identical to `plain` on every grid checked (job 6414069), so no result changes. Only the
+  rejection counters differ: a draw is charged to the first test it fails, and `reach_rejected`
+  is new.
