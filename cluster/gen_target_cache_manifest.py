@@ -17,7 +17,7 @@ distinct target grids: robot x task x {mobile, mobile_pillars_r120}.
 Prepare-only, CPU (xeon-p8). Arguments mirror cluster/csail/gen_mobile_manifest.py's FULL items
 (gm.ROBOTS, gm.COMBOS), so a FULL drawn from that generator has the same keys.
 
-    python cluster/gen_target_cache_manifest.py build -o cluster/manifest_mb_tgcb.txt
+    python cluster/gen_target_cache_manifest.py build -o cluster/manifest_mb_tgcb2.txt
     python cluster/gen_target_cache_manifest.py verify --pending soft12:pillars_r120 \\
         -o cluster/manifest_mb_tgcv.txt
 """
@@ -51,7 +51,7 @@ def args_for(robot, task, scene, rule, combo, extra=""):
         f"--task {task} --start native --solver {solver} {placement}",
         "--config latent --set correction_cost_weight=10.0",
         f"--scene {scene} --base-start {rule} --shelf-inset 0.1",
-        robot_args, f"--checkpoint {ckpt}", "--set flow_cuda_graph=True", solver_args,
+        robot_args, f"--checkpoint {ckpt}", solver_args,   # no flow_cuda_graph: it needs --compile, and the key ignores both
         f"--prepare-only --target-cache {CACHE}", extra]))
 
 
