@@ -39,6 +39,9 @@ lik_machine_record
 lik_gpu_check
 # One solve per GPU, whatever the caller asked.
 export PROCS=1
+# No core files, ever: a crashed solve (the screw AL-SVGD segfault) dumped one into its cwd on /data, the lab's
+# shared group scratch (99% full on 2026-12-11). PYTHONFAULTHANDLER=1 (a manifest env) gives the stack instead.
+ulimit -c 0
 
 NAME="$(basename "$MANIFEST" .txt)"
 STATE="$LIK_ROOT/state/$NAME"; mkdir -p "$STATE"

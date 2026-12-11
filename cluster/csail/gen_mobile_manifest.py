@@ -133,7 +133,7 @@ def items(stage):
                         yield f"{ident}|-|{driver}|{args}{shard}"
 
 
-def line_b(stage, robot, task, level, rule, combo, shard=None, wall=180.0):
+def line_b(stage, robot, task, level, rule, combo, shard=None, wall=180.0, cache=True, env="-"):
     driver, robot_args, ckpt = ROBOTS[robot]
     arms, solver, solver_args = COMBOS_B[combo]
     tag = f"mb_{stage}_{robot}_{CHART[robot]}_{task}_{level}_{rule}_{combo}"
@@ -146,15 +146,27 @@ def line_b(stage, robot, task, level, rule, combo, shard=None, wall=180.0):
         "--config latent --set correction_cost_weight=10.0",
         f"{LEVELS_B[level]} --base-start {rule} --shelf-inset 0.1",
         robot_args, f"--checkpoint {ckpt}",
-        "--set flow_cuda_graph=True", solver_args, CACHE]))
-    assert "|" not in args and tag.isascii()
+        "--set flow_cuda_graph=True", solver_args, CACHE if cache else ""]))
+    assert "|" not in args and tag.isascii() and "|" not in env
     if shard is None:
-        return [f"{tag}|-|{driver}|{args}"]
+        return [f"{tag}|{env}|{driver}|{args}"]
     k, n = shard
-    return [f"{tag}_shard{k}of{n}|-|{driver}|{args} --shard {k}/{n}"]
+    return [f"{tag}_shard{k}of{n}|{env}|{driver}|{args} --shard {k}/{n}"]
 
 
 def items_b(stage):
+    if stage == "SEGV":
+        ## The screw AL-SVGD segfault hunt (Tommy, 2026-12-11: "Yes, find the segfault"): FULLB's own
+        ## screw grasp uniform L+SVGD shards (the rows that died 19 times in its first 45 h), run on
+        ## CSAIL at PROCS=1 under PYTHONFAULTHANDLER=1 (the fatal-signal handler only, never the
+        ## dump thread that crashed SCREWCAP) for the Python stack at the crash. No target cache on
+        ## CSAIL: the grid regenerates, bit-identical to FULLB's by the cache's verification; none
+        ## and obst64 share one quick screw grid. Tags mb_SEGV_ never meet FULLB's results.
+        for level in ("none", "obst64"):
+            for k in range(6):
+                yield from line_b(stage, "screw7_p050", "mug", level, "uniform", "svgdL", shard=(k, 10),
+                                  cache=False, env="PYTHONFAULTHANDLER=1")
+        return
     if stage == "SMOKEB":
         for robot, task, level, rule, combo in SMOKE_B:
             yield from line_b(stage, robot, task, level, rule, combo, shard=(0, 60), wall=60.0)
@@ -176,11 +188,11 @@ def items_b(stage):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=[s.lower() for s in STAGES] + ["fullb", "smokeb"])
+    ap.add_argument("stage", choices=[s.lower() for s in STAGES] + ["fullb", "smokeb", "segv"])
     ap.add_argument("-o", "--output", required=True)
     a = ap.parse_args()
     stage = a.stage.upper()
-    lines = list(items_b(stage) if stage in ("FULLB", "SMOKEB") else items(stage))
+    lines = list(items_b(stage) if stage in ("FULLB", "SMOKEB", "SEGV") else items(stage))
     if stage == "FULL":
         ## Longest items first, so the slowest (~22 h at 480 cells) never start last. The rank is
         ## the pilot's measured GPU hours per (combo, rule) (docs/notes-mobile-base.md, step 2).

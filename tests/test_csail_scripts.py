@@ -350,6 +350,9 @@ def t_job():
         ran = [ln.split()[1] for ln in fx.log("ran.log") if ln.startswith("start")]
         check(sorted(ran) == ["i1", "i3", "i5"], "ran exactly i1 (dead PENDING owner), i3 (own stale claim), i5 (free)", str(ran) + out[-1500:])
         check(all(os.path.exists(f"{st}/{i}.done") for i in ("i1", "i3", "i5")), "those are marked done")
+        src = open(os.path.join(REPO, "cluster/csail/job.sh")).read()
+        check(src.find("\nulimit -c 0\n") != -1 and src.find("\nulimit -c 0\n") < src.find("lik_container bash"),
+              "job.sh sets ulimit -c 0 before launching run_items (no core files on /data, 2026-12-11)")
         check(os.path.isdir(f"{st}/i2.claim") and not os.path.exists(f"{st}/i2.done"), "a RUNNING owner's claim is left alone")
         check(os.path.isdir(f"{st}/i4.claim") and "i4" not in ran, "an owner-less claim is never touched")
         check("released 2 stale claim(s)" in out, "released exactly the two stale claims", out[-1500:])
