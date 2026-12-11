@@ -10,7 +10,7 @@ refused submit must make NO sbatch call. What it pins:
   * stage.sh refuses a dirty tree, stages a commit under roots/<c12>/, and the laptop check catches a changed
     file and an unlisted code file (STOP, no sbatch);
   * submit.sh: a pinned GPU kind (partition, constraint, EXPECT_GPU), preemptible array, no --export, lik_ name,
-    the lab node never reachable (vision-shared-h200 always excludes tedrake-h200-1, recorded bad nodes excluded),
+    the lab node never reachable (every *-shared-h200 always excludes tedrake-h200-1, recorded bad nodes excluded),
     HARDWARE refuses a second GPU kind for one campaign;
   * job.sh: the stale-claim trap. A claim owned by this job id, or by a job that is not RUNNING, is released; a
     RUNNING owner's claim and an owner-less claim survive; a SIGTERM (preemption) mid-item leaves the claim, and
@@ -265,7 +265,7 @@ def t_submit():
         r = fx.script("submit.sh", "cluster/m_six.txt", "img", "3", GPU="l40s")
         expect("l40s submit succeeds", r, 0, "JOB=4242", "PLAN:")
         line = sb()[0]
-        for tok in ("--array=0-2%3", "--requeue", "--open-mode=append", "-A locomotion", "-p vision-shared-l40s",
+        for tok in ("--array=0-2%3", "--requeue", "--open-mode=append", "-A locomotion", "-p csail-shared-l40s",
                     "-q shared-if-available", "--constraint=nvidia_l40s", "--gpus=1", "--time=1-00:00:00", "--job-name=lik_m_six_",
                     f"--chdir={fx.root()}", f"--output={fx.root()}/logs/%x-%A_%a.out", "PROCS=1", "EXPECT_GPU=L40S",
                     "MANIFEST=cluster/m_six.txt", f"IMAGE_SHA256={fx.imgsha}", "/cluster/csail/job.sh"):
@@ -282,20 +282,25 @@ def t_submit():
         r = fx.script("submit.sh", "cluster/m_two.txt", "img", "1", GPU="h200", EXCLUDE_NODES="nodeX")
         expect("h200 submit succeeds", r, 0, "JOB=4242")
         line = sb()[1]
-        check("-p vision-shared-h200" in line and "--exclude=tedrake-h200-1,node-bad,nodeX" in line and line.count("--exclude") == 1,
-              "vision-shared-h200 excludes the lab node, a recorded bad node and the caller's list", line)
+        check("-A locomotion -p csail-shared-h200" in line and "--exclude=tedrake-h200-1,node-bad,nodeX" in line and line.count("--exclude") == 1,
+              "h200 (csail-shared-h200 since the 2026-12 rename) excludes the lab node, a recorded bad node and the caller's list", line)
         r = fx.script("submit.sh", "cluster/m_six.txt", "img", "1", GPU="csail-h200")
         expect("csail-h200 uses -A csail -p csail-shared-h200 (HARDWARE blocks it for m_six)", r, 5)
         fx.write("cluster/m_c.txt", "i1|-|scripts/fake_bench.py|--tag i1\n")
         fx.commit("manifest c")
         staged(fx)
         r = fx.script("submit.sh", "cluster/m_c.txt", "img", "1", GPU="csail-h200")
-        check(r[0] == 0 and "-A csail -p csail-shared-h200" in sb()[-1] and "tedrake" not in sb()[-1], "csail-h200 plan", r[1] + sb()[-1])
+        check(r[0] == 0 and "-A csail -p csail-shared-h200" in sb()[-1] and "--exclude=tedrake-h200-1" in sb()[-1]
+              and sb()[-1].count("tedrake") == 1, "csail-h200 plan, the lab node excluded", r[1] + sb()[-1])
         # the helper refuses lab-node words outright
         r = fx.run('. cluster/csail/csail_common.sh && csail_refuse_lab_node "-p locomotion-h200 -q locomotion-low"; echo rc=$?')
         check("rc=1" in r[1], "csail_refuse_lab_node refuses locomotion-h200", r[1])
-        r = fx.run('. cluster/csail/csail_common.sh && csail_refuse_lab_node "-p vision-shared-h200"; echo rc=$?')
-        check("rc=1" in r[1], "csail_refuse_lab_node refuses vision-shared-h200 without the exclusion", r[1])
+        for part in ("csail-shared-h200", "vision-shared-h200"):
+            r = fx.run(f'. cluster/csail/csail_common.sh && csail_refuse_lab_node "-p {part}"; echo rc=$?')
+            check("rc=1" in r[1], f"csail_refuse_lab_node refuses {part} without the exclusion", r[1])
+        for kind in ("rtx3090", "rtx4090", "l40s", "a100", "h200", "csail-h200"):
+            r = fx.run(f'. cluster/csail/csail_common.sh && csail_gpu_args {kind}')
+            check(r[0] == 0 and "vision-shared" not in r[1] and "-p csail-shared-" in r[1], f"{kind} maps to a csail-shared partition", r[1])
         r = fx.script("submit.sh", "cluster/nonexistent.txt", "img", GPU="l40s")
         expect("an untracked manifest is refused", r, 2, "not tracked")
         fx.write("cluster/untracked.txt", "i|-|x|--tag i\n")
@@ -318,7 +323,7 @@ def t_submit():
 def job_env(fx, sid, restart, **kw):
     return fx.env(LIK_ROOT=fx.root(), LIK_CS_ROOT=fx.CSR, IMAGE=fx.CSR + "/images/img.sif", IMAGE_SHA256=fx.imgsha,
                   EXPECT_GPU="L40S", MANIFEST="cluster/m_six.txt", ITEM_TIMEOUT="60",
-                  SLURM_JOB_ID=str(sid), SLURM_RESTART_COUNT=str(restart), SLURM_JOB_PARTITION="vision-shared-l40s",
+                  SLURM_JOB_ID=str(sid), SLURM_RESTART_COUNT=str(restart), SLURM_JOB_PARTITION="csail-shared-l40s",
                   SLURM_JOB_NODELIST="nodeA", CUDA_VISIBLE_DEVICES="GPU-abc", LIK_TMP_BASE=fx.S + "/tmp", **kw)
 
 
