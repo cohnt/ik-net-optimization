@@ -5,6 +5,12 @@
 # Expects, in front of sbatch (never --export): LIK_ROOT LIK_CS_ROOT EXPECT_MANIFEST_SHA IMAGE IMAGE_SHA256
 # and optionally EXPECT_GPU (regex on the device name).
 
+## No core files, ever, from anything these jobs run (gpu_check included: a 'Bus error (core dumped)' inside the
+## image on improbablex002, 2026-12-11; a screw AL-SVGD segfault dumped one into its cwd on /data, the lab's shared
+## group scratch, 99% full that day). Set at source time, so job.sh and check_job.sh both have it before any step.
+## PYTHONFAULTHANDLER=1 (a manifest env) gives a crash's stack instead.
+ulimit -c 0
+
 lik_need() { local v; for v in "$@"; do [ -n "${!v:-}" ] || { echo "job_lib: $v is not set (submit through cluster/csail/submit*.sh)"; exit 2; }; done; }
 
 ## The code check, the image check (sha256 recorded at build, anchored on the laptop), a per-attempt TMPDIR.
