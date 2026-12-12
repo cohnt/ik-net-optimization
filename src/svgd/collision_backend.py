@@ -509,11 +509,29 @@ def _tuples(v):
 def scene_spec_from_trace(spec_json, recorded_repo_root, repo_root=None):
     """The `SceneSpec` a trace recorded (`spec_json`, `recorded_repo_root` from its npz), its
     `yaml_path` re-rooted from the cluster checkout to `repo_root` (this checkout by default) and
-    JSON's lists turned back into the tuples the frozen spec holds. Data only: no code is read."""
+    JSON's lists turned back into the tuples the frozen spec holds. Data only: no code is read.
+
+    The trace is cluster data, so it may not name a file of its choosing: REFUSES (ValueError)
+    unless the re-rooted `yaml_path` is absolute (`SceneSpec.from_program` always records it so)
+    and resolves (realpath) inside `repo_root`, and unless every
+    other string field (`mug_urdf`, `obstacle_sdf` -- package:// paths -- and the mug's model and
+    body names) is this checkout's own default. Every other field is a number or a tuple of them."""
     d = {k: _tuples(v) for k, v in json.loads(str(spec_json)).items()}
     rec, here = str(recorded_repo_root), repo_root or RepoDir()
-    if d["yaml_path"].startswith(rec + os.sep):
-        d["yaml_path"] = os.path.join(here, os.path.relpath(d["yaml_path"], rec))
+    yaml = str(d["yaml_path"])
+    if os.path.isabs(yaml) and yaml.startswith(rec.rstrip(os.sep) + os.sep):
+        yaml = os.path.join(here, os.path.relpath(yaml, rec))
+    root = os.path.realpath(here)
+    if not os.path.isabs(yaml) or not os.path.realpath(yaml).startswith(root + os.sep):
+        raise ValueError("scene_spec_from_trace: yaml_path %r does not resolve inside this "
+                         "checkout (%s); refusing a path named by trace data" % (yaml, root))
+    d["yaml_path"] = yaml
+    defaults = {"mug_urdf": MUG_URDF, "obstacle_sdf": OBSTACLE_SDF,
+                "mug_model_name": MUG_MODEL_NAME, "mug_body_name": MUG_BODY_NAME}
+    for k, v in defaults.items():
+        if k in d and d[k] != v:
+            raise ValueError("scene_spec_from_trace: %s=%r is not this checkout's %r; refusing "
+                             "a value named by trace data" % (k, d[k], v))
     return SceneSpec(**d)
 
 

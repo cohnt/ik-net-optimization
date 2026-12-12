@@ -208,10 +208,28 @@ def test_crash_trace_is_off_by_default_and_records_the_batch():
                 assert int(z["num_threads"]) == ev.num_threads
                 back = cb.scene_spec_from_trace(z["spec_json"], z["repo_root"])
             assert back == spec, (back, spec)
-            moved = cb.scene_spec_from_trace(np.str_(__import__("json").dumps(
-                __import__("dataclasses").asdict(spec))), RepoDir(), repo_root="/elsewhere")
-            assert moved.yaml_path == os.path.join(
-                "/elsewhere", os.path.relpath(spec.yaml_path, RepoDir())), moved.yaml_path
+            ## Re-rooted from a cluster checkout; and REFUSED when trace data names a file
+            ## outside this checkout, or a path/name field other than this checkout's default.
+            import json as _json
+            from dataclasses import asdict, replace
+            rel = os.path.relpath(spec.yaml_path, RepoDir())
+            moved = cb.scene_spec_from_trace(_json.dumps(dict(
+                asdict(spec), yaml_path="/cluster/root/repo/" + rel)), "/cluster/root/repo")
+            assert moved == spec, moved
+            for bad, why in [(replace(spec, yaml_path="/etc/passwd"), "outside"),
+                             (replace(spec, yaml_path=os.path.join(RepoDir(), "..", "x.yaml")),
+                              "outside"),
+                             (replace(spec, yaml_path="models/" + os.path.basename(spec.yaml_path)),
+                              "relative"),
+                             (replace(spec, mug_urdf="/tmp/evil.urdf"), "mug_urdf"),
+                             (replace(spec, obstacle_sdf="/tmp/evil.sdf"), "obstacle_sdf"),
+                             (replace(spec, mug_model_name="x"), "mug_model_name")]:
+                try:
+                    cb.scene_spec_from_trace(_json.dumps(asdict(bad)), "/cluster/root/repo")
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("accepted trace data naming %s" % why)
             ev.eval(Q[:3])
             with np.load(trace.path, allow_pickle=False) as z:
                 assert int(z["call"]) == 2 and np.array_equal(z["Q"], Q[:3][finite[:3]])
