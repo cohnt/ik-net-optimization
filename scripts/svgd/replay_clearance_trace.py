@@ -12,7 +12,9 @@ checkout's code and models run.
 The scene is rebuilt from the spec (`ClearanceEvaluator.from_spec`), the batch is described (rows,
 largest |q| per row and the joint it sits on), then handed to the checker's batched call with
 `Parallelism(--threads)`, `--repeats` times. A segfault kills this process (exit 139 from the
-shell): that is the result. `--row I` hands Drake row I alone, so a shell loop over rows (one
+shell): that is the result, and the last "repeat N start" line names the call it hit. With
+`--keep-going` an exception from a call is caught and reported (as `ClearanceEvaluator.eval` catches it)
+and the repeats go on. `--row I` hands Drake row I alone, so a shell loop over rows (one
 process per row) isolates the configuration that faults. Default one thread: the local rules
 run this on ONE core; more threads only with the orchestrator's OK.
 """
@@ -33,6 +35,9 @@ def main():
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--row", type=int, default=None)
     ap.add_argument("--repeats", type=int, default=1)
+    ap.add_argument("--keep-going", action="store_true",
+                    help="catch an exception from a call (as ClearanceEvaluator.eval does) and go on "
+                         "with the next repeat; a segfault still kills the process")
     a = ap.parse_args()
     faulthandler.enable()
     from pydrake.common import Parallelism
@@ -65,10 +70,23 @@ def main():
             print(f"    row {i}: |q|_inf {worst[i]:.3g} at position {j} ({names[j]})")
         rows = list(Q) if a.row is None else [Q[a.row]]
         configs = [np.ascontiguousarray(q) for q in rows]
-        for r in range(a.repeats):
-            ev.checker.CalcRobotClearances(configs, influence, Parallelism(a.threads))
-        print(f"  survived: {len(configs)} row(s) x {a.repeats} call(s) on {a.threads} thread(s)",
-              flush=True)
+        raised = 0
+        for r in range(1, a.repeats + 1):
+            ## "start" then "end" per repeat, flushed: after a segfault the last "start" names the repeat.
+            print(f"  repeat {r} start", flush=True)
+            try:
+                ev.checker.CalcRobotClearances(configs, influence, Parallelism(a.threads))
+                print(f"  repeat {r} end: ok", flush=True)
+            except Exception as e:  # noqa: BLE001
+                if not a.keep_going:
+                    raise
+                raised += 1
+                first = str(e).splitlines()
+                orig = next((ln for ln in first if "Original error message" in ln), first[0] if first else "")
+                orig = orig.split("):", 1)[-1]          # drop the bazel source path, keep FCL's message
+                print(f"  repeat {r} end: {type(e).__name__}: {orig.strip()[:200]}", flush=True)
+        print(f"  survived: {len(configs)} row(s) x {a.repeats} call(s) on {a.threads} thread(s)"
+              f"{f', {raised} raised (caught)' if a.keep_going else ''}", flush=True)
 
 
 if __name__ == "__main__":
