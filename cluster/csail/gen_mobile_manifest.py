@@ -148,13 +148,29 @@ def line_b(stage, robot, task, level, rule, combo, shard=None, wall=180.0, cache
         robot_args, f"--checkpoint {ckpt}",
         "--set flow_cuda_graph=True", solver_args, CACHE if cache else ""]))
     assert "|" not in args and tag.isascii() and "|" not in env
+    ## `{id}` in env is the item's own id (a per-item path, e.g. stage SEGV2's trace directory).
     if shard is None:
-        return [f"{tag}|{env}|{driver}|{args}"]
+        return [f"{tag}|{env.replace('{id}', tag)}|{driver}|{args}"]
     k, n = shard
-    return [f"{tag}_shard{k}of{n}|{env}|{driver}|{args} --shard {k}/{n}"]
+    ident = f"{tag}_shard{k}of{n}"
+    return [f"{ident}|{env.replace('{id}', ident)}|{driver}|{args} --shard {k}/{n}"]
 
 
 def items_b(stage):
+    if stage == "SEGV2":
+        ## Phase 2 of the hunt (orchestrator OK 2026-12-12): SEGV's 12 items again, now also under
+        ## LIK_CLEARANCE_TRACE. SEGV put all 7 crashes inside the batched CalcRobotClearances call
+        ## (5 of 7 on a Drake worker thread); the trace leaves, per process, the batch each call is
+        ## about to hand Drake, so a crash leaves the crashing batch for a local serial replay
+        ## (scripts/svgd/replay_clearance_trace.py). The job's cwd is the root's repo/, so
+        ## ../logs/clearance_trace/<id> lands in the root's logs/, which cluster/csail/collect.sh
+        ## brings back (results/_csail/<c12>/.../logs/clearance_trace/).
+        for level in ("none", "obst64"):
+            for k in range(6):
+                yield from line_b(stage, "screw7_p050", "mug", level, "uniform", "svgdL", shard=(k, 10),
+                                  cache=False, env="PYTHONFAULTHANDLER=1 "
+                                  "LIK_CLEARANCE_TRACE=../logs/clearance_trace/{id}")
+        return
     if stage == "SEGV":
         ## The screw AL-SVGD segfault hunt (Tommy, 2026-12-11: "Yes, find the segfault"): FULLB's own
         ## screw grasp uniform L+SVGD shards (the rows that died 19 times in its first 45 h), run on
@@ -188,11 +204,11 @@ def items_b(stage):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=[s.lower() for s in STAGES] + ["fullb", "smokeb", "segv"])
+    ap.add_argument("stage", choices=[s.lower() for s in STAGES] + ["fullb", "smokeb", "segv", "segv2"])
     ap.add_argument("-o", "--output", required=True)
     a = ap.parse_args()
     stage = a.stage.upper()
-    lines = list(items_b(stage) if stage in ("FULLB", "SMOKEB", "SEGV") else items(stage))
+    lines = list(items_b(stage) if stage in ("FULLB", "SMOKEB", "SEGV", "SEGV2") else items(stage))
     if stage == "FULL":
         ## Longest items first, so the slowest (~22 h at 480 cells) never start last. The rank is
         ## the pilot's measured GPU hours per (combo, rule) (docs/notes-mobile-base.md, step 2).

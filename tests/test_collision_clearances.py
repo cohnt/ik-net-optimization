@@ -19,7 +19,8 @@ printed. The VALUE came out bitwise equal on every row measured; it is held to 1
 "no pair within the influence distance" branch (the fielded 0.1 m leaves no Panda configuration
 without one: the wrist links are always within it of each other).
 
-Also pinned: results are BITWISE independent of the thread count (Max vs 1) and of the batch
+Also pinned: the opt-in crash trace `LIK_CLEARANCE_TRACE` (stage SEGV2) is off by default and,
+when on, records exactly the batch handed to Drake. And results are BITWISE independent of the thread count (Max vs 1) and of the batch
 (a configuration alone vs inside a batch of 64), and `need_grad=False` returns the same values.
 Tiers (tests/_tiers.py): the default `fast` runs in ~8 s on one CPU core; no `slow` group.
 """
@@ -163,8 +164,83 @@ def test_collision_row_through_autograd():
     print("PASS collision_row runs the clearances evaluator through autograd")
 
 
+def test_crash_trace_is_off_by_default_and_records_the_batch():
+    """`LIK_CLEARANCE_TRACE` (stage SEGV2): unset, nothing is made or written and the trace is
+    None; set, each batched call leaves exactly the configs it handed Drake, a SceneSpec that
+    round-trips, and values identical to the untraced call; a clean exit removes the file."""
+    import atexit
+    import glob
+    import tempfile
+    from tests.test_collision_backend import _draw, _program, _spec
+    import src.svgd.collision_backend as cb
+    from src.utils import RepoDir
+    program = _program("panda", "mug")
+    spec = _spec(program)
+    ev = cb.ClearanceEvaluator.from_program(program, spec=spec)
+    Q = _draw(program, 16, np.random.default_rng(11), nan_rows=2)
+    saved_env, saved_trace = os.environ.pop(cb.CLEARANCE_TRACE_ENV, None), cb._TRACE
+    try:
+        cb._TRACE = None
+        with tempfile.TemporaryDirectory() as tmp:
+            cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                v0, g0 = ev.eval(Q)
+            finally:
+                os.chdir(cwd)
+            assert cb._clearance_trace() is None and cb._TRACE is None
+            assert os.listdir(tmp) == [], os.listdir(tmp)
+        print("     unset: no trace object, no file, nothing registered")
+        with tempfile.TemporaryDirectory() as tmp:
+            d = os.path.join(tmp, "trace", "item")
+            os.environ[cb.CLEARANCE_TRACE_ENV] = d
+            v1, g1 = ev.eval(Q)
+            trace = cb._TRACE
+            assert trace is not None
+            atexit.unregister(trace.clean)
+            assert np.array_equal(v1, v0, equal_nan=True) and np.array_equal(g1, g0, equal_nan=True)
+            files = glob.glob(os.path.join(d, "*"))
+            assert files == [trace.path] and trace.path.endswith(".%d.npz" % os.getpid()), files
+            with np.load(trace.path, allow_pickle=False) as z:
+                finite = np.all(np.isfinite(Q), axis=1)
+                assert np.array_equal(z["Q"], Q[finite]) and int(z["call"]) == 1
+                assert float(z["influence"]) == ev.influence
+                assert int(z["num_threads"]) == ev.num_threads
+                back = cb.scene_spec_from_trace(z["spec_json"], z["repo_root"])
+            assert back == spec, (back, spec)
+            moved = cb.scene_spec_from_trace(np.str_(__import__("json").dumps(
+                __import__("dataclasses").asdict(spec))), RepoDir(), repo_root="/elsewhere")
+            assert moved.yaml_path == os.path.join(
+                "/elsewhere", os.path.relpath(spec.yaml_path, RepoDir())), moved.yaml_path
+            ev.eval(Q[:3])
+            with np.load(trace.path, allow_pickle=False) as z:
+                assert int(z["call"]) == 2 and np.array_equal(z["Q"], Q[:3][finite[:3]])
+            ## The replay script reads it back and hands the batch to Drake, one thread.
+            import subprocess
+            env = dict(os.environ, CUDA_VISIBLE_DEVICES="")
+            env.pop(cb.CLEARANCE_TRACE_ENV, None)
+            out = subprocess.run([sys.executable, os.path.join(RepoDir(), "scripts", "svgd",
+                                                               "replay_clearance_trace.py"),
+                                  trace.path], capture_output=True, text=True, env=env,
+                                 cwd=RepoDir(), timeout=600)
+            assert out.returncode == 0 and "survived: 3 row(s) x 1 call(s) on 1 thread(s)" \
+                in out.stdout, (out.returncode, out.stdout[-2000:], out.stderr[-2000:])
+            print("     " + out.stdout.strip().splitlines()[0])
+            trace.clean()
+            assert glob.glob(os.path.join(d, "*")) == []
+        print("     set: the file holds the finite rows handed to Drake, the spec round-trips, "
+              "values bitwise the untraced ones, clean() removes it")
+    finally:
+        os.environ.pop(cb.CLEARANCE_TRACE_ENV, None)
+        if saved_env is not None:
+            os.environ[cb.CLEARANCE_TRACE_ENV] = saved_env
+        cb._TRACE = saved_trace
+    print("PASS the clearance crash trace is off by default and records the exact batch when on")
+
+
 GROUPS = {"fast": [test_parity_with_the_program, test_threads_and_batch_do_not_change_the_result,
-                   test_collision_row_through_autograd]}
+                   test_collision_row_through_autograd,
+                   test_crash_trace_is_off_by_default_and_records_the_batch]}
 
 
 def main():

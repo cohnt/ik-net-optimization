@@ -70,10 +70,13 @@ where a boolean suffices (collision-free draws, redraws): `SceneGraphCollisionCh
 `collision_bound`, so "in collision" means the same thing as the row's `> scale`.
 """
 
+import atexit
+import json
 import os
+import socket
 import time
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 import numpy as np
 import torch
@@ -449,6 +452,71 @@ def _quadratic_hinge(x):
 _CLEARANCE_CHECKERS = OrderedDict()   # SceneSpec -> (model, checker, robot names)
 
 
+## ---- Opt-in crash trace (stage SEGV2, 2026-12-12; OFF unless the env var is set) ----------------
+## Stage SEGV's faulthandler dumps put every screw AL-SVGD segfault (R22/R23 class) INSIDE the
+## batched `CalcRobotClearances` call below, 5 of 7 on a Drake worker thread. With
+## `LIK_CLEARANCE_TRACE=<dir>` each batched call first overwrites ONE file per process,
+## `<dir>/last_batch.<host>.<pid>.npz`, with exactly what it is about to hand Drake (the configs,
+## the influence distance, the thread count and the SceneSpec as JSON), so after a crash that
+## file IS the crashing batch; a clean exit removes it (atexit). A SIGTERM/preemption also leaves
+## one: match it to the item's END status by pid and time. Unset or empty: nothing is created,
+## written or registered, and the call is the untraced one (tests/test_collision_clearances.py).
+CLEARANCE_TRACE_ENV = "LIK_CLEARANCE_TRACE"
+_TRACE = None             # the process's one _ClearanceTrace, made on first use
+
+
+class _ClearanceTrace:
+    def __init__(self, directory):
+        os.makedirs(directory, exist_ok=True)
+        self.path = os.path.join(directory, "last_batch.%s.%d.npz"
+                                 % (socket.gethostname().split(".")[0], os.getpid()))
+        self.tmp = self.path[:-len(".npz")] + ".partial.npz"
+        self.calls = 0
+        atexit.register(self.clean)
+
+    def write(self, configs, spec, influence, num_threads):
+        """Atomically replace the process's file: a reader (or a crash) never sees half a batch.
+        No fsync: a process crash does not lose the kernel's page cache, only a node crash would."""
+        self.calls += 1
+        np.savez(self.tmp, Q=np.stack(configs), influence=np.float64(influence),
+                 num_threads=np.int64(num_threads), call=np.int64(self.calls),
+                 time=np.float64(time.time()), pid=np.int64(os.getpid()),
+                 repo_root=np.str_(RepoDir()), spec_json=np.str_(json.dumps(asdict(spec))))
+        os.replace(self.tmp, self.path)
+
+    def clean(self):
+        for f in (self.path, self.tmp):
+            try:
+                os.remove(f)
+            except FileNotFoundError:
+                pass
+
+
+def _clearance_trace():
+    """The process's trace, or None when `LIK_CLEARANCE_TRACE` is unset or empty (the default)."""
+    global _TRACE
+    if _TRACE is None:
+        directory = os.environ.get(CLEARANCE_TRACE_ENV, "")
+        if directory:
+            _TRACE = _ClearanceTrace(directory)
+    return _TRACE
+
+
+def _tuples(v):
+    return tuple(_tuples(x) for x in v) if isinstance(v, list) else v
+
+
+def scene_spec_from_trace(spec_json, recorded_repo_root, repo_root=None):
+    """The `SceneSpec` a trace recorded (`spec_json`, `recorded_repo_root` from its npz), its
+    `yaml_path` re-rooted from the cluster checkout to `repo_root` (this checkout by default) and
+    JSON's lists turned back into the tuples the frozen spec holds. Data only: no code is read."""
+    d = {k: _tuples(v) for k, v in json.loads(str(spec_json)).items()}
+    rec, here = str(recorded_repo_root), repo_root or RepoDir()
+    if d["yaml_path"].startswith(rec + os.sep):
+        d["yaml_path"] = os.path.join(here, os.path.relpath(d["yaml_path"], rec))
+    return SceneSpec(**d)
+
+
 class ClearanceEvaluator:
     """The SAME scaled row and gradient as `CollisionEvaluator`, computed from one
     `CollisionChecker.CalcRobotClearances(Q, influence_distance)` call -- batched, GIL-released,
@@ -556,6 +624,9 @@ class ClearanceEvaluator:
                 grads[rows] = 0.0
             return values, grads
         configs = [np.ascontiguousarray(Q[i]) for i in rows]
+        trace = _clearance_trace()
+        if trace is not None:
+            trace.write(configs, self.spec, self.influence, self.num_threads)
         try:
             results = self.checker.CalcRobotClearances(configs, self.influence,
                                                        self.parallelism)
