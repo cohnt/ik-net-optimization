@@ -317,7 +317,7 @@ no iterations). Proposed = learned + AL-SVGD; ablation A = learned under the Dra
   and soft PCS. **Strong on success, robustness to the start, matched-time wall and generality; NOT a
   solution-quality result against joint space, and the paper must not claim one.**
 
-**Open**: R22/R23 screw segfaults (not chased). Float64 polish: opt-in `svgd_polish=newton`, off (R31). **TRAP: svgd is not bit reproducible** (statistically it is); A/B via `report_svgd_polish.py --same-swarm`. GVS svgd deferred. Soft PCS: split step (forward-mode row Jacobians).
+**Open**: screw segfaults: Drake 1.58.0's FCL? (MOBILE_BASE_RUNBOOK). Float64 polish: opt-in `svgd_polish=newton`, off (R31). **TRAP: svgd is not bit reproducible** (statistically it is); A/B via `report_svgd_polish.py --same-swarm`. GVS svgd deferred. Soft PCS: split step (forward-mode row Jacobians).
 
 ## Results: the campaign of record (long form: `docs/notes-record.md`)
 
