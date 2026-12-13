@@ -366,7 +366,7 @@ def test_timing_table():
 
 
 def test_fcl_guard_never_hands_a_runaway_to_drake():
-    """TODO(remove with the guard, once the pinned Drake survives scripts/drake_bugs/fcl_sphere_mesh_segv.py). Rows that are non-finite
+    """TODO(remove with the guard, once the pinned Drake no longer segfaults in FCL far out). Rows that are non-finite
     or have any |q_i| > FCL_GUARD_ABS_Q never reach a Drake call in any of the three paths, and
     come back NaN (rows) or False (boolean). Stand-in Drake objects record what they are handed
     and fail on a runaway, so no scene is built."""

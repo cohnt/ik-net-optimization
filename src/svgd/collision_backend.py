@@ -57,12 +57,12 @@ not an Exception). Rows are screened for finiteness before any Drake call and co
 value and NaN gradient; the per-row `except BaseException` behind that screen is belt-and-braces
 for anything else Drake aborts on.
 
-**Nor may a runaway configuration** (TODO: remove once the pinned Drake's FCL survives
-`scripts/drake_bugs/fcl_sphere_mesh_segv.py` and the FULLB screw traces; Thomas, 2026-12-13).
+**Nor may a runaway configuration** (TODO: remove once the pinned Drake no longer segfaults in
+FCL's EPA far from the origin, the Drake issue filed 2026-12; Thomas, 2026-12-13).
 Drake's bundled FCL segfaults, killing the process with no exception, on geometry ~1e12 m from the
 origin, which screw-arm runaways reach (joints 1e4-1e37). Drake 1.58.0 crashes on the FULLB
-traces; 1.59.0 and the FCL ae86ecd dev build raise on those but crash on the repro script, a
-sphere v convex-mesh pair. So the same screen also NaNs rows with any
+traces; 1.59.0 and the FCL ae86ecd dev build raise on those but crash on other near-contact
+pairs (ellipsoids, spheres or convex shapes v convex meshes). So the same screen also NaNs rows with any
 `|q_i| > FCL_GUARD_ABS_Q` (1e3). Every legitimate plant position (rad, m, normalized strain) sits
 far below that. AL-SVGD resamples runaways (`|q|_inf > 10`) anyway, so these rows' values were
 never used for more than the step that found them.
@@ -238,7 +238,7 @@ class SceneSpec:
         return diagram
 
 
-## TODO(remove once the pinned Drake's FCL survives scripts/drake_bugs/fcl_sphere_mesh_segv.py;
+## TODO(remove once the pinned Drake no longer segfaults in FCL's EPA far from the origin;
 ## Thomas 2026-12-13): the FCL segfault guard
 ## (module docstring, "Nor may a runaway configuration").
 FCL_GUARD_ABS_Q = 1e3
