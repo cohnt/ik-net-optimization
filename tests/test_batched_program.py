@@ -71,6 +71,7 @@ from pydrake.all import AutoDiffXd                                          # no
 from pydrake.solvers import BoundingBoxConstraint                           # noqa: E402
 
 from src import benchmark                                                  # noqa: E402
+from src.svgd.collision_backend import drake_safe_rows                    # noqa: E402
 from src.flow_loading import LoadFlowSolver                                 # noqa: E402
 from src.generic_program import ProgramOptions                              # noqa: E402
 from src.iiwa_program import (Iiwa14IKProgram, Iiwa14IKProgramAnalytic,     # noqa: E402
@@ -283,7 +284,17 @@ def _check_rows(bp, X_np, label):
     rows1 = np.concatenate([e.drake_rows.detach().cpu().numpy() for e in evs1])
     q_plant1 = np.concatenate([e.q_plant.detach().cpu().numpy() for e in evs1])
     assert rows.shape == ref_rows.shape
-    assert not np.isnan(rows).any() and not np.isnan(ref_rows).any()
+    assert not np.isnan(ref_rows).any()
+    ## The FCL guard (collision_backend.drake_safe_rows; TODO remove with it): a runaway plant
+    ## vector never reaches Drake, so its collision row is NaN by contract; nothing else is.
+    q_plant = ev.q_plant.detach().cpu().numpy()
+    guarded = ~drake_safe_rows(q_plant)
+    guarded1 = ~drake_safe_rows(q_plant1)
+    expect_nan = np.zeros_like(rows, dtype=bool)
+    expect_nan[:, coll_row] = guarded
+    assert np.array_equal(np.isnan(rows), expect_nan), label
+    expect_nan[:, coll_row] = guarded1
+    assert np.array_equal(np.isnan(rows1), expect_nan), label
 
     d1 = np.abs(rows1 - ref_rows)[:, noncoll]
     dB = np.abs(rows - ref_rows)[:, noncoll]
@@ -302,24 +313,29 @@ def _check_rows(bp, X_np, label):
     ## (B = 1 and B = 32 are NOT compared with each other on the learned arm: the network's
     ## batched matmuls differ at the reduction-order level, so their q differ by ~1e-16 and
     ## the collision value with them -- each batch is checked against Drake at ITS q.)
-    q_plant = ev.q_plant.detach().cpu().numpy()
-    for Qp, got in ((q_plant, rows[:, coll_row]), (q_plant1, rows1[:, coll_row])):
+    for Qp, got, gd in ((q_plant, rows[:, coll_row], guarded),
+                        (q_plant1, rows1[:, coll_row], guarded1)):
         same_functional = np.array([scale * np.ravel(p.collision_free_constraint_eval.Eval(q))[0]
-                                    for q in Qp])
-        assert np.array_equal(got, same_functional), label
+                                    if not g else np.nan for q, g in zip(Qp, gd)])
+        assert np.array_equal(got, same_functional, equal_nan=True), label
     ## Joint space on a plant vector that IS the (padded) configuration: Drake's own
     ## vector, so the row is the binding's bitwise. On the soft PCS arm the plant vector is
     ## the torch map's, which differs from `ConfigToPlantQ`'s numpy by roundoff, exactly
     ## as the learned arm's q does: bitwise at the batched vector (above), recorded vs Drake.
     exact_plant = not bp.is_learned and bp.plant_q_is_padded_cfg
     if exact_plant:
-        assert np.array_equal(rows1[:, coll_row], rows[:, coll_row]), label
-    fig["collision_B1_vs_BN"] = float(np.abs(rows1[:, coll_row] - rows[:, coll_row]).max())
-    assert torch.equal(ev.collision_y * scale, ev.drake_rows[:, coll_row]) or \
-        torch.allclose(ev.collision_y * scale, ev.drake_rows[:, coll_row], rtol=0, atol=1e-15)
-    fig["collision_vs_drake_row"] = float(np.abs(rows[:, coll_row] - ref_rows[:, coll_row]).max())
+        assert np.array_equal(rows1[:, coll_row], rows[:, coll_row], equal_nan=True), label
+    both = ~guarded & ~guarded1
+    fig["n_fcl_guarded"] = int((guarded | guarded1).sum())
+    fig["collision_B1_vs_BN"] = float(np.abs(rows1[both, coll_row] - rows[both, coll_row]).max()) \
+        if both.any() else 0.0
+    assert torch.allclose(ev.collision_y * scale, ev.drake_rows[:, coll_row], rtol=0, atol=1e-15,
+                          equal_nan=True)
+    fig["collision_vs_drake_row"] = float(np.abs(rows[~guarded, coll_row]
+                                                 - ref_rows[~guarded, coll_row]).max()) \
+        if (~guarded).any() else 0.0
     if exact_plant:
-        assert np.array_equal(rows[:, coll_row], ref_rows[:, coll_row]), label
+        assert np.array_equal(rows[~guarded, coll_row], ref_rows[~guarded, coll_row]), label
     elif not bp.is_learned:
         assert fig["collision_vs_drake_row"] <= 1e-10, (label, fig["collision_vs_drake_row"])
 
@@ -377,13 +393,13 @@ def _check_rows(bp, X_np, label):
     assert h.shape == (B, len(bp.h_spec)) and g.shape == (B, len(bp.g_spec))
     for j, spec in enumerate(bp.h_spec):
         assert spec.kind == "eq" and spec.lb == spec.ub
-        assert np.allclose(h[:, j], value_of(spec) - spec.lb, rtol=0, atol=1e-13), (label, spec)
+        assert np.allclose(h[:, j], value_of(spec) - spec.lb, rtol=0, atol=1e-13, equal_nan=True), (label, spec)
     for j, spec in enumerate(bp.g_spec):
         v = value_of(spec)
         expect = spec.lb - v if spec.kind == "lo" else v - spec.ub
         assert spec.kind in ("lo", "hi")
         assert np.isfinite(spec.lb if spec.kind == "lo" else spec.ub)
-        assert np.allclose(g[:, j], expect, rtol=0, atol=1e-13), (label, spec)
+        assert np.allclose(g[:, j], expect, rtol=0, atol=1e-13, equal_nan=True), (label, spec)
     los = [s.kind for s in bp.g_spec]
     assert los == sorted(los, key=lambda k: 0 if k == "lo" else 1), "all lo rows precede hi rows"
     ## The inventory, by binding.
