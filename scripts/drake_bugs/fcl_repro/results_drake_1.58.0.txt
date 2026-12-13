@@ -1,0 +1,42 @@
+pydrake: /tmp/claude-1000/s/705242915266/scratchpad/segv_hunt/v158/lib/python3.12/site-packages/pydrake/__init__.py
+abort: Failure at external/drake+/geometry/proximity/distance_to_shape_touching.cc:228 in BoxBoxGradient(): condition 'Unreachable code was reached?!' failed.
+found_dev:box__box:0                                         box/box                pairwise  SIGABRT
+found_dev:convex_finray__convex_finray:0                     convex/convex          pairwise  SIGSEGV
+found_dev:convex_finray__mesh_finray:0                       convex/mesh            pairwise  SIGSEGV
+found_dev:ellipsoid__convex_finray:0                         ellipsoid/convex       pairwise  SIGSEGV
+found_dev:ellipsoid__mesh_finray:0                           ellipsoid/mesh         pairwise  SIGSEGV
+found_dev:mesh_finray__mesh_finray:0                         mesh/mesh              pairwise  SIGSEGV
+found_dev:sphere__convex_finray:0                            sphere/convex          pairwise  PASS
+found_dev:sphere__mesh_finray:0                              sphere/mesh            pairwise  PASS
+abort: Failure at external/drake+/geometry/proximity/distance_to_shape_touching.cc:228 in BoxBoxGradient(): condition 'Unreachable code was reached?!' failed.
+found_158:box__box:0                                         box/box                pairwise  SIGABRT
+found_158:convex_finray__convex_finray:0                     convex/convex          pairwise  PASS
+found_158:convex_finray__mesh_finray:0                       convex/mesh            pairwise  SIGSEGV
+found_158:ellipsoid__convex_finray:0                         ellipsoid/convex       pairwise  SIGSEGV
+found_158:ellipsoid__ellipsoid:0                             ellipsoid/ellipsoid    pair      PASS
+found_158:ellipsoid__mesh_finray:0                           ellipsoid/mesh         pairwise  SIGSEGV
+found_158:mesh_finray__mesh_finray:0                         mesh/mesh              pairwise  PASS
+found_159:convex_finray__convex_finray:0                     convex/convex          pairwise  SIGSEGV
+found_159:convex_finray__mesh_finray:0                       convex/mesh            pairwise  PASS
+found_159:ellipsoid__convex_finray:0                         ellipsoid/convex       pairwise  SIGSEGV
+found_159:ellipsoid__ellipsoid:0                             ellipsoid/ellipsoid    pairwise  PASS
+found_159:ellipsoid__mesh_finray:0                           ellipsoid/mesh         pairwise  SIGSEGV
+found_159:mesh_finray__mesh_finray:0                         mesh/mesh              pairwise  PASS
+found_159:sphere__convex_finray:0                            sphere/convex          pairwise  PASS
+found_159:sphere__mesh_finray:0                              sphere/mesh            pairwise  PASS
+inline_hull80_sphere                                         sphere/mesh_inline_obj pairwise  PASS
+drake158_trace1_noobst_shard2_row22_upper_arm_sphere9__finray_mesh_file sphere/mesh            pairwise  SIGSEGV
+drake158_trace1_noobst_shard2_row22_upper_arm_sphere9__hull80_inline sphere/mesh_inline_obj pairwise  PASS
+drake158_trace1_noobst_shard2_row22_forearm_sphere0__finray_mesh_file sphere/mesh            pairwise  SIGSEGV
+drake158_trace1_noobst_shard2_row22_forearm_sphere0__hull80_inline sphere/mesh_inline_obj pairwise  PASS
+drake158_trace2_noobst_shard3_row7_upper_arm_sphere7__finray_mesh_file sphere/mesh            pairwise  SIGSEGV
+drake158_trace2_noobst_shard3_row7_upper_arm_sphere7__hull80_inline sphere/mesh_inline_obj pairwise  PASS
+drake158_trace3_obst_shard2a_row22_upper_arm_sphere9__finray_mesh_file sphere/mesh            pairwise  SIGSEGV
+drake158_trace3_obst_shard2a_row22_upper_arm_sphere9__hull80_inline sphere/mesh_inline_obj pairwise  PASS
+drake158_trace3_obst_shard2a_row22_forearm_sphere0__finray_mesh_file sphere/mesh            pairwise  SIGSEGV
+drake158_trace3_obst_shard2a_row22_forearm_sphere0__hull80_inline sphere/mesh_inline_obj pairwise  PASS
+drake158_trace4_obst_shard2b_row22_upper_arm_sphere9__finray_mesh_file sphere/mesh            pairwise  SIGSEGV
+drake158_trace4_obst_shard2b_row22_upper_arm_sphere9__hull80_inline sphere/mesh_inline_obj pairwise  PASS
+drake158_trace4_obst_shard2b_row22_forearm_sphere0__finray_mesh_file sphere/mesh            pairwise  SIGSEGV
+drake158_trace4_obst_shard2b_row22_forearm_sphere0__hull80_inline sphere/mesh_inline_obj pairwise  PASS
+tally: {'SIGABRT': 2, 'SIGSEGV': 18, 'PASS': 18}
