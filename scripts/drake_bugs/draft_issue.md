@@ -1,4 +1,4 @@
-# DRAFT, not filed. Target: flexible-collision-library/fcl (primary). Short companion for RobotLocomotion/drake at the bottom.
+# DRAFT, not filed. Optional upstream FCL issue; the primary report is the Drake issue in draft_issue_drake.md (Thomas 2026-12-13).
 
 ## FCL issue
 
@@ -24,10 +24,4 @@ the `assert` is compiled out in release builds. If the polytope has become degen
 
 **To confirm:** build FCL ae86ecd (or Drake with `-c dbg`) with `-g -O1 -fsanitize=address,undefined` and run `fcl::distance` on the case; the ASan report names the function and null source. This is a cluster job, not done on the laptop.
 
-## Drake companion (separate, smaller)
-
-**Title:** `BoxBoxGradient()` aborts with "Unreachable code was reached" for two boxes far from the origin (1.58.0; fixed or not hit in 1.59.0)
-
-Repro `min_box_box_abort.py` (two Box(0.1,0.2,0.3), coincident origins at ~1e13-1e14 m): `ComputeSignedDistancePairwiseClosestPoints` -> `distance_to_shape_touching.cc:228` `DRAKE_UNREACHABLE`, rc 134 on 1.58.0 and master of 2026-10-27, passes on 1.59.0. Probably already fixed; only worth filing if 1.59.0 passes by accident (try other poses with `run_all.py`; 64/64 recorded abort cases pass on 1.59.0).
-
-Also worth raising on the Drake side: SceneGraph could reject or clamp poses with |p| beyond a stated limit, since FCL's behaviour there is undefined.
+(The box/box BoxBoxGradient abort is fixed in Drake 1.59.0: dropped, Thomas 2026-12-13.)
