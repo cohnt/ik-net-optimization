@@ -1,0 +1,59 @@
+{
+ "config": {
+  "n": 3,
+  "p": 1,
+  "scale": [
+   1.5707963267948966,
+   1.5707963267948966,
+   1.5707963267948966
+  ],
+  "units": [
+   256,
+   256,
+   256,
+   256
+  ],
+  "depth": 2,
+  "mu": 0.1,
+  "activation": "relu",
+  "cost_head": true,
+  "head_hidden": 128,
+  "n_dys": 100,
+  "n_newton": 2,
+  "lam": 1.0,
+  "tau_penalty": 0.001,
+  "lr": 0.001,
+  "batch": 500,
+  "epochs": 10,
+  "patience": 500,
+  "plateau_factor": 0.5,
+  "plateau_signal": "EMA(0.99) of the train loss, every step",
+  "nu_guard": "lognu clamped to >= log(mu (1 + 1e-3)) after each step",
+  "seed": 0,
+  "device": "cpu",
+  "j_standardise": false,
+  "data": "/home/tommy/Documents/programming/work/rlg/analytic-and-optimization-ik/learned-ik/results/loink_replication/planar3dof/data_lc1.0_c.npz",
+  "n_train": 980000,
+  "n_val": 20000
+ },
+ "final": {
+  "val_task_rmse": 0.16389722190117753,
+  "val_aux_mse": 0.031679052734375,
+  "val_aux_mse_data_units": 0.031679052734375,
+  "steps": 19600,
+  "wall_s": 504.0,
+  "device": "cpu",
+  "torch_threads": 6,
+  "mu": 0.10000000149011612,
+  "nu": 10.283592224121094,
+  "tau": 102.83592224121094,
+  "nu_layers": [
+   2.9211809635162354,
+   3.5203542709350586
+  ],
+  "final_lr": 1.52587890625e-08,
+  "nu_clamped_steps": 0,
+  "j_mean": 0.0,
+  "j_std": 1.0
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "config": {
+  "n": 6,
+  "p": 3,
+  "scale": [
+   1.7453292519943295,
+   1.7453292519943295,
+   1.7453292519943295,
+   1.7453292519943295,
+   1.7453292519943295,
+   1.7453292519943295
+  ],
+  "units": [
+   256,
+   256
+  ],
+  "depth": 2,
+  "mu": 0.1,
+  "activation": "relu",
+  "cost_head": true,
+  "head_hidden": 64,
+  "n_dys": 100,
+  "n_newton": 2,
+  "lam": 1.0,
+  "tau_penalty": 0.001,
+  "lr": 0.001,
+  "batch": 500,
+  "epochs": 3,
+  "patience": 500,
+  "plateau_factor": 0.5,
+  "clip_grad": 1.0,
+  "plateau_signal": "EMA(0.99) of the train loss, every step",
+  "nu_guard": "lognu clamped to >= log(mu (1 + 1e-3)) after each step",
+  "seed": 0,
+  "device": "cpu",
+  "j_standardise": true,
+  "j_scale": null,
+  "data": "/home/tommy/Documents/programming/work/rlg/analytic-and-optimization-ik/learned-ik/results/loink_replication/hsa/train.npz",
+  "n_train": 1980000,
+  "n_val": 20000
+ },
+ "final": {
+  "val_task_rmse": 0.04278810738999733,
+  "val_aux_mse": 0.0003192646861076355,
+  "val_aux_mse_data_units": 0.025291574464679802,
+  "steps": 11880,
+  "wall_s": 134.6,
+  "device": "cpu",
+  "torch_threads": 6,
+  "mu": 0.10000000149011612,
+  "nu": 14.607431411743164,
+  "tau": 146.07431030273438,
+  "nu_layers": [
+   4.272390842437744,
+   3.419029712677002
+  ],
+  "final_lr": 6.25e-05,
+  "nu_clamped_steps": 0,
+  "j_mean": 24.362565434110078,
+  "j_std": 8.900460786754557
+ }
+}

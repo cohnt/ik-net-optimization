@@ -1,9 +1,10 @@
 # LOInK replication (arXiv 2609.21275, Sec. V and VII) with the torch port
 
 2026-10-22, branch `chart-loink`. Port `src/charts/loink.py` (unchanged by this work). Scripts:
-`scripts/loink_replication/{train_replication,planar3dof,hsa}.py`. Outputs (gitignored):
-`results/loink_replication/{planar3dof,hsa}/` (figures, `summary.json` with every number below,
-and a `runs` table: settings, final metrics, wall, `uptime` before/after each training run).
+`scripts/loink_replication/{train_replication,planar3dof,hsa}.py`. Outputs: the small files
+(figures, `summary.json` with every number below, and a `runs` table: settings, final metrics,
+wall, `uptime` before/after each training run) are kept in `docs/loink-replication-artifacts/`;
+the bulky datasets and models were deleted 2026-12-13 as regenerable (recipe in its README).
 Every run: one process, CPU, 6 torch threads, under the 20G memory scope; 1-min load 0.5-10.5
 before/after each training run.
 
