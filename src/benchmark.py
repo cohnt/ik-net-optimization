@@ -495,7 +495,7 @@ def binding_worst(prog, x, skip=()):
     return worst
 
 
-## TODO(remove once the pinned Drake no longer segfaults in FCL's EPA far from the origin;
+## TODO(remove once the pinned Drake fixes drake#25411, FCL's EPA segfault far from the origin;
 ## Thomas 2026-12-13): the FCL segfault guard on the verification path. Drake's bundled FCL
 ## segfaults (no exception) on geometry ~1e12 m from the origin, which screw-arm and mobile-base
 ## runaways reach (src/svgd/collision_backend.py, FCL_GUARD_ABS_Q). `verify` therefore never

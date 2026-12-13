@@ -58,7 +58,7 @@ value and NaN gradient; the per-row `except BaseException` behind that screen is
 for anything else Drake aborts on.
 
 **Nor may a runaway configuration** (TODO: remove once the pinned Drake no longer segfaults in
-FCL's EPA far from the origin, the Drake issue filed 2026-12; Thomas, 2026-12-13).
+FCL's EPA far from the origin, drake#25411; Thomas, 2026-12-13).
 Drake's bundled FCL segfaults, killing the process with no exception, on geometry ~1e12 m from the
 origin, which screw-arm runaways reach (joints 1e4-1e37). Drake 1.58.0 crashes on the FULLB
 traces; 1.59.0 and the FCL ae86ecd dev build raise on those but crash on other near-contact
@@ -238,7 +238,7 @@ class SceneSpec:
         return diagram
 
 
-## TODO(remove once the pinned Drake no longer segfaults in FCL's EPA far from the origin;
+## TODO(remove once the pinned Drake fixes drake#25411, FCL's EPA segfault far from the origin;
 ## Thomas 2026-12-13): the FCL segfault guard
 ## (module docstring, "Nor may a runaway configuration").
 FCL_GUARD_ABS_Q = 1e3

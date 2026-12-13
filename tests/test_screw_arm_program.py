@@ -248,8 +248,8 @@ def test_a_missing_checkpoint_is_an_error_not_a_column_of_zeros():
 
 
 def test_verification_fcl_guard():
-    """TODO(remove with benchmark.FCL_GUARD_DISTANCE, once the pinned Drake no longer
-    segfaults in FCL far from the origin). `verify` never hands Drake's collision queries a
+    """TODO(remove with benchmark.FCL_GUARD_DISTANCE, once the pinned Drake fixes
+    drake#25411). `verify` never hands Drake's collision queries a
     point whose geometry sits > 1e3 m from the origin (a screw runaway): it scores it
     `fcl_guard`, still records the other bindings and the task gate. A runaway that leaves the
     geometry in place (huge REVOLUTE angles, the rigid arms' runaway band) is verified in full."""
