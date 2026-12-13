@@ -9,6 +9,9 @@ resumes from its per-cell JSONL (`LEARNED_IK_RESUME`, set by run_items.sh). A ne
 name means a fresh state directory (no `--reclaim` of the campaign's own claims). `--env`
 appends `K=V` tokens to each item's env field (run_items.sh word-splits it).
 
+TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13): LEARNED_IK_RESUME_ACROSS_COMMIT is
+reverted then (runbook, "FULLB mop-up, guarded"); this script stays as history.
+
 The FULLB mop-up (Thomas 2026-12-13: "Restage with the guard. The mixing is acceptable to
 me.") restages a later commit, so its items need `LEARNED_IK_RESUME_ACROSS_COMMIT=1`
 (src/benchmark.py): without it every resume refuses on the header's `commit`.

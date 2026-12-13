@@ -78,6 +78,7 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   518 cells; re-list after wave 3). No clean-row re-run. Their written cells stay as recorded
   (code dca68e6, no FCL guard); the rest run with both guards (svgd rows 16421f5, verification
   d27f410, merged at e559da8).
+- **TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13)** (step 7).
 - **Why a mop-up manifest:** each cells JSONL's header records the commit, and a resume at another
   commit refuses. The mop-up items carry `LEARNED_IK_RESUME_ACROSS_COMMIT=1` (src/benchmark.py),
   which admits a commit change and nothing else and logs `commit` / `commit_from` in
@@ -91,6 +92,12 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   4. `SC_ROOT=learned-ik-mb bash cluster/stage_code.sh`.
   5. Send the orchestrator the submission, then
      `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=14:00:00 bash cluster/submit_bench.sh manifest_mb_fullbm.txt 2`.
+  6. Collect (`--stage FULLB`), condense, merge and summarise; check the 21 summaries carry
+     `metadata["resume"]` events with `commit`, `commit_from`, `records_loaded`.
+  7. **Revert the opt-in** (TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13); "plan the revert"): revert 47e4cc4's
+     `src/benchmark.py` and `tests/test_cell_resume.py` changes on mobile-base, run_fast, push,
+     tell the orchestrator. BEFORE mobile-base next merges into main, so the opt-in never reaches
+     main. `make_mopup_manifest.py` and this section stay as history.
 - **Size (21 items):** ~24 GPU-h (166 s/cell measured, ~67 s restart), ~6.3 h on 2 nodes. WALL 14 h
   because run_items claims only with ITEM_TIMEOUT (8 h) + 300 s of wall left; a drained job exits.
 

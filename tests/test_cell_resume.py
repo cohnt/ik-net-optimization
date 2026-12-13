@@ -234,6 +234,7 @@ def checks():
     except SystemExit as exc:
         check("grid_hash" in str(exc), f"a header mismatch refuses: {exc}")
 
+    ## TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13).
     ## A commit change refuses by default; LEARNED_IK_RESUME_ACROSS_COMMIT=1 lets it through
     ## (and nothing else), recording both commits in the resume event.
     real_commit = bm._code_commit

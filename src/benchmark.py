@@ -944,6 +944,7 @@ def _warm_up_svgd_arms(arms, targets, guesses, cells, metadata):
 ## Without them a run behaves as before, except that the JSONL is always written.
 
 RESUME_ENV = "LEARNED_IK_RESUME"
+## TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13): this opt-in, the CellLog branch and test_cell_resume's check.
 ## Opt-in, per item (a manifest env field): a resume may continue a JSONL written at ANOTHER
 ## commit. Every other header key must still match. The FULLB mop-up's guarded restage
 ## (Thomas 2026-12-13: "Restage with the guard. The mixing is acceptable to me.") is the use;
@@ -1044,7 +1045,7 @@ class CellLog:
         first = json.loads(lines[0]).get("header") if lines else None
         diff = sorted(k for k in set(first or {}) | set(header)
                       if (first or {}).get(k) != header.get(k))
-        if self.across_commit and diff == ["commit"]:
+        if self.across_commit and diff == ["commit"]:     # TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20)
             self.commit_from, diff = first.get("commit"), []
         if diff:
             raise SystemExit(f"benchmark: {path} records a different run (differs in {diff}); "
@@ -1317,7 +1318,7 @@ def run_grid(arms, targets, guesses, task_gate, log_dir, out_path, tol,
                                   if killed is not None else None))
         if "svgd_warmup_seconds" in metadata:
             event["svgd_warmup_seconds"] = metadata["svgd_warmup_seconds"]
-        if cell_log.commit_from is not None:
+        if cell_log.commit_from is not None:        # TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20)
             event.update(commit=_code_commit(), commit_from=cell_log.commit_from)
         metadata.update(cell_log.metadata)          # the first programs' values, as recorded
         metadata["resume"] = list(metadata.get("resume", [])) + [event]
