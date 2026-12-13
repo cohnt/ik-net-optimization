@@ -466,7 +466,7 @@ def provenance():
 
 ## ------------------------------- verification -------------------------------- ##
 
-def binding_worst(prog, x):
+def binding_worst(prog, x, skip=()):
     """Worst *signed* violation of every binding of `prog` at `x`, keyed by description.
 
     Signed and unconditional: a negative value is slack (the binding is satisfied with
@@ -477,11 +477,13 @@ def binding_worst(prog, x):
     obviously commensurate once a solver applies its own scaling), so the *continuous*
     quantity is what gets recorded and any threshold is applied to it afterwards.
     Recording only "violations above 1e-4" would make that a re-run rather than a
-    re-analysis.
+    re-analysis. `skip` names binding descriptions to leave out (the FCL guard in `verify`).
     """
     worst = {}
     for binding in prog.GetAllConstraints():
         evaluator = binding.evaluator()
+        if (evaluator.get_description() or "") in skip:
+            continue
         value = np.asarray(prog.EvalBinding(binding, x), dtype=float).flatten()
         lb = np.asarray(evaluator.lower_bound(), dtype=float).flatten()
         ub = np.asarray(evaluator.upper_bound(), dtype=float).flatten()
@@ -493,10 +495,34 @@ def binding_worst(prog, x):
     return worst
 
 
+## TODO(remove once the pinned Drake's FCL survives scripts/drake_bugs/fcl_sphere_mesh_segv.py;
+## Thomas 2026-12-13): the FCL segfault guard on the verification path. Drake's bundled FCL
+## segfaults (no exception) on geometry ~1e12 m from the origin, which screw-arm and mobile-base
+## runaways reach (src/svgd/collision_backend.py, FCL_GUARD_ABS_Q). `verify` therefore never
+## hands Drake's collision queries a point at which any body sits more than this far (metres)
+## from the world origin. It keys on BODY POSITIONS, not joint values: a rigid arm's runaway
+## (revolute angles of 1e7-1e16 rad) leaves its geometry in place and is verified in full,
+## exactly as before. Every legitimate scene is within a few metres of the origin.
+FCL_GUARD_DISTANCE = 1e3
+FCL_GUARD_REASON = "fcl_guard"
+_COLLISION_BINDING = "AllIKFlowConstraints"     # the generic constraint: its rows include collision
+
+
+def max_body_distance(program, q):
+    """The largest |p_WB| over every body of `program.plant` at plant vector `q` (FK only, no
+    collision query; safe at any finite `q`)."""
+    from pydrake.multibody.tree import BodyIndex
+    plant, ctx = program.plant, program.plant_context
+    plant.SetPositions(ctx, np.asarray(q, dtype=float))
+    return max(float(np.linalg.norm(
+        plant.EvalBodyPoseInWorld(ctx, plant.get_body(BodyIndex(i))).translation()))
+        for i in range(plant.num_bodies()))
+
+
 @dataclass
 class Verdict:
     feasible: bool
-    fail_reason: str = ""          # "" | nan | constraint | task_error | collision
+    fail_reason: str = ""          # "" | nan | constraint | task_error | collision | fcl_guard
     ## `detail` stays third: existing call sites construct a Verdict positionally as
     ## Verdict(False, "nan", detail), so any new field has to go AFTER it.
     detail: dict = field(default_factory=dict)
@@ -549,6 +575,27 @@ def verify(program, result, task_gate, tol, x_lumped=None, relaxed_tol=None):
     if not np.array_equal(verify_q, q):
         detail["verify_q"] = [float(v) for v in verify_q]
         detail["forward_model_error"] = float(np.max(np.abs(verify_q - q)))
+
+    ## The FCL guard (FCL_GUARD_DISTANCE; TODO remove with it). A point whose geometry sits
+    ## ~1e3 m or more from the origin is no solution of any task here, and Drake's collision
+    ## queries at it can kill the process. Score it `fcl_guard` without them: every binding but
+    ## the collision-carrying generic one is still recorded, and so is the task gate (FK only).
+    try:
+        far = max(max_body_distance(program, verify_q),
+                  max_body_distance(program, q) if q.shape == verify_q.shape else 0.0)
+    except Exception:                             # FK failed: verify as before, unguarded
+        far = 0.0
+    if far > FCL_GUARD_DISTANCE:
+        worst = binding_worst(program.prog, x, skip=(_COLLISION_BINDING,))
+        detail["violations_all"] = {k: float(v) for k, v in worst.items()}
+        detail["max_violation"] = _finite(max(worst.values())) if worst else None
+        detail["fcl_guard"] = {"max_body_distance": far, "skipped": [_COLLISION_BINDING,
+                                                                      "collision_value",
+                                                                      "min_distance"]}
+        detail["collision_value"] = None
+        _, task_detail = task_gate(program, verify_q)
+        detail.update(task_detail)
+        return Verdict(False, FCL_GUARD_REASON, detail, False, FCL_GUARD_REASON)
 
     # Every binding's worst signed violation, unconditionally: this is the continuous
     # quantity from which any feasibility threshold can be recomputed later, so a change

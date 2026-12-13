@@ -247,7 +247,41 @@ def test_a_missing_checkpoint_is_an_error_not_a_column_of_zeros():
     print("PASS a missing checkpoint raises rather than scoring zero")
 
 
-GROUPS = {"fast": [test_the_flow_frame_is_the_flange_on_both_tasks,
+def test_verification_fcl_guard():
+    """TODO(remove with benchmark.FCL_GUARD_DISTANCE, once the pinned Drake survives
+    scripts/drake_bugs/fcl_sphere_mesh_segv.py). `verify` never hands Drake's collision queries a
+    point whose geometry sits > 1e3 m from the origin (a screw runaway): it scores it
+    `fcl_guard`, still records the other bindings and the task gate. A runaway that leaves the
+    geometry in place (huge REVOLUTE angles, the rigid arms' runaway band) is verified in full."""
+    from src import benchmark
+    rng = np.random.default_rng(4)
+    program = _build(_program(ScrewArmIKProgramNumerical), _draw(rng))
+    gate = lambda p, q: (False, {"gate_ran": True})
+    k = SPEC.joint_names.index(SPEC.screw_joint_names[0])
+    revolute = [i for i, n in enumerate(SPEC.joint_names) if n not in SPEC.screw_joint_names]
+    q_ok = _draw(rng)
+    v = benchmark.verify(program, None, gate, 1e-4, x_lumped=q_ok)
+    assert v.fail_reason != benchmark.FCL_GUARD_REASON and v.detail["collision_value"] is not None
+    q_rev = q_ok.copy()
+    q_rev[revolute] = 1e8
+    v = benchmark.verify(program, None, gate, 1e-4, x_lumped=q_rev)
+    assert v.fail_reason == "constraint" and v.detail["collision_value"] is not None, v.fail_reason
+    assert "fcl_guard" not in v.detail and "AllIKFlowConstraints" in v.detail["violations_all"]
+    q_far = q_ok.copy()
+    q_far[k] = 1e13
+    v = benchmark.verify(program, None, gate, 1e-4, x_lumped=q_far)
+    assert v.fail_reason == v.fail_reason_relaxed == benchmark.FCL_GUARD_REASON, v.fail_reason
+    assert not v.feasible and not v.feasible_relaxed
+    far = v.detail["fcl_guard"]["max_body_distance"]
+    assert far > benchmark.FCL_GUARD_DISTANCE and v.detail["collision_value"] is None
+    assert v.detail.get("gate_ran") and "min_distance" not in v.detail
+    assert "AllIKFlowConstraints" not in v.detail["violations_all"] and v.detail["violations_all"]
+    print(f"PASS verification FCL guard: screw coordinate 1e13 rad puts a body {far:.2e} m out, "
+          f"scored fcl_guard with no collision query; revolute angles 1e8 rad verified in full")
+
+
+GROUPS = {"fast": [test_verification_fcl_guard,
+                   test_the_flow_frame_is_the_flange_on_both_tasks,
                    test_joint_limits_row_bounds_the_screw_coordinate,
                    test_the_numerical_box_is_the_plants_own_limits,
                    test_paired_start_is_exact,
