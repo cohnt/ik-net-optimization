@@ -272,10 +272,9 @@ arms within a run. **The whole axis is CLOSED. Do not re-sweep it.**
 **ONE DRAKE, AND IT IS THE PIN: release 1.58.0** (Thomas, 2026-11-25; has PR 25002's NLopt options
 and #25073 `CalcRobotClearances`): CSAIL/Engaging images and `setup_supercloud.sh` use its
 tarball and published sha256 (live move: `cluster/README.md`, "Moving SuperCloud's Drake").
-`DRAKE_ENV=crc` is retired: clearance stages run in the default env. No second install: a
-regression is reported upstream, never pinned around (Thomas). `CheckNloptOptions` refuses only under
-`which_solver == "nlopt"`.
-**Never point local code at a non-default Drake** (Thomas, 2026-10-20).
+`DRAKE_ENV=crc` is retired. No second install for results: a regression is reported upstream, never
+pinned around; **results never come from a non-default Drake** (Thomas, 10-20). Testing on other
+versions (e.g. chasing a Drake/FCL bug) is fine (Thomas, 12-13). `CheckNloptOptions`: nlopt only.
 
 ## AL-SVGD, the fourth method class (long form: `docs/notes-svgd.md`; evidence `docs/svgd-solver.md`)
 
