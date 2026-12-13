@@ -1,0 +1,637 @@
+{
+ "hsa_n2000000_seed0.npz": {
+  "arrays": {
+   "u": {
+    "dtype": "float64",
+    "shape": [
+     2000000,
+     6
+    ]
+   },
+   "q": {
+    "dtype": "float64",
+    "shape": [
+     2000000,
+     9
+    ]
+   },
+   "y": {
+    "dtype": "float64",
+    "shape": [
+     2000000,
+     3
+    ]
+   },
+   "converged": {
+    "dtype": "bool",
+    "shape": [
+     2000000
+    ]
+   },
+   "metadata": {
+    "dtype": "<U613",
+    "shape": []
+   }
+  },
+  "metadata": {
+   "soromox": "0.5.0",
+   "jax": "0.11.2",
+   "variant": "fpu_control",
+   "mounting": "standing",
+   "num_segments": 3,
+   "segment_length": 0.1,
+   "u_range": "[u_lo_frac*phi_max, phi_max] per motor, uniform",
+   "u_lo_frac": 0.0,
+   "phi_max": [
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659
+   ],
+   "solver": "optimistix Newton from q=0 on tau_u - G - K(q) = 0",
+   "solver_tol": {
+    "rtol": 1e-10,
+    "atol": 1e-12
+   },
+   "max_steps": 64,
+   "converged_def": "optx successful & |res|_inf<1e-6",
+   "y": "[p_x, p_y, theta] base frame, end effector, rad",
+   "seed": 0,
+   "n": 2000000,
+   "chunk": 10000
+  }
+ },
+ "hsa_symU_n2000000_seed0.npz": {
+  "arrays": {
+   "u": {
+    "dtype": "float64",
+    "shape": [
+     2000000,
+     6
+    ]
+   },
+   "q": {
+    "dtype": "float64",
+    "shape": [
+     2000000,
+     9
+    ]
+   },
+   "y": {
+    "dtype": "float64",
+    "shape": [
+     2000000,
+     3
+    ]
+   },
+   "converged": {
+    "dtype": "bool",
+    "shape": [
+     2000000
+    ]
+   },
+   "metadata": {
+    "dtype": "<U614",
+    "shape": []
+   }
+  },
+  "metadata": {
+   "soromox": "0.5.0",
+   "jax": "0.11.2",
+   "variant": "fpu_control",
+   "mounting": "standing",
+   "num_segments": 3,
+   "segment_length": 0.1,
+   "u_range": "[u_lo_frac*phi_max, phi_max] per motor, uniform",
+   "u_lo_frac": -1.0,
+   "phi_max": [
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659
+   ],
+   "solver": "optimistix Newton from q=0 on tau_u - G - K(q) = 0",
+   "solver_tol": {
+    "rtol": 1e-10,
+    "atol": 1e-12
+   },
+   "max_steps": 64,
+   "converged_def": "optx successful & |res|_inf<1e-6",
+   "y": "[p_x, p_y, theta] base frame, end effector, rad",
+   "seed": 0,
+   "n": 2000000,
+   "chunk": 10000
+  }
+ },
+ "hsa/train.npz": {
+  "arrays": {
+   "x": {
+    "dtype": "float32",
+    "shape": [
+     2000000,
+     6
+    ]
+   },
+   "x_offset": {
+    "dtype": "float64",
+    "shape": [
+     6
+    ],
+    "value": [
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295
+    ]
+   },
+   "y": {
+    "dtype": "float32",
+    "shape": [
+     2000000,
+     3
+    ]
+   },
+   "y_mean": {
+    "dtype": "float64",
+    "shape": [
+     3
+    ],
+    "value": [
+     4.3777977839412114e-05,
+     0.4097816092773387,
+     -7.533527332685233e-05
+    ]
+   },
+   "y_sd": {
+    "dtype": "float64",
+    "shape": [
+     3
+    ],
+    "value": [
+     0.22773214118834179,
+     0.08260002004625613,
+     0.8752146693583505
+    ]
+   },
+   "y_raw": {
+    "dtype": "float64",
+    "shape": [
+     2000000,
+     3
+    ]
+   },
+   "j": {
+    "dtype": "float64",
+    "shape": [
+     2000000
+    ]
+   },
+   "src_index": {
+    "dtype": "int64",
+    "shape": [
+     2000000
+    ]
+   },
+   "metadata": {
+    "dtype": "<U755",
+    "shape": []
+   }
+  },
+  "metadata": {
+   "src": "/home/tommy/Documents/programming/work/rlg/analytic-and-optimization-ik/learned-ik/results/loink_replication/hsa_n2000000_seed0.npz",
+   "soromox": "0.5.0",
+   "jax": "0.11.2",
+   "variant": "fpu_control",
+   "mounting": "standing",
+   "num_segments": 3,
+   "segment_length": 0.1,
+   "u_range": "[u_lo_frac*phi_max, phi_max] per motor, uniform",
+   "u_lo_frac": 0.0,
+   "phi_max": [
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659
+   ],
+   "solver": "optimistix Newton from q=0 on tau_u - G - K(q) = 0",
+   "solver_tol": {
+    "rtol": 1e-10,
+    "atol": 1e-12
+   },
+   "max_steps": 64,
+   "converged_def": "optx successful & |res|_inf<1e-6",
+   "y": "[p_x, p_y, theta] base frame, end effector, rad",
+   "seed": 0,
+   "n": 2000000,
+   "chunk": 10000
+  }
+ },
+ "hsa/train_symU.npz": {
+  "arrays": {
+   "x": {
+    "dtype": "float32",
+    "shape": [
+     2000000,
+     6
+    ]
+   },
+   "x_offset": {
+    "dtype": "float64",
+    "shape": [
+     6
+    ],
+    "value": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "u_bar": {
+    "dtype": "float64",
+    "shape": [
+     6
+    ],
+    "value": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "u_lo": {
+    "dtype": "float64",
+    "shape": [
+     6
+    ],
+    "value": [
+     -3.490658503988659,
+     -3.490658503988659,
+     -3.490658503988659,
+     -3.490658503988659,
+     -3.490658503988659,
+     -3.490658503988659
+    ]
+   },
+   "u_hi": {
+    "dtype": "float64",
+    "shape": [
+     6
+    ],
+    "value": [
+     3.490658503988659,
+     3.490658503988659,
+     3.490658503988659,
+     3.490658503988659,
+     3.490658503988659,
+     3.490658503988659
+    ]
+   },
+   "y": {
+    "dtype": "float32",
+    "shape": [
+     2000000,
+     3
+    ]
+   },
+   "y_mean": {
+    "dtype": "float64",
+    "shape": [
+     3
+    ],
+    "value": [
+     3.240314516188442e-05,
+     0.2946475771484438,
+     -0.0001118799904820665
+    ]
+   },
+   "y_sd": {
+    "dtype": "float64",
+    "shape": [
+     3
+    ],
+    "value": [
+     0.24159260523878276,
+     0.12245428214633429,
+     1.2879133945857526
+    ]
+   },
+   "y_raw": {
+    "dtype": "float64",
+    "shape": [
+     2000000,
+     3
+    ]
+   },
+   "j": {
+    "dtype": "float64",
+    "shape": [
+     2000000
+    ]
+   },
+   "src_index": {
+    "dtype": "int64",
+    "shape": [
+     2000000
+    ]
+   },
+   "metadata": {
+    "dtype": "<U678",
+    "shape": []
+   }
+  },
+  "metadata": {
+   "src": "results/loink_replication/hsa_symU_n2000000_seed0.npz",
+   "soromox": "0.5.0",
+   "jax": "0.11.2",
+   "variant": "fpu_control",
+   "mounting": "standing",
+   "num_segments": 3,
+   "segment_length": 0.1,
+   "u_range": "[u_lo_frac*phi_max, phi_max] per motor, uniform",
+   "u_lo_frac": -1.0,
+   "phi_max": [
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659
+   ],
+   "solver": "optimistix Newton from q=0 on tau_u - G - K(q) = 0",
+   "solver_tol": {
+    "rtol": 1e-10,
+    "atol": 1e-12
+   },
+   "max_steps": 64,
+   "converged_def": "optx successful & |res|_inf<1e-6",
+   "y": "[p_x, p_y, theta] base frame, end effector, rad",
+   "seed": 0,
+   "n": 2000000,
+   "chunk": 10000
+  }
+ },
+ "hsa/train_ubar_mid.npz": {
+  "arrays": {
+   "x": {
+    "dtype": "float32",
+    "shape": [
+     2000000,
+     6
+    ]
+   },
+   "x_offset": {
+    "dtype": "float64",
+    "shape": [
+     6
+    ],
+    "value": [
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295
+    ]
+   },
+   "u_bar": {
+    "dtype": "float64",
+    "shape": [
+     6
+    ],
+    "value": [
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295,
+     1.7453292519943295
+    ]
+   },
+   "y": {
+    "dtype": "float32",
+    "shape": [
+     2000000,
+     3
+    ]
+   },
+   "y_mean": {
+    "dtype": "float64",
+    "shape": [
+     3
+    ],
+    "value": [
+     4.3777977839412114e-05,
+     0.4097816092773387,
+     -7.533527332685233e-05
+    ]
+   },
+   "y_sd": {
+    "dtype": "float64",
+    "shape": [
+     3
+    ],
+    "value": [
+     0.22773214118834179,
+     0.08260002004625613,
+     0.8752146693583505
+    ]
+   },
+   "y_raw": {
+    "dtype": "float64",
+    "shape": [
+     2000000,
+     3
+    ]
+   },
+   "j": {
+    "dtype": "float64",
+    "shape": [
+     2000000
+    ]
+   },
+   "src_index": {
+    "dtype": "int64",
+    "shape": [
+     2000000
+    ]
+   },
+   "metadata": {
+    "dtype": "<U755",
+    "shape": []
+   }
+  },
+  "metadata": {
+   "src": "/home/tommy/Documents/programming/work/rlg/analytic-and-optimization-ik/learned-ik/results/loink_replication/hsa_n2000000_seed0.npz",
+   "soromox": "0.5.0",
+   "jax": "0.11.2",
+   "variant": "fpu_control",
+   "mounting": "standing",
+   "num_segments": 3,
+   "segment_length": 0.1,
+   "u_range": "[u_lo_frac*phi_max, phi_max] per motor, uniform",
+   "u_lo_frac": 0.0,
+   "phi_max": [
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659,
+    3.490658503988659
+   ],
+   "solver": "optimistix Newton from q=0 on tau_u - G - K(q) = 0",
+   "solver_tol": {
+    "rtol": 1e-10,
+    "atol": 1e-12
+   },
+   "max_steps": 64,
+   "converged_def": "optx successful & |res|_inf<1e-6",
+   "y": "[p_x, p_y, theta] base frame, end effector, rad",
+   "seed": 0,
+   "n": 2000000,
+   "chunk": 10000
+  }
+ },
+ "planar3dof/data_lc1.0.npz": {
+  "arrays": {
+   "x": {
+    "dtype": "float32",
+    "shape": [
+     1000000,
+     3
+    ]
+   },
+   "x_offset": {
+    "dtype": "float64",
+    "shape": [
+     3
+    ],
+    "value": [
+     1.5707963267948966,
+     1.5707963267948966,
+     1.5707963267948966
+    ]
+   },
+   "y": {
+    "dtype": "float32",
+    "shape": [
+     1000000,
+     1
+    ]
+   },
+   "j": {
+    "dtype": "float64",
+    "shape": [
+     1000000
+    ]
+   },
+   "metadata": {
+    "dtype": "<U137",
+    "shape": []
+   }
+  },
+  "metadata": {
+   "n": 1000000,
+   "seed": 0,
+   "lam_com": 1.0,
+   "eps": 0.001,
+   "l": 1.0,
+   "J_com": "(l/3) sum_{i=1..3} (link-i midpoint x)^2; c^0 = base (zero)"
+  }
+ },
+ "planar3dof/mirror_convention_probe/data_lc1.0.npz": {
+  "arrays": {
+   "x": {
+    "dtype": "float32",
+    "shape": [
+     1000000,
+     3
+    ]
+   },
+   "y": {
+    "dtype": "float32",
+    "shape": [
+     1000000,
+     1
+    ]
+   },
+   "j": {
+    "dtype": "float64",
+    "shape": [
+     1000000
+    ]
+   },
+   "metadata": {
+    "dtype": "<U137",
+    "shape": []
+   }
+  },
+  "metadata": {
+   "n": 1000000,
+   "seed": 0,
+   "lam_com": 1.0,
+   "eps": 0.001,
+   "l": 1.0,
+   "J_com": "(l/3) sum_{i=1..3} (link-i midpoint x)^2; c^0 = base (zero)"
+  }
+ },
+ "planar3dof/mirror_convention_probe/data_lc1.0_c.npz": {
+  "arrays": {
+   "x": {
+    "dtype": "float32",
+    "shape": [
+     1000000,
+     3
+    ]
+   },
+   "x_offset": {
+    "dtype": "float64",
+    "shape": [
+     3
+    ],
+    "value": [
+     1.5707963267948966,
+     1.5707963267948966,
+     1.5707963267948966
+    ]
+   },
+   "y": {
+    "dtype": "float32",
+    "shape": [
+     1000000,
+     1
+    ]
+   },
+   "j": {
+    "dtype": "float64",
+    "shape": [
+     1000000
+    ]
+   },
+   "metadata": {
+    "dtype": "<U137",
+    "shape": []
+   }
+  },
+  "metadata": {
+   "n": 1000000,
+   "seed": 0,
+   "lam_com": 1.0,
+   "eps": 0.001,
+   "l": 1.0,
+   "J_com": "(l/3) sum_{i=1..3} (link-i midpoint x)^2; c^0 = base (zero)"
+  }
+ }
+}

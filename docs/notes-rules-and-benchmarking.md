@@ -293,3 +293,14 @@ roughly 0 to -1 mm, 1.2-1.5 is -12 to -19 mm, 2.0-4.0 is -59 to -124 mm. Every *
 that instead. The row's shape is three `ProgramOptions` fields (`collision_bound`,
 `collision_influence_offset`, `collision_row_scale`).
 
+
+
+## Native is the method, paired is the controlled comparison (Thomas, 2026-12-09)
+
+*"The ideal initial guess sampling distribution is considered part of the method, and the paired start is the
+ablation/direct experimental comparison."* So a method's headline row is its native start, with its best
+initial-guess distribution; the paired start, every arm at the same `q_init`, is the controlled experiment.
+On the mobile base the `--base-start` rule is applied identically to every arm, so it is a property of the
+guess distribution: `facing` (../codebase's target-aware stand-off) is the natural ideal, `uniform` a harder
+distribution. The same day Thomas set the bar for a result: the proposed method is never worse than any
+ablation or baseline, and beats each somewhere; an ablation may lose to the baseline.

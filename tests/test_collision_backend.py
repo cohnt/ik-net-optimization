@@ -365,7 +365,57 @@ def test_timing_table():
           f"({os.cpu_count()} CPUs on this machine; seconds are never compared across machines)")
 
 
-GROUPS = {"fast": [test_scene_spec_round_trips_the_mug_exactly,
+def test_fcl_guard_never_hands_a_runaway_to_drake():
+    """TODO(remove with the guard, once the pinned Drake survives scripts/drake_bugs/fcl_sphere_mesh_segv.py). Rows that are non-finite
+    or have any |q_i| > FCL_GUARD_ABS_Q never reach a Drake call in any of the three paths, and
+    come back NaN (rows) or False (boolean). Stand-in Drake objects record what they are handed
+    and fail on a runaway, so no scene is built."""
+    from src.svgd import collision_backend as cb
+    B = cb.FCL_GUARD_ABS_Q
+    Q = np.array([[0.1, -2.0, 3.0], [B, -B, 0.0], [B * 1.0001, 0.0, 0.0], [0.0, -1e22, 0.0],
+                  [np.nan, 0.0, 0.0], [0.0, 0.0, np.inf], [8.9, 0.0, -8.9]])
+    expect = np.array([True, True, False, False, False, False, True])
+    assert np.array_equal(cb.drake_safe_rows(Q), expect), cb.drake_safe_rows(Q)
+
+    def check(qs):
+        for q in qs:
+            assert np.all(np.isfinite(q)) and np.all(np.abs(q) <= B), q
+
+    class Constraint:                       # CollisionEvaluator's MinimumDistance constraint
+        seen = 0
+        def Eval(self, q):
+            q = np.asarray(q, dtype=float) if np.asarray(q).dtype != object else ExtractValue(q).ravel()
+            check([q]); Constraint.seen += 1
+            return np.array([0.5])
+    ev = CollisionEvaluator(Constraint(), nq=3, scale=1.0)
+    v, _ = ev.eval(Q, need_grad=False)
+    assert Constraint.seen == expect.sum() and np.array_equal(np.isfinite(v), expect), v
+
+    class Checker:                          # ClearanceEvaluator's and the boolean path's checker
+        seen = 0
+        def CalcRobotClearances(self, qs, influence, parallelism):
+            check(qs); Checker.seen += len(qs)
+            return [None] * len(qs)
+        def CheckConfigsCollisionFree(self, qs, parallelism):
+            check(qs); Checker.seen += len(qs)
+            return [True] * len(qs)
+    ce = cb.ClearanceEvaluator.__new__(cb.ClearanceEvaluator)
+    ce.nq, ce.max_num_values, ce.influence, ce.parallelism = 3, 5, 0.1, 1
+    ce.checker = Checker()
+    ce._aggregate = lambda results, rows, values, grads: values.__setitem__(rows, 0.0)
+    v, _ = ce.eval(Q, need_grad=False)
+    assert Checker.seen == expect.sum() and np.array_equal(np.isfinite(v), expect), v
+
+    pc = ParallelCollisionChecker.__new__(ParallelCollisionChecker)
+    pc.nq, pc.checker, Checker.seen = 3, Checker(), 0
+    out = pc.collision_free(Q)
+    assert Checker.seen == expect.sum() and np.array_equal(out, expect), out
+    print(f"PASS FCL guard: {int((~expect).sum())} of {len(Q)} rows (non-finite or |q| > {B:g}) "
+          "never reach Drake in the autodiff, clearances or boolean path")
+
+
+GROUPS = {"fast": [test_fcl_guard_never_hands_a_runaway_to_drake,
+                   test_scene_spec_round_trips_the_mug_exactly,
                    test_evaluator_matches_the_program_bitwise, test_collision_row_autograd,
                    test_boolean_checker_agrees_with_the_row_outside_the_band,
                    test_timing_table]}

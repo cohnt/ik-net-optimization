@@ -57,6 +57,16 @@ not an Exception). Rows are screened for finiteness before any Drake call and co
 value and NaN gradient; the per-row `except BaseException` behind that screen is belt-and-braces
 for anything else Drake aborts on.
 
+**Nor may a runaway configuration** (TODO: remove once the pinned Drake's FCL survives
+`scripts/drake_bugs/fcl_sphere_mesh_segv.py` and the FULLB screw traces; Thomas, 2026-12-13).
+Drake's bundled FCL segfaults, killing the process with no exception, on geometry ~1e12 m from the
+origin, which screw-arm runaways reach (joints 1e4-1e37). Drake 1.58.0 crashes on the FULLB
+traces; 1.59.0 and the FCL ae86ecd dev build raise on those but crash on the repro script, a
+sphere v convex-mesh pair. So the same screen also NaNs rows with any
+`|q_i| > FCL_GUARD_ABS_Q` (1e3). Every legitimate plant position (rad, m, normalized strain) sits
+far below that. AL-SVGD resamples runaways (`|q|_inf > 10`) anyway, so these rows' values were
+never used for more than the step that found them.
+
 **`SceneSpec`** is a picklable description of the scene (directives YAML plus, for the grasp
 task, the welded target mug). `GenerateDiagramWithMug` welds the mug through
 `pydrake.common.schema.Transform(RigidTransform)`, which stores the rotation as RPY in degrees; a
@@ -231,6 +241,20 @@ class SceneSpec:
         return diagram
 
 
+## TODO(remove once the pinned Drake's FCL survives scripts/drake_bugs/fcl_sphere_mesh_segv.py;
+## Thomas 2026-12-13): the FCL segfault guard
+## (module docstring, "Nor may a runaway configuration").
+FCL_GUARD_ABS_Q = 1e3
+
+
+def drake_safe_rows(Q):
+    """Boolean mask of the rows of `Q` that may be handed to Drake: finite, and no
+    `|q_i| > FCL_GUARD_ABS_Q`. Every other row is NaN by contract."""
+    Q = np.asarray(Q)
+    with np.errstate(invalid="ignore"):
+        return np.all(np.isfinite(Q), axis=-1) & np.all(np.abs(Q) <= FCL_GUARD_ABS_Q, axis=-1)
+
+
 ## ------------------------------------------------------------------------------------ ##
 ##                         CollisionEvaluator (in process, exact)                        ##
 ## ------------------------------------------------------------------------------------ ##
@@ -284,11 +308,13 @@ class CollisionEvaluator:
         scale = self.scale
         values = np.full(n, np.nan)
         grads = np.full((n, self.nq), np.nan) if need_grad else None
+        safe = drake_safe_rows(Q)
         for i in range(n):
             q = Q[i]
             # A NaN or inf position is a DRAKE_DEMAND abort inside SetPositions, which pydrake
-            # surfaces as SystemExit. Never let it reach Drake; the row is NaN by contract.
-            if not np.all(np.isfinite(q)):
+            # surfaces as SystemExit; a runaway one segfaults Drake 1.58.0's FCL (the guard).
+            # Never let either reach Drake; the row is NaN by contract.
+            if not safe[i]:
                 continue
             try:
                 if need_grad:
@@ -406,13 +432,13 @@ class ParallelCollisionChecker:
         self.nq = self.model.plant().num_positions()
 
     def collision_free(self, q_plant):
-        """bool[N]: True where no checked pair is closer than `padding`. Non-finite rows are
-        False (never handed to Drake)."""
+        """bool[N]: True where no checked pair is closer than `padding`. Non-finite and runaway
+        rows (`drake_safe_rows`) are False (never handed to Drake)."""
         from pydrake.common import Parallelism
         Q = np.ascontiguousarray(np.asarray(q_plant, dtype=np.float64))
         if Q.ndim != 2 or Q.shape[1] != self.nq:
             raise ValueError("q_plant must be [N, %d], got %r" % (self.nq, Q.shape))
-        finite = np.all(np.isfinite(Q), axis=1)
+        finite = drake_safe_rows(Q)
         out = np.zeros(Q.shape[0], dtype=bool)
         if finite.any():
             ok = self.checker.CheckConfigsCollisionFree(Q[finite], Parallelism.Max())
@@ -633,7 +659,7 @@ class ClearanceEvaluator:
         n, nq = Q.shape
         values = np.full(n, np.nan)
         grads = np.full((n, nq), np.nan) if need_grad else None
-        rows = np.flatnonzero(np.all(np.isfinite(Q), axis=1))   # never hand Drake a NaN
+        rows = np.flatnonzero(drake_safe_rows(Q))   # never hand Drake a NaN or a runaway
         if rows.size == 0:
             return values, grads
         if self.max_num_values == 0:                # a non-constraint: y = 0 (Drake's rule)

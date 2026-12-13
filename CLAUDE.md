@@ -48,7 +48,6 @@ python scripts/iiwa/iiwa_benchmark.py   --task mug  --targets 12 --guesses 2 --c
 python scripts/collate.py 'results/*/benchmark/*/summary.json'
 ```
 
-Older per-experiment scripts (`panda_mug*.py`, ...) are archive-only.
 **`tests/`** holds invariant guards, no suite: `python tests/run_fast.py` is every
 `fast` tier (~4 min); `python tests/<f>.py [slow|all]` one file, slow: GPU or
 `cluster/tests_slow_job.sh`; see `docs/tests-tiers.md`. Output goes to
@@ -211,7 +210,8 @@ is a budget for the arm that evaluates a network: baselines are flat across caps
 
 - **Paired grid**: `num_targets x num_guesses`, one solve per cell, no retry, identical cells for every
   arm — exact McNemar for success, bootstrap CI over whole targets. Guesses drawn **per target**.
-- **Two start protocols, both first-class** (`--start`): `paired` puts every arm at the same `q_init`
+- **Two start protocols** (`--start`; Thomas 2026-12-09: native = the method, its ideal guess distribution
+  included; paired = the controlled comparison): `paired` puts every arm at the same `q_init`
   in its own variables (`SetStartFromQ`; **invert first, then clip**); `native` gives each its own
   initialisation. Joint space's two protocols coincide. Every cell records `clip_distance` (summed over
   bounds *and* general constraints — not a projection everywhere) and `start_q_error`.
@@ -272,10 +272,9 @@ arms within a run. **The whole axis is CLOSED. Do not re-sweep it.**
 **ONE DRAKE, AND IT IS THE PIN: release 1.58.0** (Thomas, 2026-11-25; has PR 25002's NLopt options
 and #25073 `CalcRobotClearances`): CSAIL/Engaging images and `setup_supercloud.sh` use its
 tarball and published sha256 (live move: `cluster/README.md`, "Moving SuperCloud's Drake").
-`DRAKE_ENV=crc` is retired: clearance stages run in the default env. No second install: a
-regression is reported upstream, never pinned around (Thomas). `CheckNloptOptions` refuses only under
-`which_solver == "nlopt"`.
-**Never point local code at a non-default Drake** (Thomas, 2026-10-20).
+`DRAKE_ENV=crc` is retired. No second install for results: a regression is reported upstream, never
+pinned around; **results never come from a non-default Drake** (Thomas, 10-20). Testing on other
+versions (e.g. chasing a Drake/FCL bug) is fine (Thomas, 12-13). `CheckNloptOptions`: nlopt only.
 
 ## AL-SVGD, the fourth method class (long form: `docs/notes-svgd.md`; evidence `docs/svgd-solver.md`)
 
@@ -317,7 +316,7 @@ no iterations). Proposed = learned + AL-SVGD; ablation A = learned under the Dra
   and soft PCS. **Strong on success, robustness to the start, matched-time wall and generality; NOT a
   solution-quality result against joint space, and the paper must not claim one.**
 
-**Open**: screw segfaults: Drake 1.58.0's FCL? (MOBILE_BASE_RUNBOOK). Float64 polish: opt-in `svgd_polish=newton`, off (R31). **TRAP: svgd is not bit reproducible** (statistically it is); A/B via `report_svgd_polish.py --same-swarm`. GVS svgd deferred. Soft PCS: split step (forward-mode row Jacobians).
+**FCL segfaults** at ~1e12 m (screw runaways; Drake 1.58, 1.59): `FCL_GUARD_ABS_Q` NaNs `|q_i|>1e3` (TODO: drop when Drake passes `scripts/drake_bugs`). Polish `svgd_polish=newton`: opt-in, off (R31). **TRAP: svgd not bit reproducible** (statistically is). A/B: `report_svgd_polish.py --same-swarm`. Soft PCS: split step (fwd-mode Jacobians).
 
 ## Results: the campaign of record (long form: `docs/notes-record.md`)
 
