@@ -12,6 +12,8 @@ There is no test suite in this repo; run this by hand:
   - a run interrupted mid-grid -- including between the two arms of one cell -- and resumed
     produces the same records and summary as an uninterrupted run;
   - a resume against a JSONL of a different run refuses, and a torn final line is cut off;
+  - a resume across a commit change refuses unless `LEARNED_IK_RESUME_ACROSS_COMMIT=1`, which
+    then continues the run and records `commit` / `commit_from` in the resume event;
   - a cell killed in its solve (a watcher kill marker, `LEARNED_IK_WATCH_DIR`) is recorded as
     `killed_overrun` from exactly the iterate streamed to `iterate.bin`, with `timed_out` set;
   - a kill marker for a cell that already has a record is discarded;
@@ -122,7 +124,8 @@ def make_arms(plan):
 
 def run(out_dir, plan=None, metadata=None, env=None):
     env = env or {}
-    saved = {k: os.environ.get(k) for k in (bm.RESUME_ENV, bm.WATCH_ENV, bm.OVERRUN_ENV)}
+    saved = {k: os.environ.get(k) for k in (bm.RESUME_ENV, bm.WATCH_ENV, bm.OVERRUN_ENV,
+                                            bm.RESUME_ACROSS_COMMIT_ENV)}
     for k in saved:
         os.environ.pop(k, None)
     os.environ.update(env)
@@ -230,6 +233,39 @@ def checks():
         check(False, "a header mismatch refuses")
     except SystemExit as exc:
         check("grid_hash" in str(exc), f"a header mismatch refuses: {exc}")
+
+    ## A commit change refuses by default; LEARNED_IK_RESUME_ACROSS_COMMIT=1 lets it through
+    ## (and nothing else), recording both commits in the resume event.
+    real_commit = bm._code_commit
+    across = {bm.RESUME_ENV: "1", bm.RESUME_ACROSS_COMMIT_ENV: "1"}
+    dir_c = os.path.join(root, "commit")
+    try:
+        bm._code_commit = lambda: "aaaa"
+        try:
+            run(dir_c, {("build", "learned", 1, 0): crash}, env={bm.RESUME_ENV: "1"})
+        except Crash:
+            pass
+        bm._code_commit = lambda: "bbbb"
+        try:
+            run(dir_c, env={bm.RESUME_ENV: "1"})
+            check(False, "a commit change refuses without the opt-in")
+        except SystemExit as exc:
+            check("commit" in str(exc), f"a commit change refuses without the opt-in: {exc}")
+        try:
+            run(dir_c, metadata={"grid_hash": "OTHER", "solver": "ipopt"}, env=across)
+            check(False, "the opt-in does not admit another run")
+        except SystemExit as exc:
+            check("grid_hash" in str(exc), f"the opt-in does not admit another run: {exc}")
+        run(dir_c, env=across)
+        got = load(dir_c)
+        check(strip(got["records"]) == strip(ref["records"]),
+              "a resume across a commit equals the uninterrupted run, cell for cell")
+        ev = got["metadata"].get("resume", [])
+        check(len(ev) == 1 and ev[0].get("commit") == "bbbb" and ev[0].get("commit_from") == "aaaa"
+              and ev[0]["records_loaded"] == 4,
+              f"the resume event records both commits and the cells before it: {ev}")
+    finally:
+        bm._code_commit = real_commit
 
     ## The watcher path: the process dies inside cell (1,1)'s learned solve after streaming an
     ## iterate; the watcher's kill marker is the heartbeat line plus the kill time.

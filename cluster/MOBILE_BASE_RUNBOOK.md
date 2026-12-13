@@ -72,6 +72,28 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   manifest_mb_fullb.txt 4`, then two waves of 4 more with `DEPENDENCY=afterany:<job>`, one per
   first-wave job. run_items.sh's default 8 h ITEM_TIMEOUT applies: an item is <= ~4 GPU-h by sizing.
 
+## FULLB mop-up, guarded (Thomas 2026-12-13: "Restage with the guard. The mixing is acceptable to me.")
+
+- **Scope:** only the items FULLB's workers left dead (21 screw svgdL uniform segfaults at wave 1,
+  518 cells; re-list after wave 3). No clean-row re-run. Their written cells stay as recorded
+  (code dca68e6, no FCL guard); the rest run with both guards (svgd rows 16421f5, verification
+  d27f410, merged at e559da8).
+- **Why a mop-up manifest:** each cells JSONL's header records the commit, and a resume at another
+  commit refuses. The mop-up items carry `LEARNED_IK_RESUME_ACROSS_COMMIT=1` (src/benchmark.py),
+  which admits a commit change and nothing else and logs `commit` / `commit_from` in
+  `metadata["resume"]` (`records_loaded` = cells from the old code). New manifest = fresh state
+  dir: FULLB's own 21 claims stay open as the record of the crash, no `--reclaim`.
+- **Steps, once no `mb_bench_manifest_mb_fullb` job is pending or running:**
+  1. List open FULLB claims (all dead then) into an ids file; record any new deaths' END status.
+  2. `python cluster/make_mopup_manifest.py cluster/manifest_mb_fullb.txt <ids> -o
+     cluster/manifest_mb_fullbm.txt --env LEARNED_IK_RESUME_ACROSS_COMMIT=1`; commit, push; run_fast.
+  3. `SC_ROOT=learned-ik-mb bash cluster/collect_results.sh --stage FULLB` (before the restage).
+  4. `SC_ROOT=learned-ik-mb bash cluster/stage_code.sh`.
+  5. Send the orchestrator the submission, then
+     `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=14:00:00 bash cluster/submit_bench.sh manifest_mb_fullbm.txt 2`.
+- **Size (21 items):** ~24 GPU-h (166 s/cell measured, ~67 s restart), ~6.3 h on 2 nodes. WALL 14 h
+  because run_items claims only with ITEM_TIMEOUT (8 h) + 300 s of wall left; a drained job exits.
+
 ## Hardware (one kind for the whole campaign)
 
 - `GPU=rtx3090`: on CSAIL, the `torralba-3090-{1,2,3}` nodes. `EXCLUDE_NODES` the `improbablex001-004`
