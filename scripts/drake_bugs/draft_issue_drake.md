@@ -10,9 +10,9 @@
 `ComputeSignedDistancePairwiseClosestPoints` crashes the process with a segmentation fault when
 two shapes that use the FCL distance fallback (ellipsoids, spheres against convex meshes, convex
 against convex) are near contact about 1e11–1e14 m from the world origin. The coordinates are
-large but finite, so no NaN/inf check stops them. We hit this in an optimizer whose iterates let a
-joint run away (a screw joint reaching 1e22 rad puts links ~1e12 m out); the crash takes down the
-whole batch rather than failing one evaluation.
+large but finite, so no NaN/inf check stops them. We hit this when optimizing through an
+invertible neural network, which put the robot far from the origin. The segfault crashed the
+entire program, outside of any error handling we could wrap the query in.
 
 Minimal reproduction (no assets):
 
