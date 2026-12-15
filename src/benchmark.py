@@ -506,6 +506,7 @@ def binding_worst(prog, x, skip=()):
 FCL_GUARD_DISTANCE = 1e3
 FCL_GUARD_REASON = "fcl_guard"
 _COLLISION_BINDING = "AllIKFlowConstraints"     # the generic constraint: its rows include collision
+_SEPARATE_COLLISION_BINDING = "CollisionFreeConstraint"   # ... or here, under separate_collision_binding
 
 
 def max_body_distance(program, q):
@@ -586,7 +587,7 @@ def verify(program, result, task_gate, tol, x_lumped=None, relaxed_tol=None):
     except Exception:                             # FK failed: verify as before, unguarded
         far = 0.0
     if far > FCL_GUARD_DISTANCE:
-        worst = binding_worst(program.prog, x, skip=(_COLLISION_BINDING,))
+        worst = binding_worst(program.prog, x, skip=(_COLLISION_BINDING, _SEPARATE_COLLISION_BINDING))
         detail["violations_all"] = {k: float(v) for k, v in worst.items()}
         detail["max_violation"] = _finite(max(worst.values())) if worst else None
         detail["fcl_guard"] = {"max_body_distance": far, "skipped": [_COLLISION_BINDING,

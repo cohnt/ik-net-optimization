@@ -12,7 +12,7 @@
 #   GPU=l40s bash cluster/csail/submit.sh <manifest path in the repo> <image name> [tasks]
 #
 #   GPU            REQUIRED, the pinned GPU kind: rtx3090 rtx4090 l40s a100 h200 csail-h200. It sets the partition
-#                  (vision-shared-<gpu>, -A locomotion; csail-h200 = -A csail -p csail-shared-h200), the
+#                  (csail-shared-<gpu>, -A locomotion, renamed from vision-shared-<gpu> 2026-12; csail-h200 = -A csail -p csail-shared-h200), the
 #                  --constraint (nvidia_l40s ...), and EXPECT_GPU, which each job checks against nvidia-smi. A
 #                  CAMPAIGN NEVER MIXES GPU TYPES: the first submission writes state/<manifest>/HARDWARE and a
 #                  later one with another kind is refused.

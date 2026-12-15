@@ -7,7 +7,7 @@
 #
 #   GPU=rtx3090 bash cluster/csail/submit_check.sh <image name>
 #
-# Plan it prints: account locomotion, partition vision-shared-<gpu>, QoS shared-if-available, 1 GPU, 4 CPUs, 16G,
+# Plan it prints: account locomotion, partition csail-shared-<gpu>, QoS shared-if-available, 1 GPU, 4 CPUs, 16G,
 # 20 min, --requeue --open-mode=append (preemptible), array of 1. The HEAD commit must be staged (stage.sh), and
 # the image anchored (build_image.sh record). Both are re-verified here, from the laptop, before the submit.
 set -uo pipefail
