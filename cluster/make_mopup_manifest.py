@@ -7,7 +7,9 @@
 Each item keeps its id, script and args, so it writes to the same result directory and
 resumes from its per-cell JSONL (`LEARNED_IK_RESUME`, set by run_items.sh). A new manifest
 name means a fresh state directory (no `--reclaim` of the campaign's own claims). `--env`
-appends `K=V` tokens to each item's env field (run_items.sh word-splits it).
+appends `K=V` tokens to each item's env field (run_items.sh word-splits it). Items keep the
+campaign's order; `--first ID` moves one to the front (an item that may hang is claimed early,
+while the job has wall left for the rest).
 
 TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13): LEARNED_IK_RESUME_ACROSS_COMMIT is
 reverted then (runbook, "FULLB mop-up, guarded"); this script stays as history.
@@ -30,6 +32,7 @@ def main():
     ap.add_argument("ids", help="file of item ids, one per line ('#' comments allowed)")
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--env", action="append", default=[], metavar="K=V")
+    ap.add_argument("--first", action="append", default=[], metavar="ID")
     a = ap.parse_args()
 
     for tok in a.env:
@@ -48,6 +51,10 @@ def main():
     if dup or unknown or not want:
         sys.exit(f"refusing: duplicate ids {dup}, ids not in {a.manifest} {unknown[:5]}"
                  f"{' (none given)' if not want else ''}")
+
+    if set(a.first) - set(want):
+        sys.exit(f"refusing: --first ids not in {a.ids}: {sorted(set(a.first) - set(want))}")
+    lines = [by_id[i] for i in a.first] + [ln for ln in lines if ln.split("|", 1)[0] not in a.first]
 
     keep = set(want)
     out = [f"# mop-up of {a.manifest} (sha256 {hashlib.sha256(raw).hexdigest()[:16]}): "

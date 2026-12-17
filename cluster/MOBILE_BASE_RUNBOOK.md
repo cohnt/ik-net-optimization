@@ -74,8 +74,10 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
 
 ## FULLB mop-up, guarded (Thomas 2026-12-13: "Restage with the guard. The mixing is acceptable to me.")
 
-- **Scope:** only the items FULLB's workers left dead (21 screw svgdL uniform segfaults at wave 1,
-  518 cells; re-list after wave 3). No clean-row re-run. Their written cells stay as recorded
+- **Scope:** only the items FULLB's workers left dead: 23 at 2026-12-17 14:42 (re-list after wave 3).
+  21 screw svgdL uniform segfaults (wave 1, 518 cells left); screw pose r120 facing svgdL shard1of3
+  (wave 2, status 139 after 1689 s, ~109 cells left); panda grasp none uniform svgdLC shard4of6
+  (wave 2, status 124 after 28800 s, hung before its first cell, cause unknown, 80 cells). No clean-row re-run. Their written cells stay as recorded
   (code dca68e6, no FCL guard); the rest run with both guards (svgd rows 16421f5, verification
   d27f410, merged at e559da8).
 - **TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13)** (step 7).
@@ -87,19 +89,22 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
 - **Steps, once no `mb_bench_manifest_mb_fullb` job is pending or running:**
   1. List open FULLB claims (all dead then) into an ids file; record any new deaths' END status.
   2. `python cluster/make_mopup_manifest.py cluster/manifest_mb_fullb.txt <ids> -o
-     cluster/manifest_mb_fullbm.txt --env LEARNED_IK_RESUME_ACROSS_COMMIT=1`; commit, push; run_fast.
+     cluster/manifest_mb_fullbm.txt --env LEARNED_IK_RESUME_ACROSS_COMMIT=1
+     --first mb_FULLB_panda_n6_mug_none_uniform_svgdLC_shard4of6`; commit, push; run_fast.
   3. `SC_ROOT=learned-ik-mb bash cluster/collect_results.sh --stage FULLB` (before the restage).
   4. `SC_ROOT=learned-ik-mb bash cluster/stage_code.sh`.
   5. Send the orchestrator the submission, then
-     `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=14:00:00 bash cluster/submit_bench.sh manifest_mb_fullbm.txt 2`.
-  6. Collect (`--stage FULLB`), condense, merge and summarise; check the 21 summaries carry
+     `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=14:00:00 ITEM_TIMEOUT=14400 bash cluster/submit_bench.sh manifest_mb_fullbm.txt 2`.
+  6. Collect (`--stage FULLB`), condense, merge and summarise; check the 23 summaries carry
      `metadata["resume"]` events with `commit`, `commit_from`, `records_loaded`.
   7. **Revert the opt-in** (TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13); "plan the revert"): revert 47e4cc4's
      `src/benchmark.py` and `tests/test_cell_resume.py` changes on mobile-base, run_fast, push,
      tell the orchestrator. BEFORE mobile-base next merges into main, so the opt-in never reaches
      main. `make_mopup_manifest.py` and this section stay as history.
-- **Size (21 items):** ~24 GPU-h (166 s/cell measured, ~67 s restart), ~6.3 h on 2 nodes. WALL 14 h
-  because run_items claims only with ITEM_TIMEOUT (8 h) + 300 s of wall left; a drained job exits.
+- **Size (23 items, ~707 cells):** ~26 GPU-h (166 s/cell measured on uniform, ~67 s restart), ~6.5 h on
+  2 nodes. ITEM_TIMEOUT 4 h, not the default 8 h: the longest item is ~2.2 h, and run_items claims only
+  with ITEM_TIMEOUT + 300 s of wall left, so at 8 h the last items of a 14 h job would go unclaimed if
+  the panda item hung again. A drained job exits.
 
 ## Hardware (one kind for the whole campaign)
 
