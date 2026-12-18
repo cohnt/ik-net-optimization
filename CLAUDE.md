@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 **Keep this file under 40k characters.** It is read at the start of every session. It holds the
 verdicts, rulings and traps; the mechanisms, numbers and history behind them live in
 **`docs/notes-*.md`** — **read the matching notes file before changing or re-measuring anything in that area.**
@@ -272,9 +270,9 @@ arms within a run. **The whole axis is CLOSED. Do not re-sweep it.**
 **ONE DRAKE, AND IT IS THE PIN: release 1.58.0** (Thomas, 2026-11-25; has PR 25002's NLopt options
 and #25073 `CalcRobotClearances`): CSAIL/Engaging images and `setup_supercloud.sh` use its
 tarball and published sha256 (live move: `cluster/README.md`, "Moving SuperCloud's Drake").
-`DRAKE_ENV=crc` is retired. No second install for results: a regression is reported upstream, never
-pinned around; **results never come from a non-default Drake** (Thomas, 10-20). Testing on other
-versions (e.g. chasing a Drake/FCL bug) is fine (Thomas, 12-13). `CheckNloptOptions`: nlopt only.
+A regression is reported upstream, never pinned around; **results never come from a non-default
+Drake** (Thomas, 10-20), **except NLopt rows** (12-18): 1.58.0 + NLopt wrapper fixes #25079, #25424,
+#25426, tagged as that Drake; rerun once merged if needed. Testing other versions is fine (12-13).
 
 ## AL-SVGD, the fourth method class (long form: `docs/notes-svgd.md`; evidence `docs/svgd-solver.md`)
 
