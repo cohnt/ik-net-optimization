@@ -905,8 +905,15 @@ def _warm_up_svgd_arms(arms, targets, guesses, cells, metadata):
     ## a Drake-solver run (a first-cell program per arm would be seconds of wasted setup).
     if metadata is None or metadata.get("solver") != "svgd":
         return
+    ## `cells` is None on an UNSHARDED run (`run_grid` with no `--shard`): every cell of
+    ## every target is solved, so every target is warmed at its guess 0. Before 2026-12-17
+    ## this fell back to cell (0, 0) alone, which warmed target 0 only: FULLB's two
+    ## unsharded Panda obst64 facing svgdLC items then ended all 8 cells of their short
+    ## target (50, 52: 60 of 64 spheres) `fail_reason="error"` ("no graphed step ... steps
+    ## are frozen").
     firsts = {}
-    for ti, gi in sorted(cells) if cells else [(0, 0)]:
+    every = [(ti, 0) for ti in range(len(targets))]
+    for ti, gi in sorted(cells) if cells is not None else every:
         firsts.setdefault(ti, gi)
     seconds, compiled = {}, False
     for arm in arms:

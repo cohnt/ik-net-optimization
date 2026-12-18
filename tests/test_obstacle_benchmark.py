@@ -231,7 +231,8 @@ def test_end_to_end_obstacle_solve():
 
 
 def test_svgd_warm_up_covers_every_target():
-    """`_warm_up_svgd_arms` warms the svgd step on the first cell of EVERY target in the shard,
+    """`_warm_up_svgd_arms` warms the svgd step on the first cell of EVERY target in the shard
+    (every target at guess 0 on an unsharded run),
     for every svgd arm, and skips Drake-solver runs. Stage OBSTV (2026-12-01): warming on the
     shard's first cell only left targets whose obstacle draw fell short (`short_targets`, a
     different collision structure) with no graphed step, and every one of their cells ended
@@ -258,6 +259,13 @@ def test_svgd_warm_up_covers_every_target():
     built.clear()
     _warm_up_svgd_arms([Arm("learned", make("learned", "ipopt"))], targets, guesses, cells, dict(solver="ipopt"))
     assert built == [], built
+    ## An unsharded run passes cells=None: every target, at guess 0 (FULLB 2026-12-17: the
+    ## old fallback warmed target 0 only, and a short target's cells all errored).
+    built.clear()
+    meta = dict(solver="svgd")
+    _warm_up_svgd_arms([Arm("learned", make("learned", "svgd"))], targets, guesses, None, meta)
+    assert built == [("learned", (t, 0)) for t in range(4)], built
+    assert meta["svgd_warmup_seconds"] == {"learned": 6.0}, meta
 
 
 GROUPS = {
