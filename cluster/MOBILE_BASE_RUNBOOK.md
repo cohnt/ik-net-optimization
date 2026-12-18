@@ -137,6 +137,14 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   mb_FULLGC_` from results/fullb_monitor/guard_C_default.txt), ~12 GPU-h at guarded speed. Submit only
   on the grant: `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=12:00:00 ITEM_TIMEOUT=14400 bash
   cluster/submit_bench.sh manifest_mb_fullgc.txt 4`; collect `--stage FULLGC`.
+- **FULLGC submitted** 2026-12-18 10:43, 6538707-10 (orchestrator's grant on the expired default).
+- **FULLGD** (Tommy 2026-12-18 ~11:50 via the orchestrator, "Launch/queue the optional ones"): the
+  borderline soft12 mug r120 facing svgdL row + the 64 learned AL-SVGD rows FULLB ran with < 24 clock
+  stops (24 svgdL, 40 svgdLC; the 33 svgdJ rows skipped: the guard moved no joint-space row), whole,
+  `cluster/manifest_mb_fullgd.txt`, 277 items, tag `mb_FULLGD_` (ids results/fullb_monitor/guard_D.txt).
+  <= ~40 GPU-h at FULLB's walls + warm-up; budget ~50, report past 60. Staged only after FULLGC drains
+  (never restage under live mb_ jobs): `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=16:00:00
+  ITEM_TIMEOUT=14400 bash cluster/submit_bench.sh manifest_mb_fullgd.txt 4`; collect `--stage FULLGD`.
 
 ## Hardware (one kind for the whole campaign)
 
