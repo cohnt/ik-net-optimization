@@ -285,6 +285,13 @@ class ProgramOptions:
     collision_influence_offset: float = field(default=1e-1, metadata={"help": "MinimumDistanceLowerBoundConstraint 'influence_distance_offset' (metres)"})
     collision_row_scale: float = field(default=0.1, metadata={"help": "Scaling applied to the collision constraint row and its upper bound"})
     joint_limits: bool = field(default=True, metadata={"help": "Enforce joint limits"})
+    ## Works around a bug in Drake's NLopt wrapper (1.58.0, 1.59.0 and the 2026-09-18 nightly): one
+    ## binding holding a two-sided row AND an upper-bound-only row has the upper-only row passed to
+    ## NLopt twice, same value, OPPOSITE gradients (nlopt_solver.cc, WrapConstraint: the lower-bound
+    ## copy). Under LD_AUGLAG the two penalty gradients cancel exactly. `ApplyConstraints` stacks
+    ## the collision row (-inf, scale] with the two-sided joint limits, so every NLopt run hits it.
+    ## True gives the collision row its own binding: same rows, same bounds, same feasible set.
+    separate_collision_binding: bool = field(default=False, metadata={"help": "NLopt only: give the collision row its own constraint binding, so Drake's NLopt wrapper does not duplicate it with a negated gradient"})
     ik_constraint_tol: tuple = field(default=(1e-4, 0.01), metadata={"help": "Tolerance for IK constraints: tuple of (position tol, orientation tol in radians). The orientation entry is used only by orientation_error_form='rpy_boxed'; 'rpy' pins the residual to zero"})
     orientation_error_form: str = field(default="rpy", metadata={"help": "'rpy' pins the roll-pitch-yaw residual to zero, as ../codebase's pose constraint does; 'rpy_boxed' allows +-ori_tol on each row"})
     ## Default 10 since 2026-12-08 (Thomas: "If every record run passes 10, use 10 as the default").
@@ -2012,13 +2019,16 @@ class IKFlowProgram:
             return self.frame, self.plant_context
 
 
-    def EvalAllConstraints(self, vars):
-        '''Parallelize as much of the VarsToQ as possible to shorten computation time'''
+    def EvalAllConstraints(self, vars, constraints=None):
+        '''Parallelize as much of the VarsToQ as possible to shorten computation time.
+
+        `constraints` picks a subset of the rows (`separate_collision_binding`); None is all of them.'''
+        constraints = self.constraints if constraints is None else constraints
         q, pose = self.QAndPose(vars)  ## one flow evaluation for every constraint row
-        total_length = sum(len(constraint) for constraint in self.constraints)
+        total_length = sum(len(constraint) for constraint in constraints)
         result = np.full(total_length, q[0]) ## q datatype
         idx = 0
-        for constraint in self.constraints:
+        for constraint in constraints:
             l = len(constraint)
             result[idx:idx + l] = constraint.eval_func(vars = vars, q = q, pose = pose)
             idx += l
@@ -2026,15 +2036,33 @@ class IKFlowProgram:
 
     
     def ApplyConstraints(self):
-        total_lb = np.hstack([constraint.lb for constraint in self.constraints])
-        total_ub = np.hstack([constraint.ub for constraint in self.constraints])
-        self.all_constraints = self.prog.AddConstraint(
-            func=self.EvalAllConstraints,
-            lb=total_lb,
-            ub=total_ub,
+        if not self.options.separate_collision_binding:
+            self.all_constraints = self._BindConstraints(None, "AllIKFlowConstraints")
+            return
+        if self.options.which_solver != "nlopt":
+            raise ValueError("separate_collision_binding works around a Drake NLopt wrapper bug and is "
+                             f"NLopt only; got which_solver={self.options.which_solver!r}")
+        collision = getattr(self, "collision_free_constraint", None)
+        alone = [c for c in self.constraints if c is collision]
+        rest = [c for c in self.constraints if c is not collision]
+        if rest:
+            self.all_constraints = self._BindConstraints(rest, "AllIKFlowConstraints")
+        if alone:
+            self.collision_binding = self._BindConstraints(alone, "CollisionFreeConstraint")
+
+    def _BindConstraints(self, constraints, description):
+        '''One Drake generic constraint over the rows of `constraints` (None: every row).'''
+        rows = self.constraints if constraints is None else constraints
+        func = (self.EvalAllConstraints if constraints is None
+                else lambda vars: self.EvalAllConstraints(vars, constraints))
+        binding = self.prog.AddConstraint(
+            func=func,
+            lb=np.hstack([constraint.lb for constraint in rows]),
+            ub=np.hstack([constraint.ub for constraint in rows]),
             vars=self.lumped_vars
         )
-        self.all_constraints.evaluator().set_description("AllIKFlowConstraints")
+        binding.evaluator().set_description(description)
+        return binding
 
 
     def CreateIKConstraint(self):

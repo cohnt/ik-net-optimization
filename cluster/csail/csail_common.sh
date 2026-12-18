@@ -49,18 +49,22 @@ csail_connected() {
 
 csail_tree_root() { echo "$CS_ROOT/roots/${1:?csail_tree_root <12 hex>}"; }
 
-## Partition table. NEVER the lab node: locomotion-h200 does not appear here, and vision-shared-h200 always
+## Partition table. NEVER the lab node: locomotion-h200 does not appear here, and every *-shared-h200 partition
 ## carries --exclude=tedrake-h200-1. -A/-p/-q follow the skill's table. Constraint names read from sinfo %f.
+## CSAIL RENAMED its shared GPU partitions (seen live 2026-12-11, scontrol): every vision-shared-<gpu> now exists
+## only as csail-shared-<gpu>, AllowAccounts still including locomotion and AllowQos shared-if-available (checked
+## for rtx3090 and l40s). The h200 kind's `-A locomotion` on csail-shared-h200 is NOT yet checked live: read
+## `scontrol show partition csail-shared-h200` (AllowAccounts, Nodes) before its first use.
 ##   csail_gpu_args <kind>  prints the sbatch option words for a preemptible GPU job of that GPU kind.
 csail_gpu_args() {
     local common="-q shared-if-available --requeue --open-mode=append"
     case "${1:?gpu kind}" in
-        rtx3090) echo "-A locomotion -p vision-shared-rtx3090 $common --constraint=nvidia_geforce_rtx_3090" ;;
-        rtx4090) echo "-A locomotion -p vision-shared-rtx4090 $common --constraint=nvidia_geforce_rtx_4090" ;;
-        l40s)    echo "-A locomotion -p vision-shared-l40s $common --constraint=nvidia_l40s" ;;
-        a100)    echo "-A locomotion -p vision-shared-a100 $common --constraint=nvidia_a100-sxm4-80gb" ;;
-        h200)    echo "-A locomotion -p vision-shared-h200 $common --constraint=nvidia_h200 --exclude=tedrake-h200-1" ;;
-        csail-h200) echo "-A csail -p csail-shared-h200 -q shared-if-available --requeue --open-mode=append --constraint=nvidia_h200" ;;
+        rtx3090) echo "-A locomotion -p csail-shared-rtx3090 $common --constraint=nvidia_geforce_rtx_3090" ;;
+        rtx4090) echo "-A locomotion -p csail-shared-rtx4090 $common --constraint=nvidia_geforce_rtx_4090" ;;
+        l40s)    echo "-A locomotion -p csail-shared-l40s $common --constraint=nvidia_l40s" ;;
+        a100)    echo "-A locomotion -p csail-shared-a100 $common --constraint=nvidia_a100-sxm4-80gb" ;;
+        h200)    echo "-A locomotion -p csail-shared-h200 $common --constraint=nvidia_h200 --exclude=tedrake-h200-1" ;;
+        csail-h200) echo "-A csail -p csail-shared-h200 $common --constraint=nvidia_h200 --exclude=tedrake-h200-1" ;;
         *) echo "unknown GPU kind '$1' (rtx3090 rtx4090 l40s a100 h200 csail-h200)" >&2; return 2 ;;
     esac
 }
@@ -72,8 +76,8 @@ csail_refuse_lab_node() {
             echo "REFUSING: the lab node (locomotion-h200 / locomotion-* QoS) is never used by these scripts" >&2; return 1 ;;
     esac
     case "$*" in
-        *vision-shared-h200*) case "$*" in *--exclude=tedrake-h200-1*) ;; *)
-            echo "REFUSING: vision-shared-h200 without --exclude=tedrake-h200-1" >&2; return 1 ;; esac ;;
+        *-shared-h200*) case "$*" in *--exclude=tedrake-h200-1*) ;; *)
+            echo "REFUSING: a shared h200 partition without --exclude=tedrake-h200-1" >&2; return 1 ;; esac ;;
     esac
     return 0
 }
