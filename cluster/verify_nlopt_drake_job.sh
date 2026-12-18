@@ -51,6 +51,9 @@ MISSING=$(find "$DEST" -name '*.so*' -type f -print0 | xargs -0 ldd 2>/dev/null 
 echo "ldd: every library resolves"
 
 export HOME="${TMPDIR:-/tmp}/home.vnd.$$"; mkdir -p "$HOME/.cache"
+## The caches warmed during setup, as cluster/run_items.sh links them (compute nodes have no internet;
+## the patched tree is 1.58.0's drake_models pin, so the same cache serves it).
+ln -sfn "$ROOT/home/.cache/ikflow" "$HOME/.cache/ikflow"; ln -sfn "$ROOT/home/.cache/drake" "$HOME/.cache/drake"
 export OMP_NUM_THREADS=1 TQDM_DISABLE=1 PYTHONUNBUFFERED=1 CUDA_VISIBLE_DEVICES=""
 PY="$ROOT/venv/bin/python"
 NEWPP="$DEST/lib/python3.12/site-packages"; PINPP="$ROOT/drake/lib/python3.12/site-packages"
