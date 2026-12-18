@@ -132,6 +132,11 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   facing none/obst64; 4 screw uniform svgdLC). No svgdJ row moved; soft12 uniform svgdL stays 0/48.
   On the rigid arms the uniform-start collapse of learned AL-SVGD does not survive the guard.
   6178 guarded feasible cells: max violation 1.0e-4, max |q| 6.28. Option C is Tommy's call.
+- **C default** (orchestrator's 15-min default, 2026-12-18): re-run the 23 changed rows whole,
+  `cluster/manifest_mb_fullgc.txt`, 200 items, tag `mb_FULLGC_` (built with `--retag mb_FULLB_
+  mb_FULLGC_` from results/fullb_monitor/guard_C_default.txt), ~12 GPU-h at guarded speed. Submit only
+  on the grant: `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=12:00:00 ITEM_TIMEOUT=14400 bash
+  cluster/submit_bench.sh manifest_mb_fullgc.txt 4`; collect `--stage FULLGC`.
 
 ## Hardware (one kind for the whole campaign)
 
