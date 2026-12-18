@@ -137,7 +137,12 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   mb_FULLGC_` from results/fullb_monitor/guard_C_default.txt), ~12 GPU-h at guarded speed. Submit only
   on the grant: `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=12:00:00 ITEM_TIMEOUT=14400 bash
   cluster/submit_bench.sh manifest_mb_fullgc.txt 4`; collect `--stage FULLGC`.
-- **FULLGC submitted** 2026-12-18 10:43, 6538707-10 (orchestrator's grant on the expired default).
+- **FULLGC** 2026-12-18 10:43-15:24, 6538707-10, 200/200 status 0, 34.9 GPU-h (sized ~12 from probe
+  MEDIANS; the soft12 mug facing svgdL shards ran 37-90 s/cell -- size from mean wall incl. clock
+  stops). Readout (`readout_fullg.py FULLGC`, whole rows): all 23 changed; rigid rows 0-445 -> 472-480
+  of 480, clock stops -> 0-8; soft12 mug facing svgdL none 319 -> 382, obst64 316 -> 336, still
+  clock-bound (101 / 145 stops).
+- **FULLGD submitted** 2026-12-18 15:26, 6545536-39, staged 52faf1b.
 - **FULLGD** (Tommy 2026-12-18 ~11:50 via the orchestrator, "Launch/queue the optional ones"): the
   borderline soft12 mug r120 facing svgdL row + the 64 learned AL-SVGD rows FULLB ran with < 24 clock
   stops (24 svgdL, 40 svgdLC; the 33 svgdJ rows skipped: the guard moved no joint-space row), whole,
