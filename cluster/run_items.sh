@@ -165,6 +165,24 @@ if [ -n "${MANIFEST:-}" ] && [ -f "${MANIFEST:-}" ] && grep -q -- 'svgd_collisio
 fi
 [ -f "$MANIFEST" ] || { echo "run_items.sh: no manifest at $MANIFEST (cwd $PWD)" >&2; exit 2; }
 
+## --- THE ONE EXCEPTION to the one-Drake rule (Thomas 2026-12-18; CLAUDE.md "ONE DRAKE") --------
+## NLopt rows run on v1.58.0 + drake#25079, #25424, #25426 (commit 86d0e2887a; installed beside the
+## pin by cluster/verify_nlopt_drake_job.sh). Chosen per JOB with NLOPT_DRAKE=1, never per item, and
+## refused unless every item of the manifest is an NLopt solve and the tree's stamp names that commit.
+DRAKE_DIR="$ROOT/drake"
+if [ "${NLOPT_DRAKE:-0}" = 1 ]; then
+    NLOPT_DRAKE_COMMIT="86d0e2887a17e9229460617d30165ad4e121d2f0"
+    DRAKE_DIR="$ROOT/drake-nlopt-86d0e288"
+    NON_NLOPT=$(grep -v '^#' "$MANIFEST" | grep -v -c -- '--solver nlopt' || true)
+    [ "$NON_NLOPT" = 0 ] || { echo "run_items.sh: NLOPT_DRAKE=1 but $NON_NLOPT item(s) of $MANIFEST are not --solver nlopt" >&2; exit 2; }
+    case "$(cat "$DRAKE_DIR/share/doc/drake/VERSION.TXT" 2>/dev/null)" in
+        *" $NLOPT_DRAKE_COMMIT") ;;
+        *) echo "run_items.sh: NLOPT_DRAKE=1 but $DRAKE_DIR is not commit $NLOPT_DRAKE_COMMIT" >&2; exit 2 ;;
+    esac
+elif [ "${NLOPT_DRAKE:-0}" != 0 ]; then
+    echo "run_items.sh: NLOPT_DRAKE must be 0 or 1, got '${NLOPT_DRAKE}'" >&2; exit 2
+fi
+
 MANIFEST_NAME="$(basename "$MANIFEST" .txt)"
 STATE_DIR="$STATE_ROOT/$MANIFEST_NAME"
 mkdir -p "$STATE_DIR/logs"
@@ -225,7 +243,7 @@ Worker() {
     ln -sfn "$ROOT/home/.cache/drake" "$HOME/.cache/drake" 2>/dev/null || true
 
     export LD_LIBRARY_PATH="$ROOT/sysdeps/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    export PYTHONPATH="$ROOT/drake/lib/python3.12/site-packages${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$DRAKE_DIR/lib/python3.12/site-packages${PYTHONPATH:+:$PYTHONPATH}"
     PY="${TEST_PYTHON:-$ROOT/venv/bin/python}"
     ## One thread per process: the node is filled with processes, not threads.
     export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1

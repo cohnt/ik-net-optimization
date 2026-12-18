@@ -48,11 +48,19 @@ DEP_DIRECTIVE="${DEPENDENCY:+1}"
 EXCLUDE_NODES="${EXCLUDE_NODES:-}"
 EXC_DIRECTIVE="${EXCLUDE_NODES:+1}"
 DRAKE_ENV="${DRAKE_ENV:-}"
+## NLOPT_DRAKE=1: the NLopt-rows Drake (see run_items.sh); refused here too unless every item is NLopt.
+NLOPT_DRAKE="${NLOPT_DRAKE:-0}"
+case "$NLOPT_DRAKE" in 0|1) ;; *) echo "REFUSING: NLOPT_DRAKE must be 0 or 1" >&2; exit 4 ;; esac
 [ -z "$DRAKE_ENV" ] || { echo "REFUSING: DRAKE_ENV=$DRAKE_ENV is retired (one Drake, 1.58.0); unset it" >&2; exit 4; }
 
 LOCAL="$(_sc_repo_root)/cluster/$MANIFEST"
 [ -f "$LOCAL" ] || { echo "no such local manifest: $LOCAL" >&2; exit 1; }
 echo "local:  $MANIFEST ($(grep -vc '^#' "$LOCAL") items)"
+if [ "$NLOPT_DRAKE" = 1 ]; then
+    NON_NLOPT=$(grep -v '^#' "$LOCAL" | grep -v -c -- '--solver nlopt' || true)
+    [ "$NON_NLOPT" = 0 ] || { echo "REFUSING: NLOPT_DRAKE=1 but $NON_NLOPT item(s) are not --solver nlopt" >&2; exit 4; }
+    echo "NLOPT_DRAKE=1: the NLopt-rows Drake (v1.58.0 + drake#25079/#25424/#25426)"
+fi
 
 ## The node shape follows the partition. `xeon-g6-volta`: 40 cores and both V100s, held
 ## exclusively. `xeon-p8`: 48 cores, no GPU -- for stages whose arms never touch the GPU (the
@@ -151,7 +159,7 @@ done
 ## state/ (the mkdir-based item claims) and results/ from it, and a fallback to the default
 ## tree would have two campaigns claiming items in one state directory.
 LEARNED_IK_ROOT="\$HOME/$SC_ROOT" \
-MANIFEST=cluster/$MANIFEST PROCS=$PROCS MPS=${MPS:-0} "\$HOME/$SC_ROOT/repo/cluster/run_items.sh"
+NLOPT_DRAKE=${NLOPT_DRAKE:-0} MANIFEST=cluster/$MANIFEST PROCS=$PROCS MPS=${MPS:-0} "\$HOME/$SC_ROOT/repo/cluster/run_items.sh"
 LAUNCH
 
 for i in $(seq 1 "$NJOBS"); do

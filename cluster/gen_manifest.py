@@ -4485,6 +4485,42 @@ def stage_SCREWREDO(which="SCREWREDO"):
     return items
 
 
+
+## ------------------------------------------------------------------------------ NLOPTD --
+## The record's NLopt rows re-run on the NLopt-rows Drake (Thomas 2026-12-18, CLAUDE.md "ONE DRAKE ...
+## except NLopt rows": v1.58.0 + drake#25079 / #25424 / #25426, run_items.sh NLOPT_DRAKE=1). Every item is
+## its stage REMEASURE_NLOPT twin, both arms, with only the tag changed to sc_NLOPTD_<robot>_<rung>_nlopt_
+## <row>_480_180_<start>, except the screw arm, whose learned chart is the record's current one (n6r, as
+## stage SCREWREDO). No separate_collision_binding: #25424 fixes the bug it worked around, so the program
+## is the record's. NLOPTDSMOKE: one shrunken Panda grasp item, a plumbing check of the patched Drake on a GPU.
+NLOPTD_STAGES = ("NLOPTD", "NLOPTDSMOKE")
+
+
+def stage_NLOPTD(which="NLOPTD"):
+    items = []
+    for it in stage_REMEASURE("REMEASURE_NLOPT"):
+        a = list(it["args"])
+        old = _svgd_flag(a, "--tag")
+        assert old.startswith("sc_REMEASURE_") and _svgd_flag(a, "--solver") == "nlopt", old
+        new = "sc_NLOPTD_" + old[len("sc_REMEASURE_"):]
+        if it["robot"] == SCREW_PRIMARY:
+            a[a.index("--checkpoint") + 1] = SCREWREDO_CKPT
+            new = new.replace(f"_{SCREW_PRIMARY}_n6_", f"_{SCREW_PRIMARY}_{SCREWREDO_RUNG}_", 1)
+            assert f"_{SCREWREDO_RUNG}_" in new, new
+        a[a.index("--tag") + 1] = new
+        items.append(dict(it, args=a, id=it["id"].replace(old, new, 1)))
+    if which == "NLOPTDSMOKE":
+        it = next(i for i in items if i["robot"] == "panda" and "_mugshelf_" in i["id"]
+                  and i["id"].endswith("_native_shard0of24"))
+        a = list(it["args"])
+        for k, v in (("--targets", "2"), ("--guesses", "1"), ("--wall-time", "30.0")):
+            a[a.index(k) + 1] = v
+        i = a.index("--shard"); del a[i:i + 2]
+        tag = "sc_NLOPTDSMOKE_panda_n6_nlopt_mugshelf_2_30_native"
+        a[a.index("--tag") + 1] = tag
+        items = [dict(it, args=a, id=tag, seconds=300)]
+    return items
+
 def _screwredo_selftest():
     """Every SCREWREDO item is its screw record twin with only arms, checkpoint and tag changed."""
     fails = []
@@ -7565,7 +7601,7 @@ def main():
                                  "CVAE", "CVAE_SVGD", "CVAESMOKE", "CVAESMOKE_SVGD",
                                  "CVAEF", "CVAEF_SVGD", "OBST", "OBSTV", "OBSTV64R", "OBSTV64RF", "PILLAR",
                                  "OBSTC", "PILLARC", "CUSPOBST", "CUSPR120",
-                                 "SCREWREDO", "SCREWREDO_NLOPT", "SCREWREDO_SVGD",
+                                 "SCREWREDO", "SCREWREDO_NLOPT", "SCREWREDO_SVGD", "NLOPTD", "NLOPTDSMOKE",
                                  "A", "B", "B2", "B3",
                                    "C", "D", "Dbase", "E", "F", "F2", "F3", "G", "H", "FIN"])
     p.add_argument("--settings", default=None,
@@ -7742,6 +7778,7 @@ def main():
              ## The chart ablation takes no grid arguments: it IS the record's shape.
              **{s: (lambda s=s: stage_CVAE(s)) for s in CVAE_STAGES + CVAEF_STAGES},
              **{s: (lambda s=s: stage_SCREWREDO(s)) for s in SCREWREDO_STAGES},
+             **{s: (lambda s=s: stage_NLOPTD(s)) for s in NLOPTD_STAGES},
              "GVSJS": lambda: stage_GVSJS(args.wall_time, args.targets,
                                           args.guesses, args.shards,
                                           only=args.rungs, **sv),
