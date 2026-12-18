@@ -123,6 +123,15 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
 - **Submit:** `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=24:00:00 ITEM_TIMEOUT=14400 bash
   cluster/submit_bench.sh manifest_mb_fullg.txt 4`. Upper bound at FULLB's walls ~120 GPU-h
   (B 114); report to the orchestrator if B passes 150 GPU-h.
+- **Ran** 6533717-20, 2026-12-17 23:48 to 12-18 10:22, 137/137 status 0, 82.9 GPU-h. Collected
+  `--stage FULLG` (8 rows merged) and `--stage FULLGP` (probes stay in staging, unmerged by design).
+- **Readout** (`results/fullb_monitor/readout_fullg.py`; identical cells, grid_hash and scene checked;
+  changed = exact McNemar p < 0.05): A 6/6 changed (screw uniform svgdL 50-161 -> 479-480 of 480,
+  clock stops 319-430 -> 0-1); the 2 Panda rows 472 -> 472. B: 23 of 75 changed, all upward (19
+  svgdL: every cusp7/iiwa uniform row, Panda pose uniform, screw pose facing none/obst64, soft12 mug
+  facing none/obst64; 4 screw uniform svgdLC). No svgdJ row moved; soft12 uniform svgdL stays 0/48.
+  On the rigid arms the uniform-start collapse of learned AL-SVGD does not survive the guard.
+  6178 guarded feasible cells: max violation 1.0e-4, max |q| 6.28. Option C is Tommy's call.
 
 ## Hardware (one kind for the whole campaign)
 
