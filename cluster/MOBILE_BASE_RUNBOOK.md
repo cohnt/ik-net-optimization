@@ -106,6 +106,24 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   with ITEM_TIMEOUT + 300 s of wall left, so at 8 h the last items of a 14 h job would go unclaimed if
   the panda item hung again. A drained job exits.
 
+## FULLB guard re-run (FULLG + probe FULLGP; Tommy 2026-12-17, via learned-ik-orchestrator)
+
+- **Why:** the mop-up showed the FCL guard is NOT inert on screw uniform learned AL-SVGD: old cells
+  (dca68e6, unguarded) 0/2362 feasible, all clock-stopped, the swarm redrawn every iteration; new
+  cells (01c46f7, guarded) 518/518 feasible at ~1.3 s. The 6 merged rows mix both and are void.
+- **`cluster/manifest_mb_fullg.txt`**, 137 items, no cross-commit resume, at 27bfa86 or later:
+  - the 2 unsharded Panda obst64 facing svgdLC items, whole (their short target errored at FULLB:
+    the warm-up gap fixed in 27bfa86), tag `mb_FULLG_`;
+  - A: the 6 screw uniform svgdL rows, every shard, tag `mb_FULLG_` (replace FULLB's rows);
+  - B: one shard (`--shard 0/10`: targets 0, 10, ..., 50, 48 cells) of each other AL-SVGD row with
+    >= 24 clock stops at FULLB (75 rows), tag `mb_FULLGP_`, to compare with FULLB's cells on the
+    same targets. Whether to re-run more (option C) is Tommy's call after this readout.
+  - Built with `make_mopup_manifest.py --retag mb_FULLB_ mb_FULLG_|mb_FULLGP_ [--reshard 0/10]`
+    from ids in results/fullb_monitor/guard_{A_P,B}.txt (two runs, concatenated).
+- **Submit:** `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=24:00:00 ITEM_TIMEOUT=14400 bash
+  cluster/submit_bench.sh manifest_mb_fullg.txt 4`. Upper bound at FULLB's walls ~120 GPU-h
+  (B 114); report to the orchestrator if B passes 150 GPU-h.
+
 ## Hardware (one kind for the whole campaign)
 
 - `GPU=rtx3090`: on CSAIL, the `torralba-3090-{1,2,3}` nodes. `EXCLUDE_NODES` the `improbablex001-004`

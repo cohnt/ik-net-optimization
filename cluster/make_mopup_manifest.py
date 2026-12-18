@@ -11,6 +11,12 @@ appends `K=V` tokens to each item's env field (run_items.sh word-splits it). Ite
 campaign's order; `--first ID` moves one to the front (an item that may hang is claimed early,
 while the job has wall left for the rest).
 
+`--retag OLD NEW` replaces the prefix OLD of every id and of its `--tag` value with NEW, so the
+items write to NEW result directories and resume nothing of OLD's (FULLB's guarded re-run,
+Thomas 2026-12-17: tag mb_FULLG_). `--reshard K/N` sets each item's `--shard K/N` (replacing
+its own, or adding one to an unsharded item) and its id suffix: one fixed subset of cells
+(targets with t % N == K) per row (the guard probe mb_FULLGP_ uses 0/10).
+
 TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13): LEARNED_IK_RESUME_ACROSS_COMMIT is
 reverted then (runbook, "FULLB mop-up, guarded"); this script stays as history.
 
@@ -33,6 +39,8 @@ def main():
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--env", action="append", default=[], metavar="K=V")
     ap.add_argument("--first", action="append", default=[], metavar="ID")
+    ap.add_argument("--retag", nargs=2, metavar=("OLD", "NEW"))
+    ap.add_argument("--reshard", metavar="K/N")
     a = ap.parse_args()
 
     for tok in a.env:
@@ -65,10 +73,40 @@ def main():
         if iid not in keep:
             continue
         toks = ([] if envs == "-" else envs.split()) + a.env
+        if a.retag or a.reshard:
+            iid, rest = retarget(iid, rest, a.retag, a.reshard)
         out.append("|".join([iid, " ".join(toks) or "-", rest]))
+    ids = [ln.split("|", 1)[0] for ln in out[2:]]
+    if len(set(ids)) != len(ids):
+        sys.exit("refusing: --retag/--reshard made duplicate ids")
     with open(a.out, "w") as fh:
         fh.write("\n".join(out) + "\n")
     print(f"wrote {a.out}: {len(out) - 2} item(s)")
+
+
+def retarget(iid, rest, retag, reshard):
+    """`(id, rest)` of one item under `--retag OLD NEW` and `--reshard K/N`."""
+    script, args = rest.split("|", 1)
+    toks = args.split()
+    if "--tag" not in toks:
+        sys.exit(f"refusing: {iid} has no --tag")
+    t = toks.index("--tag") + 1
+    if retag:
+        old, new = retag
+        if not (iid.startswith(old) and toks[t].startswith(old)):
+            sys.exit(f"refusing: {iid} / --tag {toks[t]} do not start with {old!r}")
+        toks[t] = new + toks[t][len(old):]
+        iid = new + iid[len(old):]
+    if reshard:
+        m = re.fullmatch(r"(\d+)/(\d+)", reshard)
+        if not m or not int(m.group(1)) < int(m.group(2)):
+            sys.exit(f"--reshard {reshard!r}: expected K/N with K < N")
+        if "--shard" in toks:
+            toks[toks.index("--shard") + 1] = reshard
+        else:
+            toks += ["--shard", reshard]
+        iid = f"{toks[t]}_shard{m.group(1)}of{m.group(2)}"
+    return iid, script + "|" + " ".join(toks)
 
 
 if __name__ == "__main__":
