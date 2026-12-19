@@ -142,7 +142,15 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   stops). Readout (`readout_fullg.py FULLGC`, whole rows): all 23 changed; rigid rows 0-445 -> 472-480
   of 480, clock stops -> 0-8; soft12 mug facing svgdL none 319 -> 382, obst64 316 -> 336, still
   clock-bound (101 / 145 stops).
-- **FULLGD submitted** 2026-12-18 15:26, 6545536-39, staged 52faf1b.
+- **FULLGD** 2026-12-18 15:26 (ran 16:24-23:17), 6545536-39, staged 52faf1b, 277/277 status 0,
+  52.2 GPU-h -- mostly a fixed ~8 min/item of compile, graph capture and warm-up; cells ~1-2 s.
+  Readout (`readout_fullg.py FULLGD`): 3 of 65 rows changed, all upward (cusp7 mug r120 uniform
+  svgdLC 466 -> 478, Panda pose obst64 facing svgdL 464 -> 472, screw pose none uniform svgdLC
+  470 -> 480); the borderline soft12 mug r120 facing svgdL 439 -> 443 n.s.
+- **State after the guard re-runs** (170 GPU-h): 96 learned AL-SVGD rows at guarded code (FULLG 8,
+  FULLGC 23, FULLGD 65); the 27 svgdJ rows and 25 probe-unchanged learned rows (mostly soft12, Panda
+  svgdLC) stay FULLB's (unguarded; mixing accepted by Tommy). Trash entries
+  _condensed-20261218-{102357,152814,231948} await a check. 47e4cc4's revert is Tommy's call.
 - **FULLGD** (Tommy 2026-12-18 ~11:50 via the orchestrator, "Launch/queue the optional ones"): the
   borderline soft12 mug r120 facing svgdL row + the 64 learned AL-SVGD rows FULLB ran with < 24 clock
   stops (24 svgdL, 40 svgdLC; the 33 svgdJ rows skipped: the guard moved no joint-space row), whole,
