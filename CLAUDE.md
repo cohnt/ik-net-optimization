@@ -490,5 +490,5 @@ session gaps are deliberate, never diagnosed.
   1.12 m length scale). Never tried.
 - **Least-squares domain extension** (Thomas's unreleased IFT-IK paper): deferred, belongs here.
 - **A harder problem formulation** beyond the hardened scene — his idea, his call. **Mobile base**
-  (branch `mobile-base`, pilot 2026-11-29): harder; learned + AL-SVGD stays at or near 64/64 on
-  rigid-arm facing starts, collapses on far base starts (clock stops). `docs/notes-mobile-base.md`.
+  (branch `mobile-base`): learned AL-SVGD's far-start collapse was the unguarded FCL path; guarded,
+  rigid arms ~472-480/480 (2026-12-18). Runbook `cluster/MOBILE_BASE_RUNBOOK.md`.
