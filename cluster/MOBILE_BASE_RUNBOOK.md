@@ -152,6 +152,13 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   FULLGC 23, FULLGD 65); the 27 svgdJ rows and 25 probe-unchanged learned rows (mostly soft12, Panda
   svgdLC) stay FULLB's (unguarded; mixing accepted by Tommy). Trash entries
   _condensed-20261218-{102357,152814,231948} await a check. 47e4cc4's revert DONE 2026-12-21.
+- **Closed 2026-12-21** (Tommy): merged into main; worktree removed (branch kept). SuperCloud
+  `~/learned-ik-mb` DELETED (cleanup job 6574283) after inventory job 6574180
+  (`cluster/inventory_tree_job.sh`) showed nothing would be lost: 5,429 files held identically,
+  every record of its 1,851 shard summaries held in merged runs, and the 4,394 files held nowhere
+  else (worker logs, sentinels, claims, job logs, prepare.json, the uncollected SMOKEB/SCSMOKE
+  runs; 90 MB) copied to `results/_supercloud_mb/tree/` with the listing (`listing.tsv`),
+  hash-verified. Not copied: 8 generated `_bench_launch_*.sh` (code) and 4 symlinks.
 - **FULLGD** (Tommy 2026-12-18 ~11:50 via the orchestrator, "Launch/queue the optional ones"): the
   borderline soft12 mug r120 facing svgdL row + the 64 learned AL-SVGD rows FULLB ran with < 24 clock
   stops (24 svgdL, 40 svgdLC; the 33 svgdJ rows skipped: the guard moved no joint-space row), whole,
