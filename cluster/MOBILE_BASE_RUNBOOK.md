@@ -80,7 +80,8 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
   (wave 2, status 124 after 28800 s, hung before its first cell, cause unknown, 80 cells). No clean-row re-run. Their written cells stay as recorded
   (code dca68e6, no FCL guard); the rest run with both guards (svgd rows 16421f5, verification
   d27f410, merged at e559da8).
-- **TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13)** (step 7).
+- **The opt-in is REVERTED (2026-12-21, step 7):** `LEARNED_IK_RESUME_ACROSS_COMMIT` no longer exists; a
+  resume at another commit refuses again. This section is history.
 - **Why a mop-up manifest:** each cells JSONL's header records the commit, and a resume at another
   commit refuses. The mop-up items carry `LEARNED_IK_RESUME_ACROSS_COMMIT=1` (src/benchmark.py),
   which admits a commit change and nothing else and logs `commit` / `commit_from` in
@@ -97,7 +98,7 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
      `SC_ROOT=learned-ik-mb PROCS=2 MPS=0 WALL=14:00:00 ITEM_TIMEOUT=14400 bash cluster/submit_bench.sh manifest_mb_fullbm.txt 2`.
   6. Collect (`--stage FULLB`), condense, merge and summarise; check the 23 summaries carry
      `metadata["resume"]` events with `commit`, `commit_from`, `records_loaded`.
-  7. **Revert the opt-in** (TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13); "plan the revert"): revert 47e4cc4's
+  7. **Revert the opt-in** (DONE 2026-12-21, before the merge into main): revert 47e4cc4's
      `src/benchmark.py` and `tests/test_cell_resume.py` changes on mobile-base, run_fast, push,
      tell the orchestrator. BEFORE mobile-base next merges into main, so the opt-in never reaches
      main. `make_mopup_manifest.py` and this section stay as history.
@@ -150,7 +151,7 @@ Design and rulings: `docs/notes-mobile-base.md`. Cluster ops: `cluster/CSAIL_RUN
 - **State after the guard re-runs** (170 GPU-h): 96 learned AL-SVGD rows at guarded code (FULLG 8,
   FULLGC 23, FULLGD 65); the 27 svgdJ rows and 25 probe-unchanged learned rows (mostly soft12, Panda
   svgdLC) stay FULLB's (unguarded; mixing accepted by Tommy). Trash entries
-  _condensed-20261218-{102357,152814,231948} await a check. 47e4cc4's revert is Tommy's call.
+  _condensed-20261218-{102357,152814,231948} await a check. 47e4cc4's revert DONE 2026-12-21.
 - **FULLGD** (Tommy 2026-12-18 ~11:50 via the orchestrator, "Launch/queue the optional ones"): the
   borderline soft12 mug r120 facing svgdL row + the 64 learned AL-SVGD rows FULLB ran with < 24 clock
   stops (24 svgdL, 40 svgdLC; the 33 svgdJ rows skipped: the guard moved no joint-space row), whole,

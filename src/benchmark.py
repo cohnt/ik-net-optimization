@@ -951,13 +951,6 @@ def _warm_up_svgd_arms(arms, targets, guesses, cells, metadata):
 ## Without them a run behaves as before, except that the JSONL is always written.
 
 RESUME_ENV = "LEARNED_IK_RESUME"
-## TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20; Thomas 2026-12-13): this opt-in, the CellLog branch and test_cell_resume's check.
-## Opt-in, per item (a manifest env field): a resume may continue a JSONL written at ANOTHER
-## commit. Every other header key must still match. The FULLB mop-up's guarded restage
-## (Thomas 2026-12-13: "Restage with the guard. The mixing is acceptable to me.") is the use;
-## the resume event records `commit` and `commit_from`, so which cells came from which code
-## stays readable from `metadata["resume"]` (records_loaded = the cells written before it).
-RESUME_ACROSS_COMMIT_ENV = "LEARNED_IK_RESUME_ACROSS_COMMIT"
 WATCH_ENV = "LEARNED_IK_WATCH_DIR"
 OVERRUN_ENV = "LEARNED_IK_OVERRUN_FACTOR"
 OVERRUN_FACTOR_DEFAULT = 1.5
@@ -1022,10 +1015,8 @@ class CellLog:
     and a result directory keeps the file count it had (cluster/README.md, the file-count policy).
     """
 
-    def __init__(self, path, header, resume, across_commit=False):
+    def __init__(self, path, header, resume):
         self.path = path
-        self.across_commit = across_commit
-        self.commit_from = None     # the JSONL's commit, when a resume crossed a commit change
         self.records = {}
         self.metadata = {}
         self._written_metadata = None
@@ -1050,11 +1041,9 @@ class CellLog:
                 fh.truncate(good)
         lines = data[:good].decode().splitlines()
         first = json.loads(lines[0]).get("header") if lines else None
-        diff = sorted(k for k in set(first or {}) | set(header)
-                      if (first or {}).get(k) != header.get(k))
-        if self.across_commit and diff == ["commit"]:     # TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20)
-            self.commit_from, diff = first.get("commit"), []
-        if diff:
+        if first != header:
+            diff = sorted(k for k in set(first or {}) | set(header)
+                          if (first or {}).get(k) != header.get(k))
             raise SystemExit(f"benchmark: {path} records a different run (differs in {diff}); "
                              f"refusing to resume. Move it aside to start afresh.")
         for line in lines[1:]:
@@ -1306,8 +1295,7 @@ def run_grid(arms, targets, guesses, task_gate, log_dir, out_path, tol,
 
     resume = os.environ.get(RESUME_ENV) == "1"
     cell_log = CellLog(out_path + ".cells.jsonl",
-                       _cell_log_header(arms, metadata, n_targets, n_guesses), resume,
-                       across_commit=os.environ.get(RESUME_ACROSS_COMMIT_ENV) == "1")
+                       _cell_log_header(arms, metadata, n_targets, n_guesses), resume)
     killed = watch.killed() if watch is not None else None
     if killed is not None and (not cell_log.loaded or (
             killed["arm"], killed["target"], killed["guess"]) in cell_log.records):
@@ -1325,8 +1313,6 @@ def run_grid(arms, targets, guesses, task_gate, log_dir, out_path, tol,
                                   if killed is not None else None))
         if "svgd_warmup_seconds" in metadata:
             event["svgd_warmup_seconds"] = metadata["svgd_warmup_seconds"]
-        if cell_log.commit_from is not None:        # TODO(revert after the FULLB mop-up is collected and summarised, ~Dec 20)
-            event.update(commit=_code_commit(), commit_from=cell_log.commit_from)
         metadata.update(cell_log.metadata)          # the first programs' values, as recorded
         metadata["resume"] = list(metadata.get("resume", [])) + [event]
         cell_log.note_metadata(metadata)
