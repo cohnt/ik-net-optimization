@@ -8,6 +8,17 @@ refused. The fixed-base record is never paired with these rows (a different scen
 marginally, by hand, from docs/svgd-2x2-tables.md.
 
     python scripts/report_mobile.py --prefix mb_PILOT_
+    python scripts/report_mobile.py --prefix mb_FULLB_      # option B: levels none / obst64 / r120, the C arm
+
+Rows are (robot, task, level, base rule); the level is `none`, `obst<n>` (per-target spheres) or the
+pillar rung (`r120`), read from the run's metadata. The C arm (learned + AL-SVGD with
+`svgd_runaway_check` step / step_fused) is its own combination, `C`.
+
+Verdicts follow scripts/report_obstacles.py, so the mobile and fixed-base tables read alike: a run
+with >= 24 cells at a budget, or any error cell, carries NO VERDICT; a CLOCK-BOUND run (>= 24 clock
+stops, < 24 iteration-budget stops, no error cell) that LOSES at p < 0.05 to an unflagged arm with at
+most half its mean wall gives the winner a verdict "in aggregate" (Thomas, 2026-12-09: a guiding
+principle -- the reader still checks the premise of no bugs and fair engineering).
 
 Columns per row:
   success     feasible cells / cells for each combination, `P` the proposed (learned + AL-SVGD);
@@ -34,11 +45,29 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from report_time_matched import portfolio_stats                            # noqa: E402
+from report_obstacles import (NO_VERDICT_CELLS, aggregate_verdict, budget_split,  # noqa: E402
+                              cells_at_budget)
+from report_svgd_2x2 import wall as clamped_wall                               # noqa: E402
 
-COMBOS = (("learned", "svgd"), ("learned", "ipopt"), ("numerical", "svgd"),
-          ("numerical", "ipopt"))
-NAMES = {("learned", "svgd"): "P  L+SVGD", ("learned", "ipopt"): "A  L+IPOPT",
-         ("numerical", "svgd"): "B  J+SVGD", ("numerical", "ipopt"): "J  J+IPOPT"}
+COMBOS = (("learned", "svgd", ""), ("learned", "svgd", "C"), ("learned", "ipopt", ""),
+          ("numerical", "svgd", ""), ("numerical", "ipopt", ""))
+NAMES = {("learned", "svgd", ""): "P  L+SVGD", ("learned", "svgd", "C"): "C  L+SVGD+C",
+         ("learned", "ipopt", ""): "A  L+IPOPT", ("numerical", "svgd", ""): "B  J+SVGD",
+         ("numerical", "ipopt", ""): "J  J+IPOPT"}
+OPTIONAL = {("learned", "svgd", "C")}       # the pilot has no C arm
+
+
+def level_of(m):
+    """`none`, `obst<n>` or the pillar rung (`r120`) from a run's metadata."""
+    mode = m.get("scene_mode") or "mobile"
+    if "pillars_" in mode:
+        return mode.split("pillars_", 1)[1]
+    ob = m.get("obstacles") or {}
+    return f"obst{ob['n']}" if ob.get("family") == "per_target" else "none"
+
+
+def variant_of(m):
+    return "C" if (m.get("overrides") or {}).get("svgd_runaway_check") in ("step", "step_fused") else ""
 
 
 def load(root, prefix):
@@ -52,12 +81,12 @@ def load(root, prefix):
         m = s["metadata"]
         if not m.get("mobile_base"):
             continue
-        key = (m.get("robot"), m["task"], m["base_start"])
+        key = (m.get("robot"), m["task"], level_of(m), m["base_start"])
         for arm, recs in s["records"].items():
             for r in recs:
                 r.setdefault("target", r.get("target_index"))
                 r.setdefault("guess", r.get("guess_index"))
-            combo = (arm, m["solver"])
+            combo = (arm, m["solver"], variant_of(m))
             if combo in rows.setdefault(key, {}):
                 raise SystemExit(f"refused: two runs for {key} {combo}")
             rows[key][combo] = (recs, m.get("grid_hash"), m.get("scene_fingerprint"))
@@ -88,9 +117,29 @@ def shared_cost_ratio(P, X):
 
 
 def stops(recs):
-    return sum(bool(r.get("timed_out")) or bool(r.get("hit_iteration_cap"))
-               or (r.get("svgd") or {}).get("stop_reason") in ("wall_clock", "step_cap")
-               for r in recs)
+    return cells_at_budget(recs)
+
+
+def flags(recs):
+    """(flagged, clock_bound) as scripts/report_obstacles.py decides them."""
+    err = sum(r.get("fail_reason") == "error" for r in recs)
+    clock, itb = budget_split(recs)
+    return (cells_at_budget(recs) >= NO_VERDICT_CELLS or err > 0,
+            clock >= NO_VERDICT_CELLS and itb < NO_VERDICT_CELLS and err == 0)
+
+
+def verdict_text(P, X, name, a, b, p):
+    """The comparison's word: P / the other / tie, `no verdict`, or the aggregate verdict."""
+    fp, cp = flags(P)
+    fx, cx = flags(X)
+    if not (fp or fx):
+        return "P" if (p < 0.05 and a > b) else (name if (p < 0.05 and b > a) else "tie")
+    an = dict(flag={"P": fp, name: fx}, clock_bound={"P": cp, name: cx},
+              wall={"P": clamped_wall(P), name: clamped_wall(X)})
+    g = aggregate_verdict(an, "P", name, a, b, p, "P", name)
+    if g is None:
+        return "no verdict"
+    return f"{g['word']} in aggregate ({g['loser']} clock-bound, wall {g['wall_ratio']:.1f}x)"
 
 
 def main():
@@ -104,15 +153,15 @@ def main():
     rng = np.random.default_rng(0)
     for key in sorted(rows, key=lambda k: tuple(str(x) for x in k)):
         runs = rows[key]
-        missing = [c for c in COMBOS if c not in runs]
+        missing = [c for c in COMBOS if c not in runs and c not in OPTIONAL]
         hashes = {v[1] for v in runs.values()}
         fps = {v[2] for v in runs.values()}
-        print(f"\n== {key[0]} {key[1]} base={key[2]}"
+        print(f"\n== {key[0]} {key[1]} {key[2]} base={key[3]}"
               + (f"  (missing {missing})" if missing else ""))
         if len(hashes) != 1 or len(fps) != 1:
             print(f"   REFUSED: grid hashes {hashes}, scene fingerprints {fps}")
             continue
-        P = runs.get(("learned", "svgd"), (None,))[0]
+        P = runs.get(("learned", "svgd", ""), (None,))[0]
         for combo in COMBOS:
             if combo not in runs:
                 continue
@@ -120,13 +169,14 @@ def main():
             n_ok = sum(bool(r["feasible"]) for r in recs)
             wall = np.mean([min(r["wall_time"], args.cap) for r in recs])
             line = f"   {NAMES[combo]:<11} {n_ok:>4}/{len(recs):<4} wall {wall:7.2f}s  stops {stops(recs):>3}"
-            if P is not None and combo != ("learned", "svgd"):
+            if P is not None and combo != ("learned", "svgd", ""):
                 a, b, p = mcnemar(P, recs)
                 ratio, n_sh = shared_cost_ratio(P, recs)
                 line += (f"  McNemar P-only {a:>3} other-only {b:>3} p={p:.3g}"
+                         f" [{verdict_text(P, recs, NAMES[combo].split()[0], a, b, p)}]"
                          f"  cost/P {('%.2f' % ratio) if ratio else 'N/A'} (n={n_sh})")
-            if combo[0] == "learned" and ("numerical", combo[1]) in runs:
-                tm = portfolio_stats(recs, runs[("numerical", combo[1])][0], args.n_perm, rng,
+            if combo[0] == "learned" and ("numerical", combo[1], "") in runs:
+                tm = portfolio_stats(recs, runs[("numerical", combo[1], "")][0], args.n_perm, rng,
                                      cap=args.cap)
                 line += f"  matched J {tm['J_match']:.3f} (starved {tm['starved']:.2f})"
             if combo[0] == "learned":

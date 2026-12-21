@@ -10,7 +10,7 @@ and ask Thomas.** The SuperCloud flow (`cluster/README.md`) is the model: same s
 - **All traffic goes through the skill's `cs_run` / `cs_rsync` over the existing connection** (`CS_DEST` from
   `~/.claude/csail-cluster.local.md`). Nothing here opens a login, uses bare ssh/scp/rsync, or touches a compute
   node. `cs_status` failing is a STOP: a login is Thomas's act, with Duo. Never retry one.
-- **Never the lab node.** `locomotion-h200` / `tedrake-h200-1` never appear as a target; `vision-shared-h200` always
+- **Never the lab node.** `locomotion-h200` / `tedrake-h200-1` never appear as a target; every `*-shared-h200` always
   carries `--exclude=tedrake-h200-1` (`csail_refuse_lab_node` enforces it; a test pins it).
 - Variables go in front of `sbatch`, **never `--export`** (root cancels the job). Jobs run from `/data` with absolute
   `--output/--error`. Job names are `lik_*`, unique per submission; after an sbatch error check
@@ -74,7 +74,7 @@ bash cluster/csail/collect.sh [<c12>]                      # data only, into res
 ```
 
 - **`GPU` is required and pins the hardware**: `rtx3090 rtx4090 l40s a100 h200 csail-h200` set the partition
-  (`vision-shared-<gpu>` with `-A locomotion`, or `-A csail -p csail-shared-h200`), `-q shared-if-available --requeue
+  (`csail-shared-<gpu>` with `-A locomotion` -- CSAIL renamed every `vision-shared-<gpu>` to `csail-shared-<gpu>` by 2026-12-11 -- or `-A csail -p csail-shared-h200`), `-q shared-if-available --requeue
   --open-mode=append`, the `--constraint` (`nvidia_l40s`, `nvidia_a100-sxm4-80gb`, ...), and `EXPECT_GPU`, which each
   job checks against `nvidia-smi` (fail closed). **A campaign never mixes GPU types**: the first submission writes
   `state/<manifest>/HARDWARE`, a later one with another kind is refused. Every arm of a comparison runs in the SAME
