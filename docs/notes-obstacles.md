@@ -256,6 +256,24 @@ before any solve. **Never re-ladder, never select a rung, and report every rung.
   - 3 stay `no verdict`: PILLAR r120 grasp L+IPOPT v JS+IPOPT on Panda, iiwa and screw, where
     the clock-bound arm (L+IPOPT) is the winner.
 
+## OBSTP: the paired-start twins (SuperCloud volta, 2026-12-22/23)
+
+Stage OBSTP (Tommy 2026-12-21: "launch") re-ran the LEARNED arms of OBSTV, PILLAR, CUSPOBST and
+CUSPR120 from the paired start (`cluster/gen_paired_manifest.py`; 2880 items, 4 volta jobs
+6577265/66/67/69, PROCS=2 MPS=0, ~28.5 h each, all COMPLETED 2026-12-23 10:29-10:37). Joint space is
+not re-run: its two protocols coincide, so the JS corners are the native runs'. Tables
+`docs/obstacle-tables-paired.md` (`python scripts/report_obstacles.py --start paired --family OBSTV
+--family PILLAR --write docs/obstacle-tables-paired.md`); every twin passed the pairing check
+against its native runs (grid, scene fingerprint, cell set), none missing.
+
+Numbers only: L+SVGD (proposed) is 480/480 on every row and rung of both families from the paired
+start (native: all but Panda pose r120, 471). L+IPOPT drops from native on most rows, most on pose
+(e.g. Panda pose rung 0: 395 paired v 458 native). Verdict tally, paired (native): proposed v A
+75 proposed incl. 11 in aggregate, 4 tie (64 incl. 3, 26 tie); proposed v B and v base unchanged
+(never a corner win); L+IPOPT v JS+IPOPT 69 learned, 10 tie, 11 no verdict (83 incl. 1, 4 tie, 3 no
+verdict); no comparison goes to a corner or to JS under either start. PILLAR rung 000 is OBSTV
+rung 0's scene, so it is counted in both tallies.
+
 ## Pillars on a moving base: what the rule would need
 
 - **The rule has no anchor there.** Each pillar sits on the segment from the fixed base (the world

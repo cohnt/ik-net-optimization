@@ -292,6 +292,41 @@ def checks_reporter():
               == "sc_PILLAR000_panda_n6_ipopt_mugshelf_480_180_native")
 
 
+
+def checks_paired_start():
+    """--start paired: learned corners from the `_paired` twins, JS corners from the native runs."""
+    with tempfile.TemporaryDirectory() as root:
+        _row(root, "sc_OBSTV8_", grid="g8", fp="f8", p=range(0, 18), a=range(6, 22), base=range(0, 4))
+        k = dict(grid="g8", fp="f8")
+        _write(root, RO.tag_of("sc_OBSTV8_", "iiwa", "n4", "mugshelf", "svgd", start="paired"),
+               {"learned": _recs(set(range(0, 20)))}, **k)
+        _write(root, RO.tag_of("sc_OBSTV8_", "iiwa", "n4", "mugshelf", "ipopt", start="paired"),
+               {"learned": _recs(set(range(10, 22)), cost=2.0)}, **k)
+        check("paired tags: learned kinds take _paired, JS kinds stay _native",
+              RO.tag_of("x_", "iiwa", "n4", "mugshelf", "ipopt", start="paired").endswith("_480_180_paired")
+              and RO.tag_of("x_", "iiwa", "n4", "mugshelf", "svgd", start="paired").endswith("_paired_pin4")
+              and RO.tag_of("x_", "iiwa", "n4", "mugshelf", "ipoptjs", start="paired").endswith("_native")
+              and RO.tag_of("x_", "iiwa", "n4", "mugshelf", "svgdkq", start="paired").endswith("_native_pin4kq"))
+        rc, out, err = _main(root, "--family", "OBSTV", "--start", "paired")
+        try:
+            RO.START = "paired"
+            s = RO.build(root, ["OBSTV"], 50, 0)["OBSTV"][("iiwa", "mugshelf")]["8"]["an"]["succ"]
+        finally:
+            RO.START = "native"
+        check("paired: L+SVGD and L+IPOPT read from the twins, JS+SVGD and JS+IPOPT from the native runs",
+              rc == 0 and s == {"L+SVGD": 20, "JS+SVGD": 10, "L+IPOPT": 12, "JS+IPOPT": 4}
+              and "iiwa grasp paired" in out and "Paired start" in out, (rc, s, err))
+        rc, out, err = _main(root, "--family", "OBSTV")
+        check("native (the default) is untouched by the twins on disk",
+              rc == 0 and "iiwa grasp native" in out
+              and RO.build(root, ["OBSTV"], 50, 0)["OBSTV"][("iiwa", "mugshelf")]["8"]["an"]["succ"]
+              == {"L+SVGD": 18, "JS+SVGD": 10, "L+IPOPT": 16, "JS+IPOPT": 4})
+        _write(root, RO.tag_of("sc_OBSTV8_", "iiwa", "n4", "mugshelf", "ipopt", start="paired"),
+               {"learned": _recs(set(range(10, 22)))}, grid="gX", fp="f8")
+        rc, out, err = _main(root, "--family", "OBSTV", "--start", "paired")
+        check("paired: a twin on another grid than the native runs is refused", rc == 2 and "grid_hash" in err,
+              (rc, err))
+
 def _parse(path):
     items = {}
     with open(path) as fh:
@@ -519,7 +554,7 @@ def checks_rerun_manifests():
           and all(i.startswith("sc_OBSTV64_") and "_svgd_" in i for i in listed), len(listed))
 
 
-GROUPS = {"fast": [checks_reporter, checks_manifests, checks_rerun_manifests,
+GROUPS = {"fast": [checks_reporter, checks_paired_start, checks_manifests, checks_rerun_manifests,
                    checks_cusp_reporter, checks_cusp_manifests]}
 
 
