@@ -68,8 +68,7 @@ N_SWEEP = 64
 #: and `off` at T = 1 is the only step). The
 #: defaults moved to c x z + rho 1e5 + H / T + the native-draw paired swarm on 2026-10-12, and
 #: `cz` is learned-only, so every solve here names the old pin explicitly: what each test pins
-#: is unchanged, and tests/test_svgd_pin_and_gate.py holds the old pin to the pre-change solver
-#: bit for bit and exercises the new one.
+#: is unchanged, and tests/test_svgd_pin_and_gate.py exercises the new one.
 LEGACY_PIN = dict(svgd_kernel="q", svgd_rho=1000.0, svgd_paired_init="jitter")
 CONFIGS = [
     ("al_svgd N=1 kernel=q", dict(svgd_n=1, svgd_kernel="q")),
