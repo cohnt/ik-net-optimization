@@ -396,10 +396,8 @@ network only through `src/charts/` (`LoadChart`). A cVAE decoder as the chart **
 native row, screw 0, paired 0/480): **every chart's latent is collapsed**, the decoder returns
 E[q | pose]. Long form `docs/notes-chart.md`; ops `cluster/CVAE_RUNBOOK.md`.
 
-**Chart rung two: LOInK (2026-10-22 to 10-26), DISMISSED (Thomas)**: a bi-Lipschitz network with a
-structured latent. No chart fits on the rigid arms (`K = 1`, even retrained on one IK branch) or soft12
-(`K = 6`, cells 0/20), and a decode costs 1-9 s per IPOPT iteration, ~100x the flow. Tag
-`archive/chart-loink`; long form `docs/notes-chart.md`, `docs/loink-replication.md`.
+**Chart rung two: LOInK (2026-10-22 to 10-26), DISMISSED (Thomas)**: no chart fits, and a decode costs ~100x
+the flow. Tag `archive/chart-loink`; `docs/notes-chart.md`, `docs/loink-replication.md`.
 
 ## Other robots (long form: `docs/notes-robots.md`)
 
@@ -423,14 +421,19 @@ it. The strain map is differentiated in forward mode, compiled. **The base must 
 origin**; welding the gripper reorders Drake's bodies (read slots from the plant). No fork of `jrl`
 (`SoftArmRobot` shim). **Quote the standalone in-distribution pole screen, never the in-training one.**
 Do not build datasets for several robots concurrently. Chart ladder flat (no runaway population); the
-DOF ladder measures the baseline. **Learned FK is CLOSED on both soft arms** (Thomas, 2026-09-30): it
-cannot change who wins and an expensive forward model is what keeps the comparison fair; the hook
-stays, unused. Tables `docs/soft-arm-ladders.md`; ops `cluster/SOFT_ARM_RUNBOOK.md`.
+DOF ladder measures the baseline. **Learned FK** is closed for the paper
+on both soft arms (Thomas, 2026-09-30: it cannot change who wins; an expensive forward model keeps the
+comparison fair). **REOPENED 2026-12-27 for hardware feasibility only**, below. Tables `docs/soft-arm-ladders.md`; ops `cluster/SOFT_ARM_RUNBOOK.md`.
 
 **The GVS push-rod arm** — merged 2026-10-05, **outside the record** (Thomas: *"the GVS arm doesn't
 help our story"*). Nine rod forces; the forward map is **SoRoMoX's own static equilibrium** (the model,
 not an oracle). IPOPT and SNOPT only. Learned 10 / tie 6 / loss 0. `GVS_ARM_XLA_THREADS=1`. Notes
 `docs/gvs-arm.md`, tables `docs/gvs-arm-tables.md`, ops `cluster/GVS_ARM_RUNBOOK.md`.
+
+**Forward model from motion capture** (`src/marker_fk/`, branch `learned-fk`, `docs/learned-fk-feasibility.md`):
+can the optimization run on a real soft arm given only (actuation, Vicon marker) pairs? That arm is unbuilt and
+its type unknown; we take it as given. The GVS arm only stands in (`gvs_standin.py` holds everything GVS); the
+optimizer never sees the exact model. `fk_surrogate.py` is superseded.
 
 **The screw-joint arm** (`screw7_p*`, `src/screw_arm/`) — **always "screw", never "helix"**. A
 generality demonstration: a screw joint makes FK non-algebraic, so no algebraic IK applies. Invented
@@ -487,6 +490,5 @@ session gaps are deliberate, never diagnosed.
 - **Non-dimensionalise the conditioning pose's translation against rotation** (cf. `eaik-experiment`'s
   1.12 m length scale). Never tried.
 - **Least-squares domain extension** (Thomas's unreleased IFT-IK paper): deferred, belongs here.
-- **A harder problem formulation** beyond the hardened scene — his idea, his call. **Mobile base**
-  (branch `mobile-base`): learned AL-SVGD's far-start collapse was the unguarded FCL path; guarded,
-  rigid arms ~472-480/480 (2026-12-18). Runbook `cluster/MOBILE_BASE_RUNBOOK.md`.
+- **A harder problem formulation** beyond the hardened scene — his idea, his call. **Mobile base** is merged:
+  `docs/notes-mobile-base.md`, `cluster/MOBILE_BASE_RUNBOOK.md`.

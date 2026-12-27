@@ -30,7 +30,9 @@ pre-registered n6 rung) is training on all 4 nodes, and `5738847-50` are chained
 a single job at a time for as long as its ladder takes, so **this project has no nodes until it
 finishes or its owner parks a rung**. No work remains on the soft PCS arm.
 
-### The FK surrogate: CLOSED, not worth it (2026-09-30)
+### The FK surrogate: CLOSED for the paper (2026-09-30)
+
+Reopened 2026-12-27 only as a hardware feasibility study with different code: `docs/learned-fk-feasibility.md`.
 
 It was this robot's last open item, and Thomas closed it for both soft arms; `CLAUDE.md`'s soft PCS
 arm section has the reasoning. In short, a surrogate moves both arms alike, so it cannot change who
