@@ -38,10 +38,14 @@ clone, `results/_stage/lfk` and `results/_stage/lfkc`.
 | 6651537 | lfk | training settings at 30,000 poses (42 fits) | done |
 | 6651534, 6651536 | lfk | the curve (82 fits); settings at 10,000 poses (45) | running since 13:32, until about 14:45 |
 | 6651644 | lfk | smoke test on debug-gpu, IPOPT and AL-SVGD on `n10000` | passed |
-| 6651770 | lfk | LFKJSV: actuation space, AL-SVGD, `n10000`, 6 runs, one solve per GPU | running |
+| 6651770 | lfk | LFKJSV: actuation space, AL-SVGD, `n10000`, 6 runs, one solve per GPU | running since 14:12 |
+| 6651848 | lfk | the on-arm check of LFKJSV | starts when 6651770 ends |
 | 6651818 | lfkc | LFKA: actuation space, IPOPT, `n10000 n30000 n100000 n1000000`, 3 scenes, 24 runs, one xeon-p8 node | running since 14:13 |
 | 6651820 | lfkc | the on-arm check of LFKA | starts when 6651818 ends |
 | 6651821-23 | lfkc | the chained network's fits (46, three lists) | wait for GPU nodes |
+
+Background watchers of this session report the ends of 6651534/36, 6651770, 6651820 and 6651821-23 (logs `fits.log`,
+`lfkjsv.log`, `lfka.log`, `fits_c.log` beside the scripts); if they are gone, ask `sacct`.
 
 Watchers and helpers, all in `results/_watch/` (gitignored): `fits.sh` / `fits_c.sh "<job>:<name> ..."`, `wait_job.sh <job>
 '<remote command>'`, `stage.sh` (`TREE=lfk|lfkc`, `EXTRA="models/marker_fk/<name>/fk.npz ..."`, `FORCE_STAGE=1` only when
@@ -58,10 +62,16 @@ sidecar, `cluster/marker_fk_flow_data_job.sh`. Never run on a GPU or on the clus
 
 ## Next, in order
 
-1. When the fits end: fetch the summaries, read the curve (plain and chained) and the settings; try the best settings
-   together, for both structures. Tommy (2026-12-27): 0.5 cm typical error may be workable, do not hold later stages for it.
-2. When 6651820 ends: `SC_ROOT=learned-ik-lfkc collect_results.sh --stage LFKA` from the lfkc clone, copy the runs to the
-   worktree's `results/`, `report_on_arm.py`. The same for LFKJSV (tree lfk; its check is not queued yet). The question is
+1. When the fits end: fetch the summaries, tell the orchestrator which nodes are free, read the curve (plain and chained:
+   `report_fits.py results/marker_fk/fits`) and the settings (`--recipes`, validation loss only). Then one round of
+   combinations at 10,000 and 30,000 poses, three subsets each: width 128 / 256 / 512 with weight decay 0.1 / 0.3 / 1, for
+   the chained network, and for the plain one only if chaining does not clearly win (54 fits per structure, about 40 min
+   on 3 nodes). Tommy (2026-12-27): 0.5 cm typical error may be workable, do not hold later stages for it. Show him the
+   curve as a chart.
+2. When 6651820 ends: `cd results/_stage/lfkc && SC_ROOT=learned-ik-lfkc bash cluster/collect_results.sh --stage LFKA`, copy
+   the runs to the worktree's `results/gvs_pushrod9_o1/benchmark/`, `report_on_arm.py <runs>`. The same for LFKJSV when
+   6651848 ends (clone and tree lfk). A 12-attempt preview at 10,000 poses (plain scene, laptop): grasps 12/12 solved, 10
+   hold, the other 2 press the palm 3.7 mm into the mug; poses 6/12 solved, all 6 hold, 5.5 mm off. The question is
    whether SOLVED cells hold, and how that depends on the sample count, the margins and the overlap allowed.
    **Tommy decides whether flows are trained**, and how much overlap a compliant arm may be allowed.
 3. Flows, on his go. Network samples: `JOB_ENV="BUNDLE=<name> SOURCE=network" ... marker_fk_flow_data_job.sh`, then
