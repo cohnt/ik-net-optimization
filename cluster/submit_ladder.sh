@@ -96,7 +96,7 @@ smoke_latent_arg() {
         soft16)    echo "--dim_latent_space=16" ;;
         screw7_*)  echo "--dim_latent_space=7" ;;
         cusp7)     echo "--dim_latent_space=7" ;;
-        gvs_pushrod9_o*) echo "--dim_latent_space=9" ;;
+        gvs_pushrod9_o*) echo "--dim_latent_space=9" ;;    # the bundle robots (..._o1_mfk_*) too
         *)         echo "" ;;
     esac
 }

@@ -20,6 +20,7 @@ import math
 import os
 
 import numpy as np
+import torch
 
 from src.gvs_arm.generate_scenes import _ARM_URI, RenderScene
 from src.gvs_arm.generate_sdf import RenderSdf
@@ -85,6 +86,20 @@ def SelectMarkers(markers, recorded: ArmDescription, wanted: ArmDescription):
             raise ValueError(f"the recording has no marker group identical to {g.name!r}")
         picks += range(start[g.name], start[g.name] + len(g.offsets))
     return markers[:, picks]
+
+
+def SelfCollides(arm, centres):
+    """`GvsArmModel.CollidesFromCentres` in torch: `centres [B, num_bodies, 3] -> [B]` bool. Spheres at
+    least two segments apart overlap when their centres are closer than the sum of their radii."""
+    if arm.name != ROBOT:
+        raise NotImplementedError(f"no self-collision model for the arm {arm.name!r}")
+    spec = GetSpec(SOURCE)
+    segment = torch.tensor([i for i, size in enumerate(spec.filter_group_sizes()) for _ in range(size)],
+                           device=centres.device)
+    first, second = torch.nonzero(segment[None, :] - segment[:, None] >= 2, as_tuple=True)
+    radii = torch.tensor(spec.body_radii(), dtype=centres.dtype, device=centres.device)
+    separation = torch.linalg.norm(centres[:, first] - centres[:, second], dim=-1)
+    return (separation < radii[first] + radii[second]).any(dim=-1)
 
 
 class Simulator:

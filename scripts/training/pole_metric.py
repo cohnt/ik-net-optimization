@@ -73,6 +73,8 @@ def ScreenDomain(robot):
     import math
 
     from src.gvs_arm.params import RUNGS as GVS_RUNGS
+    from src.marker_fk.register import BundleRobots
+    from src.marker_fk.robot import LatentRadius
     from src.cusp_arm.params import SPECS as CUSP_SPECS
     from src.screw_arm.params import SPECS as SCREW_SPECS
     from src.soft_arm.params import RUNGS
@@ -84,6 +86,8 @@ def ScreenDomain(robot):
         ## Same units and the same conventions: normalized rod forces in [-1, 1], a
         ## 9-wide latent, and the arm mounted at the origin along +z.
         return ((0.0, 0.0, 0.45), 0.25, GVS_RUNGS[robot].latent_radius, 345.0)
+    if robot in BundleRobots():
+        return ((0.0, 0.0, 0.45), 0.25, LatentRadius(BundleRobots()[robot].num_inputs), 345.0)
     if robot in SCREW_SPECS:
         return ((0.4, 0.0, 0.5), 0.25, SCREW_SPECS[robot].latent_trust_region, 1000.0)
     if robot in CUSP_SPECS:
@@ -94,11 +98,13 @@ def ScreenDomain(robot):
 
 def NormalizedRobotNames():
     """Every project robot whose coordinates are normalized to [-1, 1]: the soft PCS arm's
-    rungs and the GVS push-rod arm's. Imported lazily so this module stays cheap to import."""
+    rungs, the GVS push-rod arm's and the forward-model bundles'. Imported lazily so this module stays
+    cheap to import."""
     from src.gvs_arm.params import RUNGS as GVS_RUNGS
+    from src.marker_fk.register import BundleRobots
     from src.soft_arm.params import RUNGS
 
-    return sorted(RUNGS) + sorted(GVS_RUNGS)
+    return sorted(RUNGS) + sorted(GVS_RUNGS) + sorted(BundleRobots())
 
 
 #: The historical name; every caller meant "the robots this screen must retarget for".
