@@ -9,6 +9,9 @@ one start protocol only, since its two coincide; `--arms learned --checkpoint F`
 the bundle F was trained for. AL-SVGD takes its fielded settings, with kernel `q` in actuation space. The
 list goes to `cluster/manifest_stage<STAGE>.txt`: commit it, stage, then `cluster/submit_bench.sh`.
 
+A settings search (docs/learned-fk-eval-plan.md, E2) runs on other targets, `--seed 2 --grid 20x4`, with one item per
+`--variants` entry: `pin` is the fielded setting, `NAME=VALUE` changes that one option of it.
+
 IPOPT in actuation space runs the network on the CPU and never touches a GPU: `--cpu` drops the CUDA-graph
 setting and the list runs with `PARTITION=xeon-p8`. `--compile` stays: there it compiles the forward network's
 Jacobian, 6x faster on the CPU. Seconds of a CPU node are not compared with a GPU node's.
@@ -29,8 +32,17 @@ SOLVER_SETTINGS = {
 }
 
 
+def varied(settings, variant):
+    """`settings` with one `NAME=VALUE` changed or added; `pin` leaves them alone."""
+    if variant == "pin":
+        return settings
+    name = variant.split("=", 1)[0]
+    kept = [i for i in range(0, len(settings), 2) if settings[i + 1].split("=", 1)[0] != name]
+    return [word for i in kept for word in settings[i:i + 2]] + ["--set", variant]
+
+
 def items(stage, bundles, scenes, solvers, starts, arms, checkpoint, cpu=False, targets=60, guesses=8,
-          wall=180.0):
+          wall=180.0, seed=1, variants=("pin",), label=""):
     for name in bundles:
         with open(os.path.join(HERE, "..", MODELS, name, "bundle.json")) as f:
             known = json.load(f)["scenes"]
@@ -41,18 +53,18 @@ def items(stage, bundles, scenes, solvers, starts, arms, checkpoint, cpu=False, 
                 settings = list(SOLVER_SETTINGS[solver])
                 if solver == "svgd" and arms == "numerical":
                     settings[settings.index("svgd_kernel=cz")] = "svgd_kernel=q"
+                base = ["--set", f"correction_cost_weight={record.CORR_COST}"] + ([] if cpu else record.REMEASURE_GRAPH) + settings
                 for task, token, placement in record.STATUSQUO_ROWS:
                     for start in starts:
-                        tag = (f"sc_{stage}_{name}_{scene}_{solver}_{token}_{targets * guesses}_{int(wall)}"
-                               f"_{start}")
-                        flags = (["--task", task, "--start", start, "--solver", solver] + placement
-                                 + ["--config", "latent", "--set", f"correction_cost_weight={record.CORR_COST}",
-                                    "--scene", "hardened", "--shelf-inset", str(record.HARD_SHELF_INSET),
-                                    "--rung", RUNG, "--fk", "marker", "--bundle", f"{MODELS}/{name}",
-                                    "--scene-margins", scene]
-                                 + (["--checkpoint", checkpoint] if checkpoint else [])
-                                 + ([] if cpu else record.REMEASURE_GRAPH) + settings)
-                        yield from record.item(RUNG, tag, flags, targets, guesses, arms, wall, seed=1)
+                        for variant in variants:
+                            tag = (f"sc_{stage}_{name}_{scene}_{solver}_{token}_{targets * guesses}_{int(wall)}_{start}"
+                                   + (f"_{label}" if label else "") + (f"_s{seed}" if seed != 1 else "")
+                                   + ("" if variant == "pin" else "_" + variant.replace("=", "-")))
+                            flags = (["--task", task, "--start", start, "--solver", solver] + placement
+                                     + ["--config", "latent", "--scene", "hardened", "--shelf-inset", str(record.HARD_SHELF_INSET),
+                                        "--rung", RUNG, "--fk", "marker", "--bundle", f"{MODELS}/{name}", "--scene-margins", scene]
+                                     + (["--checkpoint", checkpoint] if checkpoint else []) + varied(base, variant))
+                            yield from record.item(RUNG, tag, flags, targets, guesses, arms, wall, seed=seed)
 
 
 def main():
@@ -65,7 +77,10 @@ def main():
     ap.add_argument("--arms", choices=("numerical", "learned"), default="numerical")
     ap.add_argument("--checkpoint", default=None)
     ap.add_argument("--cpu", action="store_true", help="for xeon-p8: IPOPT in actuation space only")
-    ap.add_argument("--grid", default="60x8", help="targets x starts; anything but 60x8 is a smoke test")
+    ap.add_argument("--grid", default="60x8", help="targets x starts; anything but 60x8 is a smoke or a search")
+    ap.add_argument("--seed", type=int, default=1, help="of the targets and starts; 1 is the reported grid")
+    ap.add_argument("--variants", default="pin", help="comma-separated: pin and NAME=VALUE changes of it, one item each")
+    ap.add_argument("--label", default="", help="a word for the tag, e.g. which flow")
     args = ap.parse_args()
     if args.cpu and (args.arms, args.solvers) != ("numerical", "ipopt"):
         raise SystemExit("--cpu is for IPOPT in actuation space; the rest needs a GPU")
@@ -75,7 +90,10 @@ def main():
         raise SystemExit("the stage's name is capitals and digits")
     rows = list(items(args.stage, args.bundles.split(","), args.scenes.split(","), args.solvers.split(","),
                       args.starts.split(","), args.arms, args.checkpoint, args.cpu,
-                      *(int(v) for v in args.grid.split("x"))))
+                      *(int(v) for v in args.grid.split("x")), seed=args.seed, variants=args.variants.split(","),
+                      label=args.label))
+    if len({row["id"] for row in rows}) != len(rows):
+        raise SystemExit("two items share one id")
     path = os.path.join(HERE, f"manifest_stage{args.stage}.txt")
     with open(path, "w") as f:
         f.write(f"# learned-ik stage {args.stage} manifest\n# generated by cluster/gen_marker_fk_manifest.py: "
