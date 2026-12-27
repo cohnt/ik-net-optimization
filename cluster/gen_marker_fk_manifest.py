@@ -32,6 +32,13 @@ SOLVER_SETTINGS = {
 }
 
 
+def flow_tag(checkpoint):
+    """Which flow, for the run's name: `net60000`, trained on the forward network's samples to step 60000, or `rec1000`, on
+    the recorded pairs. Two flows must never share a name: a finished item is skipped by name."""
+    robot, _, step = os.path.basename(checkpoint).rsplit(".", 1)[0].split("__")
+    return ("rec" if robot.endswith("_rec") else "net") + step.removeprefix("step")
+
+
 def varied(settings, variant):
     """`settings` with one `NAME=VALUE` changed or added; `pin` leaves them alone."""
     if variant == "pin":
@@ -42,7 +49,7 @@ def varied(settings, variant):
 
 
 def items(stage, bundles, scenes, solvers, starts, arms, checkpoint, cpu=False, targets=60, guesses=8,
-          wall=180.0, seed=1, variants=("pin",), label=""):
+          wall=180.0, seed=1, variants=("pin",)):
     for name in bundles:
         with open(os.path.join(HERE, "..", MODELS, name, "bundle.json")) as f:
             known = json.load(f)["scenes"]
@@ -58,7 +65,7 @@ def items(stage, bundles, scenes, solvers, starts, arms, checkpoint, cpu=False, 
                     for start in starts:
                         for variant in variants:
                             tag = (f"sc_{stage}_{name}_{scene}_{solver}_{token}_{targets * guesses}_{int(wall)}_{start}"
-                                   + (f"_{label}" if label else "") + (f"_s{seed}" if seed != 1 else "")
+                                   + (f"_{flow_tag(checkpoint)}" if checkpoint else "") + (f"_s{seed}" if seed != 1 else "")
                                    + ("" if variant == "pin" else "_" + variant.replace("=", "-")))
                             flags = (["--task", task, "--start", start, "--solver", solver] + placement
                                      + ["--config", "latent", "--scene", "hardened", "--shelf-inset", str(record.HARD_SHELF_INSET),
@@ -80,19 +87,19 @@ def main():
     ap.add_argument("--grid", default="60x8", help="targets x starts; anything but 60x8 is a smoke or a search")
     ap.add_argument("--seed", type=int, default=1, help="of the targets and starts; 1 is the reported grid")
     ap.add_argument("--variants", default="pin", help="comma-separated: pin and NAME=VALUE changes of it, one item each")
-    ap.add_argument("--label", default="", help="a word for the tag, e.g. which flow")
     ap.add_argument("--append", action="store_true", help="add to the stage's existing list, e.g. the other space")
     args = ap.parse_args()
     if args.cpu and (args.arms, args.solvers) != ("numerical", "ipopt"):
         raise SystemExit("--cpu is for IPOPT in actuation space; the rest needs a GPU")
+    if args.seed == 1 and (args.grid != "60x8" or args.variants != "pin"):
+        raise SystemExit("seed 1 draws the reported targets, a smaller grid their first ones: smoke and search on another seed")
     if (args.arms == "learned") != (args.checkpoint is not None):
         raise SystemExit("--arms learned and --checkpoint go together")
     if not (args.stage.isalnum() and args.stage.isupper()):
         raise SystemExit("the stage's name is capitals and digits")
     rows = list(items(args.stage, args.bundles.split(","), args.scenes.split(","), args.solvers.split(","),
                       args.starts.split(","), args.arms, args.checkpoint, args.cpu,
-                      *(int(v) for v in args.grid.split("x")), seed=args.seed, variants=args.variants.split(","),
-                      label=args.label))
+                      *(int(v) for v in args.grid.split("x")), seed=args.seed, variants=args.variants.split(",")))
     if len({row["id"] for row in rows}) != len(rows):
         raise SystemExit("two items share one id")
     path = os.path.join(HERE, f"manifest_stage{args.stage}.txt")
