@@ -433,7 +433,7 @@ not an oracle). IPOPT and SNOPT only. Learned 10 / tie 6 / loss 0. `GVS_ARM_XLA_
 **Forward model from motion capture** (`src/marker_fk/`, branch `learned-fk`, `docs/learned-fk-feasibility.md`):
 can the optimization run on a real soft arm given only (actuation, Vicon marker) pairs? That arm is unbuilt,
 of unknown type, and taken as given. The GVS arm only stands in (`gvs_standin.py` holds everything GVS); the
-optimizer never sees the exact model. `fk_surrogate.py` is superseded.
+optimizer never sees the exact model.
 
 **The screw-joint arm** (`screw7_p*`, `src/screw_arm/`) — **always "screw", never "helix"**. A
 generality demonstration: a screw joint makes FK non-algebraic, so no algebraic IK applies. Invented
