@@ -64,6 +64,31 @@ fingertip displacement with a perfect forward model:
 | plus one marker per segment on the body | arcs, bent to pass through it | 3.8 mm | 7.0 mm |
 | plus a ring of three per segment | arcs | 0.4 mm | 0.6 mm |
 
+## What real soft arms do, from the literature (2026-12-27)
+
+Collected by a search agent; the first three rows were re-checked against the papers' text. Percentages are of
+arm length. Papers define repeatability differently (standard deviation, maximum, "most below").
+
+| Source | Arm | Repeating a command lands within | Recorded poses |
+| --- | --- | --- | --- |
+| [TRUNC](https://arxiv.org/abs/2412.02650) (checked) | cable-driven, 9 motors, 710 mm | SD 2.1 mm (0.3%) in random order, 0.4 mm along a fixed trajectory; hysteresis reset before each trial | 18,300 |
+| [Good et al.](https://arxiv.org/abs/2501.09819) (checked) | handed shearing auxetic, 590 mm | "path variance below 5 mm" (0.85%) over 45 cycles | |
+| [Bern et al. 2020](https://crl.ethz.ch/papers/RoboSoft2020.pdf) (checked) | cable-driven foam, 200 mm | "never quite returns"; no number | 343 grid points, about 300 per hour; learned forward model off by 4.4 mm |
+| [Appl. Sci. 10:1447](https://www.mdpi.com/2076-3417/10/4/1447) | pneumatic bellows, 762 mm | 8 mm at worst (about 1%) | |
+| [Actuators 14:399](https://www.mdpi.com/2076-0825/14/8/399) | pneumatic, 105 mm | SD 0.35-0.72 mm (0.3-0.7%) | |
+| [Jiang et al.](https://arxiv.org/abs/2007.04047) | pneumatic honeycomb | | 2,000 per segment, 6 s each |
+
+What this fixes for the study:
+- **Repeatability of 0.3-1% of length is typical**, 2-8 mm on a 0.8 m arm: right at the grasp's 7-9.5 mm budget.
+  The force-error sweep (0.1-1%, median 1-12 mm at the fingertip) covers that range. Nothing usable was found for
+  push-rod arms or for drift over hours.
+- **300 to 18,000 recorded poses is what people do**, 4-12 s per settled pose. The accuracy curve starts at 300;
+  its points above 30,000 show where the network would end up, not something to expect from hardware.
+- **Marker noise is small**: Vicon static error 0.15 mm, frame-to-frame 0.015 mm
+  ([Merriaux et al.](https://www.mdpi.com/1424-8220/17/7/1591)). The 0.3 mm condition is pessimistic.
+- TRUNC notes that randomly sampling cable lengths gives ill-defined shapes (slack cables), so a real recording
+  may not be able to cover the actuation box uniformly as this study does.
+
 ## Not covered
 
 Gravity, load, creep, hysteresis beyond the force-error sweep, occluded markers, collisions of the plates and
