@@ -377,7 +377,7 @@ def t_job_dryrun():
                 check(own.split()[2:] == ["900"], "dry run: the new claim carries job id 900 as field 3", own)
         # flow_job.sh: dataset, training on one GPU with resume, export of the asked step, sentinel; a later start does nothing
         fenv = dict(env, FLOW_BUNDLE="n1", FLOW_SOURCE="network", FLOW_RUN="b1_n6", FLOW_BATCH="2048", FLOW_STEP="9",
-                    FLOW_ARGS="--max_steps=9,--nb_nodes=6", APT_OUT="noise on import\nrobot_n1")
+                    FLOW_ARGS="--max_steps=9,--nb_nodes=6", APT_OUT="noise on import\nrobot_n1", LIK_TMP_NEED_GB="0")
         cmd, run_dir = f"bash {croot}/repo/cluster/engaging/flow_job.sh", os.path.join(fx.H, "orcd", "scratch", "lik-engaging", "train", "b1_n6")
         r = fx.sh(cmd, fenv, cwd=croot)
         check(r.returncode == 2 and "no scratch" in r.stderr, "dry run: flow_job.sh stops when there is no scratch disk", r.stderr[-300:])
@@ -395,6 +395,8 @@ def t_job_dryrun():
         r = fx.sh(cmd, fenv, cwd=croot)
         check(r.returncode == 0 and "already trained" in r.stdout and open(os.path.join(fx.S, "python.log")).read() == alog,
               "dry run: a leg that starts after the run is done does nothing", r.stdout[-400:] + r.stderr[-400:])
+        r = fx.sh(cmd, dict(fenv, FLOW_RUN="b3_n6", LIK_TMP_NEED_GB="999999"), cwd=croot)
+        check(r.returncode == 6 and "GB free" in r.stderr, "dry run: a node without room for the environment is refused", r.stderr[-300:])
         r = fx.sh(cmd, dict(fenv, FLOW_RUN="b2_n6", APT_OUT=""), cwd=croot)
         check(r.returncode == 2 and "does not register" in r.stderr and not os.path.exists(run_dir.replace("b1_n6", "b2_n6") + "/DONE"),
               "dry run: a model that does not register stops the job before any training", r.stderr[-400:])

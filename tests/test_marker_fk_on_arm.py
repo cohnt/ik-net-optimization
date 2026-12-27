@@ -643,12 +643,16 @@ def test_end_to_end():
     record = dict(run["records"]["numerical"][0], feasible=True)
     twins = check_on_arm.check_cells((run["metadata"], [("learned", record), ("numerical", record)], 0))
     assert twins[0]["levels"] == twins[1]["levels"] and twins[0]["gain_levels"] == twins[1]["gain_levels"]
+    job = os.environ.pop("SLURM_JOB_ID", None)     # the suite itself may be running inside a cluster job
     try:
         check_on_arm.check_many([path], jobs=2)
     except SystemExit as error:
         assert "cluster" in str(error), error
     else:
         raise AssertionError("a process pool started outside a cluster job")
+    finally:
+        if job is not None:
+            os.environ["SLURM_JOB_ID"] = job
 
     rows, comparisons = report.report([os.path.dirname(path)])
     assert rows[0]["cells"] == 2 and rows[0]["network"]["cells"] == rows[0]["solved"]
