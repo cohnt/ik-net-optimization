@@ -1,0 +1,12 @@
+# First run on a GPU node: eight fits taken verbatim from the curve and recipe lists, enough to fill both GPUs and
+# time them under the real load. Same names and arguments, so the full lists skip them.
+
+plates_n1000000_m0_f0_k0 --n 1000000 --layout plates --subset 0
+plates_n1000000_m0.3_f0_k0 --n 1000000 --layout plates --marker-noise-mm 0.3 --subset 0
+plates_n300_m0.3_f0.5_k0 --n 300 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+plates_n10000_m0.3_f0.5_k0 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+plates_n10000_m0.3_f0.5_k1 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 1
+plates_n10000_m0.3_f0.5_k2 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 2
+plates_n10000_m0.3_f0.5_k3 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 3
+plates_n1000000_m0.3_f0.5_k0 --n 1000000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+recipe_n1000000_w1024_k0 --n 1000000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 1024 --subset 0
