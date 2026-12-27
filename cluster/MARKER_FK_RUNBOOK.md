@@ -39,18 +39,18 @@ step, 620,000 steps, 6 blocks, latent 9, learning rate 1.5e-4, `--step_lr_every=
 | job | where | what | state |
 | --- | --- | --- | --- |
 | 6652600 | SuperCloud `lfk`, 1 volta node | main flow, 25M samples of `chain10000`; run `gvs_pushrod9_o1_mfk_b26607bc_n6`, exports itself | running since 15:42 |
-| 3768520 | CSAIL, 1 RTX 6000 Ada, preemptible | the same flow; run `chain10000_n6`, checkpoints in `$CS_ROOT/train/chain10000_n6` | running since 15:43; keep whichever is ahead |
-| 6652603 | SuperCloud `lfk`, 1 volta node | flow on the 9,000 recorded pairs, batch 512, 30,000 steps, a checkpoint per 1,000; then `pick_flow_checkpoint.py` | waits for a node |
+| 3768520, 3768613 | CSAIL, preemptible | the same flow, tried on the only two idle GPU nodes: both failed at once, nothing trained | CUDA does not start on `isola-ada6000-1` and `sitzmann-a100-1` ("unknown error", though `nvidia-smi` and the driver module look fine); every other GPU there was taken |
+| 6652603 | SuperCloud `lfk`, 1 volta node | flow on the 9,000 recorded pairs, batch 512, 30,000 steps, a checkpoint per 1,000; then `pick_flow_checkpoint.py` | running since 15:50 |
 | 6651818, 6652229 | SuperCloud `lfkc`, xeon-p8 | LFKA (actuation space, IPOPT, plain networks): 18 of 24 runs done and checked; grasps with margins still run; then their on-arm check | until about 16:00 |
 | 6652615, 6652616 | SuperCloud `lfkf`, xeon-p8 | LFKB: the same on `chain10000`, 6 runs; then their on-arm check | running since 15:34 |
-| 34865535 | Engaging, CPU, preemptible | rebuild of the image (the laptop's record of its hash was lost): then `submit.sh record-sif` from the clone `lfke` | queued |
+| 34865535 | Engaging, CPU, preemptible | rebuild of the image (the laptop's record of its hash was lost): then `submit.sh record-sif` from the clone `lfke` | running since 15:44. Its scheduler quoted two days or more for any GPU job, even 45 min |
+| 6652760-62 | SuperCloud `lfkf`, 1 volta node each | tuned chained networks at 3,000, 1,000 and 30,000 poses (27 fits each): how few recordings are enough | queued 15:50 |
 
 Done: every fit (`results/marker_fk/fits`, 242 summaries), LFKJSV's two runs without margins (the rest stopped). Results are in the document.
-Ready, not submitted: `manifest_stageLFKBSV.txt` (AL-SVGD on `chain10000`, 6 runs), `marker_fk_fits_recipe_chain_n{1000,3000,30000}.txt`
-(how few poses are enough with good settings; 27 fits each).
+Ready, not submitted: `manifest_stageLFKBSV.txt` (AL-SVGD on `chain10000`, 6 runs).
 
-Trees, each with a clone in `results/_stage/`: SuperCloud `~/learned-ik-{lfk,lfkc,lfkf}`; CSAIL clone `lfkcs` (root
-`70ca3d910048`); Engaging clone `lfke`. Training needs no Drake, so CSAIL's job builds a pinned environment on the node's disk
+Trees, each with a clone in `results/_stage/`: SuperCloud `~/learned-ik-{lfk,lfkc,lfkf}`; CSAIL clone `lfkcs` (roots
+`70ca3d910048`, `57c3b5dc7120`, and `train/chain10000_n6`, empty); Engaging clone `lfke`. Training needs no Drake, so CSAIL's job builds a pinned environment on the node's disk
 (`cluster/light_env.sh`, a few minutes); benchmarks there would need the image (2 h to build).
 
 `sbatch` takes options only BEFORE the script: the first three on-arm checks (6651820, 6651848, 6652167) ran with one core
@@ -77,8 +77,7 @@ sidecar, `cluster/marker_fk_flow_data_job.sh`. Never run on a GPU or on the clus
 1. **Tommy picks the sample count**; the tuned chained network at 1,000, 3,000 and 30,000 poses would inform it.
 2. LFKA's last runs, LFKB: collect, `report_on_arm.py`. He sets no overlap allowance in advance (2026-12-27: *"Let's see what we get
    and decide then"*): show the holding share at every depth and pick no threshold.
-3. When a flow is done: from SuperCloud the exported `models/<robot>/<robot>__n6__step620000`; from CSAIL
-   `$CS_ROOT/train/chain10000_n6/export/*.npz` with its sidecar. Then `gen_marker_fk_manifest.py <STAGE> --bundles chain10000 --arms
+3. When a flow is done: SuperCloud exports `models/<robot>/<robot>__n6__step620000` (convert it to `.npz` there). Then `gen_marker_fk_manifest.py <STAGE> --bundles chain10000 --arms
    learned --checkpoint <npz>`. SuperCloud goes down the evening of Jan 11.
 4. End-effector space against actuation space on the same machine type and PROCS (rerun the actuation rows beside it: the
    LFKA seconds are from a CPU node), then the verdict in the document.
