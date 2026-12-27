@@ -65,8 +65,7 @@ AL-SVGD on this arm on a GPU.
 
 ## Waiting on Tommy
 
-- Add a version of the arm with gravity on (stiffer rubber so it can stand), as a side check on how much the accuracy curve
-  depends on this arm's segments not influencing each other? About 15 min on one CPU node and a few fits.
-- Check the other robots' saved results for extra failures near end-effector half-turns (the jump described at the end of
-  the study's document)? Reads saved files only.
+Decided 2026-12-27: no version of the arm with gravity ("Do not worry about gravity"); the check of the other robots'
+saved results for extra failures near half-turns is approved, and its result goes into the study's document.
+
 - When flows are trained: use a continuous rotation input, which removes that jump but changes the shared formulation?
