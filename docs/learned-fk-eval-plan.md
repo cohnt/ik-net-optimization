@@ -86,6 +86,11 @@ against a bad setting, it does not tune finely**, and most defaults should survi
 
 Flow B's own training is a separate search, on held-out likelihood alone (`cluster/marker_fk_flows_recorded.txt`): the 25M-sample
 recipe overfits 9,000 pairs within 1,000 steps. If flow B still fails, the statement is "these recipes were not enough".
+**Done, 17:17:** of 14 recipes the standard one, stopped at step 1,400, has the best held-out loss (-15.0); every narrower network is
+worse. That checkpoint is flow B.
+
+Actuation space at other sample counts (stage LFKNC, seed 1) was submitted at 17:20, before the headline row was named. Its results
+are opened only after.
 
 ## E3. Full runs
 
