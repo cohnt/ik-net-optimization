@@ -1,12 +1,14 @@
 """Make a finished fit solvable: copy it to `models/marker_fk/<name>/` and write its Drake scenes.
 
     python scripts/marker_fk/adopt.py results/marker_fk/fits/plates_n10000_m0.3_f0.5_k0 --name n10000
+    python scripts/marker_fk/adopt.py --add-scenes chain10k chain3k        # write what an adopted model lacks
 
-Three scenes: `plain` (no margins, the exact arm's own geometry), `margin50` and `margin100` (that share of
-the margins measured with the fit). A margin that leaves the solver no room is cut, never passed on: the
-gripper's to `TIP_CAP`, because the same clearance applies between finger and mug, and a sphere's to the
-largest the mount rule allows. What was asked for and what was cut is stored with the scene, copied into
-every run's metadata, and printed by the report.
+`plain` has no margins, the exact arm's own geometry. `margin50` and `margin100` add that share of the margins measured with
+the fit, `body50` and `body100` the same on the arm's body only: a pose target prescribes where the gripper goes, so a gripper
+margin can only refuse such a target, never make a solution safer (at 6 mm, 10-18% of the pose targets become impossible). A
+margin that leaves the solver no room is cut, never passed on: the gripper's to `TIP_CAP`, because the same clearance applies
+between finger and mug, and a sphere's to the largest the mount rule allows. What was asked for and what was cut is stored
+with the scene, copied into every run's metadata, and printed by the report.
 """
 
 import argparse
@@ -23,21 +25,29 @@ sys.path.append(REPO)
 from src.marker_fk.gvs_standin import GRASP_CLEARANCE, MAX_BODY_MARGIN, WriteScene  # noqa: E402
 from src.marker_fk.network import MANIFEST, WEIGHTS, Bundle  # noqa: E402
 
-LEVELS = (50, 100)                                       # percent of the measured margins
+#: Scene -> (share of the measured margins, whether the gripper gets one).
+SCENES = {"plain": (0.0, False), "margin50": (0.5, True), "margin100": (1.0, True), "body50": (0.5, False), "body100": (1.0, False)}
 TIP_CAP = 0.006                                          # metres; leaves 3.5 of the 9.5 mm to the solver
 assert TIP_CAP < GRASP_CLEARANCE
 
 
-def scene_records(directory, margins):
-    scenes = {"plain": WriteScene(directory, "plain")}
-    for level in LEVELS:
-        body = level / 100.0 * np.asarray(margins["body"], dtype=float)
-        tip = level / 100.0 * float(margins["tip"])
-        scenes[f"margin{level}"] = dict(
-            WriteScene(directory, f"margin{level}", np.minimum(body, MAX_BODY_MARGIN), min(tip, TIP_CAP)),
-            asked=dict(tip=tip, largest_body=float(body.max())),
-            cut=dict(tip=max(0.0, tip - TIP_CAP), spheres=int((body > MAX_BODY_MARGIN).sum())))
-    return scenes
+def scene_record(directory, name, margins):
+    share, gripper = SCENES[name]
+    if not share:
+        return WriteScene(directory, name)
+    body = share * np.asarray(margins["body"], dtype=float)
+    tip = share * float(margins["tip"]) if gripper else 0.0
+    return dict(WriteScene(directory, name, np.minimum(body, MAX_BODY_MARGIN), min(tip, TIP_CAP)),
+                asked=dict(tip=tip, largest_body=float(body.max())),
+                cut=dict(tip=max(0.0, tip - TIP_CAP), spheres=int((body > MAX_BODY_MARGIN).sum())))
+
+
+def save(directory, info):
+    temporary = os.path.join(directory, MANIFEST + ".tmp")
+    with open(temporary, "w") as f:
+        json.dump(info, f, indent=1, sort_keys=True)
+    os.replace(temporary, os.path.join(directory, MANIFEST))
+    return Bundle(directory)
 
 
 def adopt(fit, name, root=os.path.join(REPO, "models", "marker_fk")):
@@ -47,21 +57,31 @@ def adopt(fit, name, root=os.path.join(REPO, "models", "marker_fk")):
                          f"pick another name")
     os.makedirs(directory, exist_ok=True)
     shutil.copyfile(os.path.join(source.directory, WEIGHTS), os.path.join(directory, WEIGHTS))
-    info = dict(source.info, scenes=scene_records(directory, source.info["margins"]),
-                adopted_from=os.path.basename(source.directory))
-    temporary = os.path.join(directory, MANIFEST + ".tmp")
-    with open(temporary, "w") as f:
-        json.dump(info, f, indent=1, sort_keys=True)
-    os.replace(temporary, os.path.join(directory, MANIFEST))
-    return Bundle(directory)
+    return save(directory, dict(source.info, adopted_from=os.path.basename(source.directory),
+                                scenes={scene: scene_record(directory, scene, source.info["margins"]) for scene in SCENES}))
+
+
+def add_scenes(name, root=os.path.join(REPO, "models", "marker_fk")):
+    """Write the scenes an adopted model does not have yet. Those it has stay as they are: runs may have used them."""
+    bundle = Bundle(os.path.join(root, name))
+    new = {scene: scene_record(bundle.directory, scene, bundle.info["margins"])
+           for scene in SCENES if scene not in bundle.info["scenes"]}
+    return save(bundle.directory, dict(bundle.info, scenes={**bundle.info["scenes"], **new}))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("fit", help="a fit's directory (fk.npz and bundle.json)")
-    ap.add_argument("--name", required=True)
+    ap.add_argument("fit", nargs="?", help="a fit's directory (fk.npz and bundle.json)")
+    ap.add_argument("--name")
+    ap.add_argument("--add-scenes", nargs="+", metavar="NAME", help="adopted models to complete, instead of adopting one")
     args = ap.parse_args()
-    bundle = adopt(args.fit, args.name)
+    if bool(args.add_scenes) == bool(args.fit) or bool(args.fit) != bool(args.name):
+        raise SystemExit("give a fit and --name, or --add-scenes and adopted models")
+    for bundle in [adopt(args.fit, args.name)] if args.fit else [add_scenes(name) for name in args.add_scenes]:
+        describe(bundle)
+
+
+def describe(bundle):
     print(f"{bundle.directory}: {bundle.info['adopted_from']}, sha {bundle.sha[:8]}")
     for name, s in bundle.info["scenes"].items():
         line = (f"  {name}: clearance {1e3 * s['collision_bound']:.1f} mm, largest sphere margin "

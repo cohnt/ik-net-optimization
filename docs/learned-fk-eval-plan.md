@@ -44,6 +44,15 @@ record's. `--set grasp_anchor=mug_position`, off by default, beside the record's
 that speaks for a real robot. Pose targets carry no such information. (Written before any of its results; that the box is
 centred on the known pose was only noticed while writing the option.)
 
+**Margins on poses: changed at 19:00, from tuning cells, before any reported run of EE space.** The search stalled on AL-SVGD's pose
+runs, and the reason was the margins. A pose target prescribes where the gripper goes. At full margins (6 mm) 7 of the 40 tuning
+targets and 6 of the 60 reported ones put the gripper itself closer than that to a shelf, so no method can solve them: 82.5%
+and 90% are then the most any method can reach, and AL-SVGD spends the whole clock on each such cell. A gripper margin on a
+pose can only refuse targets, never make a solution safer. So from here on **a margin level means gripper and body on grasps, body only
+on poses** (scenes `body50`, `body100`), and no target of either set is impossible any more. The search's AL-SVGD pose runs that had
+not started are replaced by runs in those scenes (stages LFKTP, LFKTPC); six that were running are kept and compared with their
+own default in the same scene.
+
 ## E1. Smokes
 
 On tuning targets (seed 2). Flow B as soon as it is exported, and flow A's newest checkpoint: 2 targets x 2 starts for each of IPOPT / AL-SVGD x grasp / pose x native / shared
@@ -66,7 +75,7 @@ Searched for each method (space x solver), with equally many settings in both sp
 
 | | end-effector space | actuation space |
 | --- | --- | --- |
-| margins | none, half, **full** | none, half, **full** |
+| margins (on poses: the arm's body only) | none, half, **full** | none, half, **full** |
 | AL-SVGD | step size 0.1 / **0.3** / 1.0; particles 32 / **64** / 128; damping 1 / **10** / 100 | the same |
 | IPOPT | correction penalty 1 / **10** / 100 | centring weight 1e-4 / 1e-2 / **1** |
 

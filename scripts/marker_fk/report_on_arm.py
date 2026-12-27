@@ -483,7 +483,7 @@ def render(rows, comparisons):
         out.append(f"      machine: {r['machine'] or 'n/a'}"
                    + (f"; flow checkpoint: {r['checkpoint']}" if r["checkpoint"] else ""))
         margins = r["margins"] or {}
-        if margins.get("tip_margin"):
+        if margins.get("tip_margin") or any(margins.get("body_margins") or ()):
             cut = margins.get("cut") or {}
             out.append(f"      margins: gripper {1e3 * margins['tip_margin']:.1f} mm, largest sphere "
                        f"{1e3 * max(margins['body_margins']):.1f} mm"

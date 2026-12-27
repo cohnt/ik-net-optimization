@@ -64,7 +64,8 @@ Written after an adversarial review of the design, so that results cannot shape 
   have to. How much is acceptable is Tommy's to say.
 - **The effort succeeds if the end-effector-space method works.** Works means: with a perfectly repeatable arm and a
   sample count worth recording, at least 95% of all cells hold. Every target was generated from a collision-free pose
-  of the arm, so every cell has a solution. Both halves are Tommy's (2026-12-27):
+  of the arm, so every cell has a solution, except where a margin removes it (poses, see the margins below). Both halves are
+  Tommy's (2026-12-27):
   - *"If joint space fails, and EE-space fails 'less', that's not okay."* Below the bar is not working, whatever it beats.
   - *"We don't need to beat the baseline for this effort to be a success."* Actuation space is a reference, not a hurdle:
     the long-term aim is constrained planning, which has structural reasons to prefer end-effector space. Planning is
@@ -76,6 +77,9 @@ Written after an adversarial review of the design, so that results cannot shape 
   exists, and a failure could be the margin rule's rather than the network's. A gripper margin of 9.5 mm or more is
   impossible (no grasp could satisfy it), and one just below leaves the solver no room, so anything above 6 mm is cut
   to 6 mm and the report says so. (Before any result, 2026-12-27: this first said only margins of 9.5 mm or more are cut.)
+  **On poses the gripper gets no margin** (since 19:00, 2026-12-27): the target prescribes its place, so a margin there can only refuse
+  targets. At 6 mm it made 6 of the 60 pose targets impossible for every method (7 of 40 on the tuning set); earlier pose rows with
+  margins (LFKA, below) carry that loss.
 - **Errors are reported where the optimizer lands**, beside the uniform-test errors the margins come from, with the
   share of solutions at the actuation limits: an optimizer may prefer points where the network flatters itself.
 - **Repeatability is reported in fingertip millimetres**, for two kinds of error: independent jitter per input, and

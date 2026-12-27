@@ -200,7 +200,8 @@ def test_margins_only_ever_forbid():
         plain = WriteScene(directory, "plain")
         refused = closest(directory, plain) < plain["collision_bound"]
         assert refused.sum() >= 30, f"only {refused.sum()} poses to tell the scenes apart"
-        for tag, kw in (("gripper", dict(tip_margin=0.006)), ("both", dict(tip_margin=0.005, body_margins=margins))):
+        for tag, kw in (("gripper", dict(tip_margin=0.006)), ("both", dict(tip_margin=0.005, body_margins=margins)),
+                        ("body", dict(body_margins=margins))):
             record = WriteScene(directory, tag, **kw)
             accepted = closest(directory, record) >= record["collision_bound"]
             assert accepted.sum() >= 50, f"{tag}: only {accepted.sum()} poses accepted"
