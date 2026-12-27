@@ -52,10 +52,13 @@ Written after an adversarial review of the design, so that results cannot shape 
 - **Holds, pose:** nothing touches, and the end-effector is within 10 mm and 5 degrees of the target.
 - Both are also shown as a curve over the tolerance. 10 mm is 1.25% of this arm's length; real soft arms repeat to
   0.3-1%, so a tighter bar would judge the arm rather than the method.
-- **It has to work, not just win.** Feasible means: with a perfectly repeatable arm and a sample count worth recording,
-  at least 95% of all cells hold. Every target was generated from a collision-free pose of the arm, so every cell has a
-  solution. *"If joint space fails, and EE-space fails 'less', that's not okay"* (Tommy, 2026-12-27): a method below the
-  bar is reported as not working, whatever it beats, and the comparison is only a result once a method clears the bar.
+- **The effort succeeds if the end-effector-space method works.** Works means: with a perfectly repeatable arm and a
+  sample count worth recording, at least 95% of all cells hold. Every target was generated from a collision-free pose
+  of the arm, so every cell has a solution. Both halves are Tommy's (2026-12-27):
+  - *"If joint space fails, and EE-space fails 'less', that's not okay."* Below the bar is not working, whatever it beats.
+  - *"We don't need to beat the baseline for this effort to be a success."* Actuation space is a reference, not a hurdle:
+    the long-term aim is constrained planning, which has structural reasons to prefer end-effector space. Planning is
+    out of scope here; this study stays with optimization IK.
 - Both methods solve on the same network, so neither can hold where the network is wrong. How often SOLVED cells hold in
   actuation space therefore tests the network itself, before any flow is trained.
 - **Margins are run at 0, 50% and 100%** of their measured size, reporting solved and held together: Drake has one
@@ -165,3 +168,5 @@ Both sides are equally good answers (tip error 2.5 and 2.6 mm), so it is a tear 
 are right on either side, but a solver step across it lands elsewhere. On this arm 8% of poses lie within 10 degrees
 of a half-turn. The exact-model rows still solve 480 of 480 from the native start, so it costs nothing visible there.
 Whether it matters on other robots is not measured. Removing it needs a continuous rotation input and retrained flows.
+For planning along a path in end-effector space, the long-term aim, a jump like this would matter more than it does
+for single solves.
