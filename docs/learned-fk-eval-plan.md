@@ -33,11 +33,16 @@ secondary and is still printed. Its verdict carries the interval over targets: 4
 
 **An assumption to state with every EE grasp row.** A grasp's native start conditions the flow on the pose of the
 configuration the target was generated from: a gripper pose, orientation included, known to be reachable (accepted for the
-record, 2026-10-09). A robot sees a mug, not such a pose. IPOPT from the shared start does not use it; AL-SVGD's swarm does
-from either start, since 63 of its 64 particles are native draws. **Control, approved by Tommy (17:00):** the same
-grasp rows with the gripper's orientation at the start drawn at random, for IPOPT's native start and for AL-SVGD's whole swarm,
-and only the position taken from the mug. It is a control beside the record's rule, off by default, and it is the row that
-speaks for a real robot. Pose targets carry no such information.
+record, 2026-10-09). A robot sees a mug, not such a pose. That pose enters twice: in the start (IPOPT's native start, and 63 of
+AL-SVGD's 64 particles from either start) and in the box that limits the conditioning pose to 25 cm around it, which IPOPT from
+the shared start sees as well.
+
+**The control, approved by Tommy (17:00): the same grasp rows knowing only where the mug is.** The gripper's orientation at the
+start is drawn at random, one draw per cell for IPOPT's native start and one per particle for AL-SVGD's swarm, with the grasp
+point at the mug's centre; the box, as wide as before, is centred on the mug. Everything else, the latents included, is the
+record's. `--set grasp_anchor=mug_position`, off by default, beside the record's rule and never instead of it. It is the row
+that speaks for a real robot. Pose targets carry no such information. (Written before any of its results; that the box is
+centred on the known pose was only noticed while writing the option.)
 
 ## E1. Smokes
 
@@ -46,6 +51,10 @@ start, full margins, then `check_on_arm.py` and `report_on_arm.py` on the result
 Passing means: no exception; the flow named by its sidecar is the bundle's; the shared start is reproduced (`start_q_error` at
 the record's level, 1e-6); both spaces report the same scene fingerprint and target grid; the returned point re-evaluated
 independently in float64 satisfies every row the program claims; the arm check runs on the EE rows.
+
+**Done, 17:10** (stage LFKSM, flow A at step 60,000 and flow B at step 1,000, 20 runs of 4 cells): nothing crashed, the shared
+start is exact, both spaces have the same targets, starts and scenes, each run used the flow it names. EE space solved 63 of 64
+cells and all 63 landed on the arm without contact. Four cells a run say that it runs, not how well.
 
 ## E2. Settings search, on other targets
 
@@ -71,6 +80,9 @@ and replaces it only if it wins there by an exact McNemar test (p < 0.05, tasks 
 method for both tasks. Margins: the same rule on the four methods' sum, one level for all, since rows at different margins are
 different problems. At this size only large effects can show (12 cells gained against 4 lost gives p = 0.08): **the search guards
 against a bad setting, it does not tune finely**, and most defaults should survive it.
+
+`scripts/marker_fk/rank_settings.py` applies this rule. The search (stages LFKT and LFKTC, submitted 17:10) uses flow A at step
+60,000.
 
 Flow B's own training is a separate search, on held-out likelihood alone (`cluster/marker_fk_flows_recorded.txt`): the 25M-sample
 recipe overfits 9,000 pairs within 1,000 steps. If flow B still fails, the statement is "these recipes were not enough".

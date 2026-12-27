@@ -364,19 +364,22 @@ def test_tuned_settings():
     with tempfile.TemporaryDirectory() as scratch:
         E, A = both_spaces(
             scratch, learned, numerical,
-            learned_meta=dict(overrides=dict(svgd_lr=0.1, svgd_n=64, correction_cost_weight=10.0),
+            learned_meta=dict(overrides=dict(svgd_lr=0.1, svgd_n=64, correction_cost_weight=10.0,
+                                             grasp_anchor="mug_position"),
                               checkpoint="/somewhere/flows/flow__step7.pkl", gpu_name=None, seed=3),
             numerical_meta=dict(overrides=dict(svgd_lr=0.3, svgd_n=64), gpu_name=None))
         rows, comparisons = report.report([E, A])
         ## svgd_n is the same on both sides; the correction weight is set on one side only.
         assert comparisons[0]["settings"] == dict(
-            end_effector=dict(svgd_lr=0.1, correction_cost_weight=10.0),
-            actuation=dict(svgd_lr=0.3, correction_cost_weight="default"))
+            end_effector=dict(svgd_lr=0.1, correction_cost_weight=10.0, grasp_anchor="mug_position"),
+            actuation=dict(svgd_lr=0.3, correction_cost_weight="default", grasp_anchor="default"))
         lines = printed(rows, comparisons)
-        assert ("r1 against r2, settings: end-effector svgd_lr=0.1, correction_cost_weight=10.0; "
-                "actuation svgd_lr=0.3, correction_cost_weight=default") in lines
-        assert "seed 3, 4 targets x 2 guesses; tuned: svgd_lr=0.1, svgd_n=64, correction_cost_weight=10.0" in lines
-        assert "seed n/a, 4 targets x 2 guesses; tuned: svgd_lr=0.3, svgd_n=64" in lines
+        assert ("r1 against r2, settings: end-effector svgd_lr=0.1, correction_cost_weight=10.0, "
+                "grasp_anchor=mug_position; actuation svgd_lr=0.3, correction_cost_weight=default, "
+                "grasp_anchor=default") in lines
+        assert ("seed 3, 4 targets x 2 guesses; settings: svgd_lr=0.1, svgd_n=64, correction_cost_weight=10.0, "
+                "grasp_anchor=mug_position") in lines
+        assert "seed n/a, 4 targets x 2 guesses; settings: svgd_lr=0.3, svgd_n=64" in lines
         ## Without a GPU the CPU names the machine; only end-effector space has a flow to name.
         assert "machine: Xeon; flow checkpoint: flow__step7.pkl" in lines and "machine: Xeon" in lines
         assert [(r["checkpoint"], r["machine"]) for r in rows] == [("flow__step7.pkl", "Xeon"), (None, "Xeon")]
@@ -387,6 +390,22 @@ def test_tuned_settings():
                            numerical_meta=dict(overrides=dict(svgd_lr=0.3)))
         refused([E, A], contains="overrides")
     print("PASS tuned settings are printed with the comparison; a problem setting still refuses it")
+
+
+def test_check_filed_by_a_collection():
+    """cluster/condense_staging.py files a run's `on_arm.json` under results/_solver_logs/<robot>/<tag>/."""
+    with tempfile.TemporaryDirectory() as scratch:
+        runs = both_spaces(os.path.join(scratch, "results", "robot", "benchmark"), *four_targets())
+        beside = report.report(runs)
+        for run in runs:
+            directory = run if os.path.isdir(run) else os.path.dirname(run)
+            store = os.path.join(scratch, "results", "_solver_logs", "robot", os.path.basename(directory))
+            os.makedirs(store)
+            os.rename(os.path.join(directory, "on_arm.json"), os.path.join(store, "on_arm.json"))
+        assert json.dumps(report.report(runs)) == json.dumps(beside)
+        os.remove(os.path.join(store, "on_arm.json"))
+        refused(runs, contains="missing")
+    print("PASS a check filed in the log store is found and gives the same report")
 
 
 def test_two_criteria():
@@ -653,7 +672,7 @@ def test_end_to_end():
           "a changed bundle is refused")
 
 
-GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_tuned_settings,
+GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_tuned_settings, test_check_filed_by_a_collection,
                    test_two_criteria, test_clock_flag, test_correction, test_restarts, test_time_matched,
                    test_pair_kinds, test_refusals, test_end_to_end]}
 

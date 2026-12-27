@@ -262,6 +262,13 @@ class MobileBaseMixin:
                                f"(MobileSetup.Attach) -- the swarm cannot draw a native base")
         return np.stack([grid.BaseOnly(rule, self.TargetFramePose(), rng) for _ in range(N)])
 
+    def MugPositionOnly(self):
+        """The control `grasp_anchor = mug_position` is not defined here: the base start's `facing` rule reads how the mug is
+        turned, which is the generating grasp's own approach direction."""
+        if self.options.grasp_anchor != "generating_pose":
+            raise NotImplementedError("grasp_anchor is for a fixed base: a mobile base's start reads how the mug is turned")
+        return False
+
     def TargetFramePose(self):
         """The target as a pose of `program.frame`: the mug's frame on the grasp task (welded
         at the generating `between_fingers` pose), the target pose on the pose task."""

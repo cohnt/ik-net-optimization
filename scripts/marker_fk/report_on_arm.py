@@ -43,6 +43,8 @@ SAME = ("scene_fingerprint", "collision_bound", "wall_time", "compiled")
 MAY_DIFFER = ("svgd_kernel", "flow_cuda_graph")
 #: Solver settings each method may be tuned in on its own; every difference is printed with the comparison.
 TUNED = ("svgd_lr", "svgd_n", "svgd_gn_lm", "correction_cost_weight", "joint_centering_cost")
+#: End-effector space's control on the grasp task, what its start knows of the target; printed like a setting.
+CONTROLS = ("grasp_anchor",)
 ALLOWED_MM = 5.0                            # the comparison's second criterion: overlaps up to this deep
 CRITERIA_MM = (0.0, ALLOWED_MM)
 N_BOOT = 10000
@@ -55,6 +57,14 @@ def load_json(path):
         return json.load(f)
 
 
+def on_arm_path(directory):
+    """`on_arm.json` beside the run, or in the log store, where a collection files everything but the summary."""
+    beside = os.path.join(directory, "on_arm.json")
+    robot, _, tag = directory.rsplit(os.sep, 2)
+    stored = os.path.join(os.path.dirname(robot), "_solver_logs", os.path.basename(robot), tag, "on_arm.json")
+    return stored if os.path.isfile(stored) and not os.path.isfile(beside) else beside
+
+
 def load_run(path):
     """A run and its `on_arm.json`, refused unless the two belong together."""
     path = path if path.endswith(".json") else os.path.join(path, "summary.json")
@@ -64,7 +74,7 @@ def load_run(path):
         raise SystemExit(f"{path}: not a --fk marker run")
     directory = os.path.dirname(os.path.abspath(path))
     records = {arm: {(r["target"], r["guess"]): r for r in rows} for arm, rows in data["records"].items()}
-    on_path = os.path.join(directory, "on_arm.json")
+    on_path = on_arm_path(directory)
     if not os.path.isfile(on_path):
         raise SystemExit(f"{on_path} is missing: run scripts/marker_fk/check_on_arm.py on this run first")
     on_arm = load_json(on_path)
@@ -216,8 +226,8 @@ def matched_comparison(row, theirs, records, other_records, same_machine, cap):
 
 
 def settings_difference(a, b):
-    """The `TUNED` overrides that differ, as `(end-effector's, actuation's)`; "default" where not set."""
-    keys = [k for k in TUNED if (k in a) != (k in b) or a.get(k) != b.get(k)]
+    """The `TUNED` and `CONTROLS` overrides that differ, as `(end-effector's, actuation's)`; "default" where not set."""
+    keys = [k for k in TUNED + CONTROLS if (k in a) != (k in b) or a.get(k) != b.get(k)]
     return {k: a.get(k, "default") for k in keys}, {k: b.get(k, "default") for k in keys}
 
 
@@ -243,7 +253,7 @@ def row_of(run, arm):
     row = dict(path=run["path"], task=task, solver=meta["solver"], start=meta["start"], arm=arm,
                method=METHOD[arm], bundle=meta["bundle"], bundle_sha=meta["bundle_sha"][:8],
                scene=meta["bundle_scene"], seed=meta.get("seed"), guesses=run["n_guesses"],
-               tuned={k: v for k, v in meta.get("overrides", {}).items() if k in TUNED},
+               tuned={k: v for k, v in meta.get("overrides", {}).items() if k in TUNED + CONTROLS},
                checkpoint=os.path.basename(meta["checkpoint"]) if arm == "learned" and meta.get("checkpoint") else None,
                machine=meta.get("gpu_name") or meta.get("cpu_model"),
                cells=n_cells, recorded=len(records), targets=n_targets,
@@ -356,7 +366,7 @@ def compare(pairs):
         theirs, other = same[0]
         a, b = run["meta"], other["meta"]
         differ = [k for k in SAME if a.get(k) != b.get(k)]
-        settings = [{k: v for k, v in m.get("overrides", {}).items() if k not in MAY_DIFFER + TUNED}
+        settings = [{k: v for k, v in m.get("overrides", {}).items() if k not in MAY_DIFFER + TUNED + CONTROLS}
                     for m in (a, b)]
         if settings[0] != settings[1]:
             differ.append("overrides")
@@ -469,7 +479,7 @@ def render(rows, comparisons):
         out.append(f"  {r['id']}: {r['method']} space, {r['task']} {r['solver']} {r['start']} "
                    f"scene={r['scene']} bundle={r['bundle']}-{r['bundle_sha']}  {r['path']}")
         out.append(f"      seed {'n/a' if r['seed'] is None else r['seed']}, {r['targets']} targets x "
-                   f"{r['guesses']} guesses" + (f"; tuned: {listed(r['tuned'])}" if r["tuned"] else ""))
+                   f"{r['guesses']} guesses" + (f"; settings: {listed(r['tuned'])}" if r["tuned"] else ""))
         out.append(f"      machine: {r['machine'] or 'n/a'}"
                    + (f"; flow checkpoint: {r['checkpoint']}" if r["checkpoint"] else ""))
         margins = r["margins"] or {}

@@ -408,6 +408,10 @@ class ProgramOptions:
     ## for the re-run, reachable from `--set`, recorded in `metadata["overrides"]` and in
     ## `metadata["robot_settings"]` (IKFlowProgram.RobotSettings).
     legacy_robot_settings: bool = field(default=False, metadata={"help": "Restore the pre-2026-10-08 per-robot settings together: Panda +-10 q bound and iiwa's hand-typed limits, zeros q_nominal, mug-centred grasp c start (iiwa, screw) and mug-centred grasp c box. The control arm for the unified re-run"})
+    ## A CONTROL beside the rule above, never its replacement (Tommy, 2026-12-27). That rule hands the grasp task a gripper
+    ## pose known to be reachable, orientation included, which a robot looking at a mug does not have. "mug_position" keeps
+    ## the mug's position and nothing else: `GraspCDraws` for the start, `GraspCBoxConstraint` for the box.
+    grasp_anchor: str = field(default="generating_pose", metadata={"help": "learned grasp task: what c's native start (and every native draw of a swarm) and c's box are anchored on -- 'generating_pose' (the record): the flow-frame pose of the configuration that generated the target; 'mug_position' (a control): the grasp point at the mug's centre with the gripper's orientation drawn uniformly at random, and the box centred on the mug. Without effect on the pose task and in joint space"})
 
     ## Solver behaviour ##
     ipopt_mu_strategy: str = field(default=None, metadata={"help": "IPOPT 'mu_strategy'; 'adaptive' often helps on badly scaled problems"})
@@ -775,6 +779,8 @@ class ProgramOptions:
         CheckNloptOptions(self)
         ## Same rule, same place, for the svgd enum fields.
         CheckSvgdOptions(self)
+        if self.grasp_anchor not in ("generating_pose", "mug_position"):
+            raise ValueError(f"grasp_anchor must be 'generating_pose' or 'mug_position', got {self.grasp_anchor!r}")
         ## Graphing the eager jacrev is not possible (it allocates its basis offsets with a
         ## host-to-device copy every call, illegal under capture), and graphing anything
         ## else would be a third configuration nobody measured.
@@ -1278,7 +1284,28 @@ class IKFlowProgram:
         if self.options.legacy_robot_settings and self.LEGACY_GRASP_C_MUG_CENTRED:
             return np.array([*self.target_mug.middle.translation(), 0.0, 0.0, 0.0])
         X = self.GraspFlowPose()
+        if self.MugPositionOnly():
+            ## A placeholder that knows no more than the draws do: every start protocol replaces it.
+            X = RigidTransform(self.target_mug.middle.translation()) @ self.X_grasp_ee
         return np.concatenate([X.translation(), X.rotation().ToRollPitchYaw().vector()])
+
+    def MugPositionOnly(self):
+        '''Whether this is a grasp program under the control `grasp_anchor = "mug_position"`.'''
+        return (self.options.grasp_anchor == "mug_position"
+                and getattr(self, "target_mug", None) is not None)
+
+    def GraspCDraws(self, n, rng):
+        '''`[n, 6]` native draws of `c` under the control `grasp_anchor = "mug_position"`: the grasp
+        point at the mug's centre, the gripper's orientation uniform over all rotations. Of the
+        target only the mug's position is read, not how it is turned: the mug was placed in the
+        gripper of a sampled configuration, so its own orientation is that reachable grasp's.'''
+        p_mug = self.target_mug.middle.translation()
+        draws = []
+        for wxyz in rng.standard_normal((n, 4)):
+            R = RotationMatrix(Quaternion(wxyz / np.linalg.norm(wxyz)))
+            X = RigidTransform(R, p_mug) @ self.X_grasp_ee
+            draws.append([*X.translation(), *X.rotation().ToRollPitchYaw().vector()])
+        return np.array(draws)
 
     def GraspCBoxConstraint(self):
         '''`c`'s region on the grasp task: +-c_position_slack about the flow-frame grasp
@@ -1296,7 +1323,8 @@ class IKFlowProgram:
         pose). A general constraint may start violated -- the violation lands in inf_pr --
         and the solver walks `c` in continuously while `z` and the correction adapt.'''
         slack = self.options.c_position_slack
-        centre = (self.target_mug.middle.translation() if self.options.legacy_robot_settings
+        centre = (self.target_mug.middle.translation()
+                  if self.options.legacy_robot_settings or self.MugPositionOnly()
                   else self.GraspFlowPose().translation())
         self.c_box = (np.concatenate([centre - slack, -2 * np.pi * np.ones(3)]),
                       np.concatenate([centre + slack, 2 * np.pi * np.ones(3)]))
@@ -1346,8 +1374,10 @@ class IKFlowProgram:
             out["c_box_lower"] = [float(v) for v in self.c_box[0]]
             out["c_box_upper"] = [float(v) for v in self.c_box[1]]
         if getattr(self, "target_mug", None) is not None and hasattr(self, "c"):
-            out["grasp_c_start"] = [float(v) for v in self.GraspCStart()]
-            out["grasp_c_box_centre"] = ("mug" if self.options.legacy_robot_settings
+            out["grasp_c_start"] = (None if self.MugPositionOnly()      # one random draw per cell and particle
+                                    else [float(v) for v in self.GraspCStart()])
+            out["grasp_anchor"] = self.options.grasp_anchor
+            out["grasp_c_box_centre"] = ("mug" if self.options.legacy_robot_settings or self.MugPositionOnly()
                                          else "flow_pose")
         return out
 
@@ -1907,6 +1937,8 @@ class IKFlowProgram:
         """
         self.prog.SetInitialGuess(self.z, rng.standard_normal(self.ik_solver.network_width))
         self.prog.SetInitialGuess(self.correction, np.zeros(self.num_arm_dof))
+        if self.MugPositionOnly():     # after the latent, so a cell's latent is the record's
+            self.prog.SetInitialGuess(self.c, self.GraspCDraws(1, rng)[0])
         ## Under lifting, start the lifted variable *consistent with the draw* -- i.e. at
         ## the flow's own output -- so the equality begins satisfied and the native start
         ## is still one sample with nothing scored. Set unclipped, on the same reasoning as

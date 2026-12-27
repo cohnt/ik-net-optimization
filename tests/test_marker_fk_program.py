@@ -13,6 +13,7 @@ import os
 import shutil
 import sys
 import tempfile
+from types import SimpleNamespace
 
 import numpy as np
 import torch
@@ -25,7 +26,7 @@ from ikflow.ikflow_solver import IKFlowSolver  # noqa: E402
 from ikflow.model import IkflowModelParameters  # noqa: E402
 from jrl.robot import Robot  # noqa: E402
 from jrl.robots import get_robot  # noqa: E402
-from pydrake.all import InitializeAutoDiff  # noqa: E402
+from pydrake.all import InitializeAutoDiff, RigidTransform, RollPitchYaw  # noqa: E402
 
 import src.gvs_arm.model as exact_model  # noqa: E402
 import src.marker_fk_program as mfk  # noqa: E402
@@ -38,6 +39,7 @@ from src.generic_program import ProgramOptions  # noqa: E402
 from src.gvs_arm.params import GetSpec, PRIMARY  # noqa: E402
 from src.marker_fk import gvs_standin  # noqa: E402
 from src.marker_fk.network import Bundle, MakeNetwork, save_bundle  # noqa: E402
+from src.mobile_base.program import MobileBaseMixin  # noqa: E402
 from src.utils import BuildEnv, HiddenPrints, Mug, RepoDir  # noqa: E402
 
 torch.set_default_device("cpu")                # jrl.config moves the default at import
@@ -447,8 +449,76 @@ def test_centring_weight_reaches_joint_space():
     print("PASS the centring weight named on the command line reaches joint space")
 
 
+def _grasp_starts(mug, anchor, seed=0):
+    """What a grasp program knows of `mug` before its first step: the box of `c`, the native start of one cell, and
+    AL-SVGD's native draws."""
+    from src.svgd.solver import SvgdSolver
+    options = _options(_bundle(), which_solver="svgd", svgd_dtype="float64", svgd_n=6, grasp_anchor=anchor)
+    program = _program(mfk.MarkerFkMugProgram, options=options)
+    with HiddenPrints():
+        program.create_prog(target_mug=mug)
+    program.SetNativeStart(None, np.random.default_rng([seed, 0, 0]))
+    guess = program.prog.GetInitialGuess(program.lumped_vars)
+    solver = SvgdSolver(program)
+    with HiddenPrints():
+        solver._build()
+    swarm = solver._draw_native(6, solver._generator(seed))[0].cpu().numpy()
+    return program, np.concatenate(program.c_box), guess, swarm
+
+
+def test_mug_position_anchor():
+    """The control `grasp_anchor = mug_position`: turning the mug about its centre, which turns the reachable grasp it was
+    made from, must change nothing a solve starts from. Under the record's anchor it changes all of it."""
+    centre = np.array([0.35, -0.2, 0.55])
+    as_made = Mug(RigidTransform(RollPitchYaw(0.4, -0.7, 1.1), centre))
+    turned = Mug(RigidTransform(RollPitchYaw(-1.0, 0.3, 2.5), centre))
+    program, *mine = _grasp_starts(as_made, "mug_position")
+    for a, b in zip(mine, _grasp_starts(turned, "mug_position")[1:]):
+        assert np.abs(a - b).max() < 1e-12, "the control's start knows how the mug is turned"
+    record, *record_mine = _grasp_starts(as_made, "generating_pose")
+    for a, b in zip(record_mine, _grasp_starts(turned, "generating_pose")[1:]):
+        assert np.abs(a - b).max() > 1e-2, "this test could not see a leak"
+
+    box, guess, swarm = mine
+    assert np.abs(box[:3] + box[6:9] - 2 * centre).max() < 1e-12 and np.allclose(box[6:9] - box[:3], 0.5)
+    draws = np.vstack([guess[:6], swarm[:, :6]])
+    turns = []
+    for c in draws:                            # the grasp point sits on the mug's centre in every draw
+        X_W_flow = RigidTransform(RollPitchYaw(c[3:]), c[:3])
+        X_W_grasp = X_W_flow @ program.X_grasp_ee.inverse()
+        assert np.abs(X_W_grasp.translation() - centre).max() < 1e-9
+        turns.append(X_W_grasp.rotation().matrix())
+    assert min(np.abs(a - b).max() for i, a in enumerate(turns) for b in turns[:i]) > 1e-2, "two draws alike"
+
+    other_cell = _grasp_starts(as_made, "mug_position", seed=1)[2]
+    assert np.abs(guess[3:6] - other_cell[3:6]).max() > 1e-2, "two cells start at one orientation"
+    assert program.RobotSettings()["grasp_c_start"] is None and record.RobotSettings()["grasp_c_start"] is not None
+
+    ## The rest of the start is the record's: the same latents, no correction, the record's own rule by default.
+    w = program.ik_solver.network_width
+    assert np.array_equal(guess[6:], record_mine[1][6:]) and np.array_equal(swarm[:, 6:], record_mine[2][:, 6:])
+    assert np.count_nonzero(guess[6 + w:]) == 0
+    assert ProgramOptions().grasp_anchor == "generating_pose"
+    assert np.array_equal(record_mine[1][:6], record.GraspCStart())
+    assert np.abs(record_mine[2][:, :6] - record.GraspCStart()).max() < 1e-12
+
+    many = program.GraspCDraws(4000, np.random.default_rng(1))
+    mean = np.mean([RollPitchYaw(c[3:]).ToRotationMatrix().matrix() for c in many], axis=0)
+    assert np.abs(mean).max() < 0.05, mean     # uniform over all rotations: every entry averages to 0 (sd 0.009)
+    ## A wrong name is refused, and so is a mobile base, whose own start reads how the mug is turned.
+    mobile = SimpleNamespace(options=ProgramOptions(grasp_anchor="mug_position"))
+    for error, call in ((ValueError, lambda: ProgramOptions(grasp_anchor="mug")),
+                        (NotImplementedError, lambda: MobileBaseMixin.MugPositionOnly(mobile))):
+        try:
+            call()
+        except error:
+            continue
+        raise AssertionError("accepted")
+    print("PASS the mug-position control starts from the mug's position alone; the record's start is untouched")
+
+
 GROUPS = {
-    "fast": [test_centring_weight_reaches_joint_space, test_all_four_build, test_flow_frame_offset_is_identity, test_gradients_at_random_actuations,
+    "fast": [test_centring_weight_reaches_joint_space, test_mug_position_anchor, test_all_four_build, test_flow_frame_offset_is_identity, test_gradients_at_random_actuations,
              test_gradients_near_a_half_turn, test_batched_program_matches_drake,
              test_no_exact_model_in_a_solve, test_driver_round_trip_pose],
     "slow": [test_driver_round_trip_mug_both_arms, test_driver_compiles_without_a_flow,

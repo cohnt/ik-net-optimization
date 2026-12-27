@@ -26,6 +26,7 @@ sys.path.insert(0, HERE)
 import gen_manifest as record  # noqa: E402
 
 RUNG, MODELS = record.GVS_PRIMARY, "models/marker_fk"
+CONTROL = "grasp_anchor=mug_position"        # a reported row of its own, not a setting to search
 SOLVER_SETTINGS = {
     "ipopt": ["--set", f"max_iter={record.ITCAP_IPOPT_MAX_ITER}"],
     "svgd": record.SVGD_EXEC + record.SVGD_COLLISION + record.SVGD_BUDGET + record.SVGD_PINNED_V4,
@@ -49,7 +50,7 @@ def varied(settings, variant):
 
 
 def items(stage, bundles, scenes, solvers, starts, arms, checkpoint, cpu=False, targets=60, guesses=8,
-          wall=180.0, seed=1, variants=("pin",)):
+          wall=180.0, seed=1, variants=("pin",), tasks=("mug", "pose")):
     for name in bundles:
         with open(os.path.join(HERE, "..", MODELS, name, "bundle.json")) as f:
             known = json.load(f)["scenes"]
@@ -62,7 +63,7 @@ def items(stage, bundles, scenes, solvers, starts, arms, checkpoint, cpu=False, 
                     settings[settings.index("svgd_kernel=cz")] = "svgd_kernel=q"
                 base = ["--set", f"correction_cost_weight={record.CORR_COST}"] + ([] if cpu else record.REMEASURE_GRAPH) + settings
                 for task, token, placement in record.STATUSQUO_ROWS:
-                    for start in starts:
+                    for start in starts if task in tasks else ():
                         for variant in variants:
                             tag = (f"sc_{stage}_{name}_{scene}_{solver}_{token}_{targets * guesses}_{int(wall)}_{start}"
                                    + (f"_{flow_tag(checkpoint)}" if checkpoint else "") + (f"_s{seed}" if seed != 1 else "")
@@ -87,11 +88,14 @@ def main():
     ap.add_argument("--grid", default="60x8", help="targets x starts; anything but 60x8 is a smoke or a search")
     ap.add_argument("--seed", type=int, default=1, help="of the targets and starts; 1 is the reported grid")
     ap.add_argument("--variants", default="pin", help="comma-separated: pin and NAME=VALUE changes of it, one item each")
+    ap.add_argument("--tasks", default="mug,pose", help="mug is the grasp; the control grasp_anchor=mug_position exists only there")
     ap.add_argument("--append", action="store_true", help="add to the stage's existing list, e.g. the other space")
     args = ap.parse_args()
+    if not set(args.tasks.split(",")) <= {row[0] for row in record.STATUSQUO_ROWS}:
+        raise SystemExit(f"--tasks are among {', '.join(row[0] for row in record.STATUSQUO_ROWS)}")
     if args.cpu and (args.arms, args.solvers) != ("numerical", "ipopt"):
         raise SystemExit("--cpu is for IPOPT in actuation space; the rest needs a GPU")
-    if args.seed == 1 and (args.grid != "60x8" or args.variants != "pin"):
+    if args.seed == 1 and (args.grid != "60x8" or args.variants not in ("pin", CONTROL)):
         raise SystemExit("seed 1 draws the reported targets, a smaller grid their first ones: smoke and search on another seed")
     if (args.arms == "learned") != (args.checkpoint is not None):
         raise SystemExit("--arms learned and --checkpoint go together")
@@ -99,7 +103,7 @@ def main():
         raise SystemExit("the stage's name is capitals and digits")
     rows = list(items(args.stage, args.bundles.split(","), args.scenes.split(","), args.solvers.split(","),
                       args.starts.split(","), args.arms, args.checkpoint, args.cpu,
-                      *(int(v) for v in args.grid.split("x")), seed=args.seed, variants=args.variants.split(",")))
+                      *(int(v) for v in args.grid.split("x")), seed=args.seed, variants=args.variants.split(","), tasks=args.tasks.split(",")))
     if len({row["id"] for row in rows}) != len(rows):
         raise SystemExit("two items share one id")
     path = os.path.join(HERE, f"manifest_stage{args.stage}.txt")
