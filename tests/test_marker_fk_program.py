@@ -434,8 +434,21 @@ def test_compiled_jacobian_matches_eager():
     print("PASS the compiled forward Jacobian matches the eager one and is built once per bundle")
 
 
+def test_centring_weight_reaches_joint_space():
+    """`--set joint_centering_cost=X` used to be overwritten by joint space's own weight of 1, without a word."""
+    from scripts.gvs_arm import gvs_arm_benchmark as driver
+    from src.generic_program import ProgramOptions
+
+    options = ProgramOptions(joint_centering_cost=1e-4)
+    assert driver.numerical_arm_options(*driver.apply_overrides(options, [])).joint_centering_cost == 1.0
+    changed, parsed = driver.apply_overrides(options, ["joint_centering_cost=1e-2", "svgd_lr=0.1"])
+    assert driver.numerical_arm_options(changed, parsed).joint_centering_cost == 1e-2
+    assert driver.numerical_arm_options(changed, parsed).svgd_lr == 0.1
+    print("PASS the centring weight named on the command line reaches joint space")
+
+
 GROUPS = {
-    "fast": [test_all_four_build, test_flow_frame_offset_is_identity, test_gradients_at_random_actuations,
+    "fast": [test_centring_weight_reaches_joint_space, test_all_four_build, test_flow_frame_offset_is_identity, test_gradients_at_random_actuations,
              test_gradients_near_a_half_turn, test_batched_program_matches_drake,
              test_no_exact_model_in_a_solve, test_driver_round_trip_pose],
     "slow": [test_driver_round_trip_mug_both_arms, test_driver_compiles_without_a_flow,

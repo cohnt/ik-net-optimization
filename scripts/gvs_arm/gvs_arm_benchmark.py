@@ -153,6 +153,11 @@ def apply_overrides(options, overrides):
     return replace(options, **parsed), parsed
 
 
+def numerical_arm_options(options, overrides):
+    """Joint space weights the shared centring cost by 1, the record's convention, unless `--set` names a weight."""
+    return replace(options, joint_centering_cost=float(overrides.get("joint_centering_cost", 1.0)))
+
+
 def main():
     args = parse_args()
     spec = GetSpec(args.rung)
@@ -382,7 +387,7 @@ def main():
             ok = axis_max <= args.task_tol and rpy_max <= ori_tol
             return ok, dict(pos_error=axis_max, rpy_error=rpy_max)
 
-    numerical_options = replace(arm_options, joint_centering_cost=1e0)
+    numerical_options = numerical_arm_options(arm_options, overrides)
     mug = args.task == "mug"
 
     def make(cls, scene_diagram, options):
