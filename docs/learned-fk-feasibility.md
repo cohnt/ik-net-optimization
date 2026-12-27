@@ -170,6 +170,21 @@ half-turn from the base frame. Measured on the trained GVS flow (`gvs_pushrod9_o
 Both sides are equally good answers (tip error 2.5 and 2.6 mm), so it is a tear between valid solutions: gradients
 are right on either side, but a solver step across it lands elsewhere. On this arm 8% of poses lie within 10 degrees
 of a half-turn. The exact-model rows still solve 480 of 480 from the native start, so it costs nothing visible there.
-Whether it matters on other robots is not measured. Removing it needs a continuous rotation input and retrained flows.
-For planning along a path in end-effector space, the long-term aim, a jump like this would matter more than it does
-for single solves.
+
+**On the other robots it costs a little time and no solutions** (2026-12-27, saved pose rows of every fielded stage under
+IPOPT, SNOPT and NLopt, `scripts/probe_half_turns.py`). Targets near a half-turn against the rest, per distinct target,
+relative to each row's mean; joint space on the same cells is the control, since nothing in it jumps:
+
+| start | targets within | learned: failures | learned: iterations | joint space: failures | joint space: iterations |
+| --- | --- | --- | --- | --- | --- |
+| native | 10 deg (41) | +0.6 points (p = 0.82) | x1.08 (p = 0.37) | +0.8 points | x1.01 |
+| shared | 10 deg (41) | -1.9 points (p = 0.49) | **x1.14 (p = 0.04)** | +0.8 points | x1.01 |
+| shared | 5 deg (21) | +0.3 points (p = 0.94) | **x1.29 (p = 0.004)** | +2.8 points | x1.03 |
+
+An effect on failures above about 5 points at 10 degrees would have shown. AL-SVGD solved every one of these cells but
+nine, near a half-turn or not. Limits: the start of a solve is not saved, so whether its path crossed a half-turn is
+unknown; the close targets are the Panda's, iiwa's, screw arm's and cuspidal arm's (the soft PCS arm has none within
+10 degrees); grasp targets leave orientation free and are not tested.
+
+Removing the jump needs a continuous rotation input and retrained flows; for single solves this is no reason to do it.
+For planning along a path in end-effector space, the long-term aim, a jump like this would matter more.

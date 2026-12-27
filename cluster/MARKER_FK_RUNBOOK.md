@@ -25,29 +25,34 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-27 13:25
+## State, 2026-12-27 13:40
 
 | job | what | state |
 | --- | --- | --- |
 | 6651322 | 48-worker trial of the recordings (20k rows) | done, 2 min 50 s; checked: distinct, uniform, workers independent |
 | 6651341 `lfk_data` | the recordings: 1M clean, 1M with 0.5% force error, 20k test | done, 15 min 39 s, 0.2% of draws rejected; 497 MB in `results/marker_fk/data` |
-| 6651420 `lfk_fit_trial` | nine fits of `marker_fk_fits_trial.txt`, to time a GPU node | running since 13:08, four fits taking turns on each GPU |
+| 6651420 `lfk_fit_trial` | nine fits of `marker_fk_fits_trial.txt`, to time a GPU node | done, 22 min: eight fits take 16.5 min, four taking turns on each GPU |
+| 6651534 `lfk_fit_curve` | the curve, `marker_fk_fits_curve.txt` (82) | running since 13:32; eight per GPU side by side (MPS) is about twice as fast, so done around 14:45 |
+| 6651536 `lfk_fit_rec10k` | recipes at 10,000 poses, `marker_fk_fits_recipe.txt` (45) | the same |
+| 6651537 `lfk_fit_rec30k` | recipes at 30,000 poses, `marker_fk_fits_recipe30k.txt` (42) | the same |
 
-`results/_watch/fit_trial.sh <job>` waits for a fit job and prints its log (`fit_trial.log`).
+`results/_watch/fits.sh "<job>:<job name> ..."` reports starts, first results, failures and ends;
+`results/_watch/stage.sh` refreshes the clone and stages the branch tip. Fit summaries come back with rsync of
+`*/bundle.json` into `results/marker_fk/fits`; weights only for fits that get adopted.
+
+First numbers (0.3 mm marker noise, 0.5% force error; fingertip error, median / 99%): 300 poses 67 / 303 mm, 10,000 poses
+5.1-5.6 / 25-26 mm, 1,000,000 poses 0.6 / 2.8 mm. The plain network needs more poses than an arm could easily record.
 
 All code up to the actuation-space runs is committed, reviewed by a critic and tested: `src/marker_fk_program.py`, the
 driver's `--fk marker`, `adopt.py`, `check_on_arm.py`, `report_on_arm.py`, `cluster/gen_marker_fk_manifest.py`,
-`cluster/marker_fk_check_job.sh`. Not run anywhere yet: MPS in the fit job, `check_on_arm.py --jobs` (cluster only),
-AL-SVGD on this arm on a GPU.
+`cluster/marker_fk_check_job.sh`. Not run anywhere yet: `check_on_arm.py --jobs` (cluster only), AL-SVGD on this arm on
+a GPU.
 
 ## Next, in order
 
-1. Timing run back: seconds per fit, then submit `marker_fk_fits_curve.txt` (82 fits) and `marker_fk_fits_recipe.txt`
-   (129) on one node, skipping what is done. Restage first (`stage_code.sh` refuses while a job of this tree runs). Tell
-   the orchestrator the duration.
+1. When the three fit jobs end: fetch the summaries, tell the orchestrator the nodes are free.
 2. Choose the training recipe with `report_fits.py --recipes` (validation loss only), then read the curve with
-   `report_fits.py`. **Tommy picks the sample count.** First hint, not a result: a 19 s CPU fit of a small network on
-   10,000 poses was off by 10.6 mm (median) and 71 mm (99%) at the fingertip, against a budget of about 7 mm.
+   `report_fits.py`. **Tommy picks the sample count.**
 3. Actuation space on the network, for several sample counts, so the choice can rest on how many solutions hold and not
    only on millimetres. For each chosen fit:
    - copy `fk.npz` and `bundle.json` back, then `adopt.py <fit> --name <name>` in the worktree; commit
