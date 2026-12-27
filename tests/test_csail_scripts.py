@@ -18,6 +18,7 @@ refused submit must make NO sbatch call. What it pins:
   * collect.sh extracts plain files and refuses an archive with a symlink.
 """
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -45,7 +46,7 @@ def check(cond, msg, detail=""):
 
 STUBS = {
     "sbatch": r'''#!/bin/bash
-echo "sbatch $* | LIK_ROOT=${LIK_ROOT:-} EXPECT_MANIFEST_SHA=${EXPECT_MANIFEST_SHA:-UNSET} IMAGE_SHA256=${IMAGE_SHA256:-} EXPECT_GPU=${EXPECT_GPU:-} PROCS=${PROCS:-} MANIFEST=${MANIFEST:-}" >> $S/sbatch.log
+echo "sbatch $* | LIK_ROOT=${LIK_ROOT:-} EXPECT_MANIFEST_SHA=${EXPECT_MANIFEST_SHA:-UNSET} IMAGE_SHA256=${IMAGE_SHA256:-} EXPECT_GPU=${EXPECT_GPU:-} PROCS=${PROCS:-} MANIFEST=${MANIFEST:-} FLOW=${FLOW_BUNDLE:-}/${FLOW_SOURCE:-}/${FLOW_RUN:-}/${FLOW_BATCH:-}/${FLOW_STEP:-}/${FLOW_ARGS:-}" >> $S/sbatch.log
 echo 4242
 ''',
     "squeue": r'''#!/bin/bash
@@ -59,6 +60,7 @@ case "$args" in
         tl=$(cat $S/timeleft 2>/dev/null || echo 10:00:00)
         echo "$tl"; [ -f $S/array_master ] && [ "$j" = "$(cat $S/array_master)" ] && echo "$tl" ;;
   *%T*) cat $S/jobstate/$j 2>/dev/null ;;
+  *%j*) cat $S/myqueue 2>/dev/null ;;
 esac
 exit 0
 ''',
@@ -453,6 +455,71 @@ esac
 """
 
 
+def t_flow():
+    """Flow training without the image: what submit_flow.sh submits and refuses, and the payload start to end with a
+    stand-in uv (fetched by a stand-in curl, its own hash pinned in the scratch copy) and a stand-in python."""
+    fx = Fx()
+    try:
+        os.makedirs(fx.R + "/cluster/engaging")
+        for f in ("light_env.sh", "flow_one_gpu.sh", "engaging/constraints.txt"):
+            shutil.copy(f"{REPO}/cluster/{f}", f"{fx.R}/cluster/{f}")
+        os.makedirs(fx.S + "/uvdir/uv-x86")
+        for path, body in ((fx.S + "/uvdir/uv-x86/uv", '#!/bin/bash\necho "uv $*" >> %s/uv.log\n[ "$1" != venv ] || { d="${@: -1}"; mkdir -p "$d/bin"; cp %s/flow_py "$d/bin/python"; }\n' % (fx.S, fx.S)),
+                           (fx.S + "/flow_py", '#!/bin/bash\n[ "$1" != - ] || { cat > /dev/null; exit 0; }\necho "py $*" >> %s/flow_py.log\ncase "$*" in *RegisterBundle*) echo "noise on import"; echo robot_n1 ;; esac\n' % fx.S),
+                           (fx.bin + "/curl", '#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done\n[ -f %s/bad_uv ] && echo tampered > "$out" || cp %s/uv.tar.gz "$out"\n' % (fx.S, fx.S))):
+            open(path, "w").write(body)
+            os.chmod(path, 0o755)
+        subprocess.run(["tar", "-czf", fx.S + "/uv.tar.gz", "-C", fx.S + "/uvdir", "uv-x86"], check=True)
+        sha = subprocess.run(["sha256sum", fx.S + "/uv.tar.gz"], capture_output=True, text=True).stdout.split()[0]
+        light = open(fx.R + "/cluster/light_env.sh").read()
+        pinned = re.search(r"^LIGHT_UV_SHA=([0-9a-f]{64})", light, re.M).group(1)
+        fx.write("cluster/light_env.sh", light.replace(pinned, sha))
+        fx.write("models/marker_fk/n1/bundle.json", "{}\n")
+        fx.commit("flow")
+        staged(fx)
+        kw = dict(GPU="rtx6000ada", FLOW_BUNDLE="n1", FLOW_RUN="b1_n6", FLOW_STEP="9", FLOW_ARGS="--max_steps=9,--nb_nodes=6")
+        expect("flow: a model whose weights were not staged is refused", fx.script("submit_flow.sh", **kw), 4, "weights are not in the staged tree")
+        root = fx.root()
+        open(root + "/repo/models/marker_fk/n1/fk.npz", "w").write("weights")
+        fx.clear("sbatch.log")
+        r = fx.script("submit_flow.sh", **kw)
+        line = (fx.log("sbatch.log") or [""])[-1]
+        check(r[0] == 0 and all(w in line for w in ("-p csail-shared-rtx6000ada", "--constraint=nvidia_rtx_6000_ada_generation", "--requeue", "--gpus=1 ",
+              "--job-name=lik_flow_b1_n6_", "FLOW=n1/network/b1_n6/2048/9/--max_steps=9,--nb_nodes=6")) and "--export" not in line,
+              "flow: one preemptible GPU of the kind asked for, resumable, with the run's settings whole", r[1] + line)
+        open(fx.S + "/myqueue", "w").write("77 lik_flow_b1_n6_153000\n78 lik_flow_other_153000\n")
+        fx.clear("sbatch.log")
+        expect("flow: a second job on a run still in the queue is refused", fx.script("submit_flow.sh", **kw), 4, "job 77 already trains b1_n6")
+        check(not fx.log("sbatch.log"), "no sbatch after that refusal")
+        # ---- the payload
+        man = subprocess.run(f"sha256sum < {root}/repo/.staged-manifest.sha256", shell=True, capture_output=True, text=True).stdout.split()[0]
+        env = dict(LIK_ROOT=root, LIK_CS_ROOT=fx.CSR, EXPECT_MANIFEST_SHA=man, EXPECT_GPU="L40S", SLURM_JOB_ID="900", SLURM_RESTART_COUNT="1",
+                   LIK_TMP_BASE=fx.S + "/tmp", LIK_TMP_NEED_GB="0", FLOW_BUNDLE="n1", FLOW_SOURCE="network", FLOW_RUN="b1_n6", FLOW_BATCH="2048",
+                   FLOW_STEP="9", FLOW_ARGS="--max_steps=9,--nb_nodes=6")
+        run_dir = fx.CSR + "/train/b1_n6"
+        open(fx.S + "/bad_uv", "w").close()
+        expect("flow job: an installer with another hash stops the job before it runs", fx.run(f"bash {spool(fx, 'flow_job.sh')}", cwd=root, **env), 7,
+               "STOP: uv is not the pinned one")
+        check(not fx.log("uv.log") and not fx.log("flow_py.log"), "flow job: nothing of that installer ran")
+        os.remove(fx.S + "/bad_uv")
+        r = fx.run(f"bash {spool(fx, 'flow_job.sh')}", cwd=root, **env)
+        check(r[0] == 0 and os.path.exists(run_dir + "/DONE") and "L40S" in open(run_dir + "/hardware.log").read(),
+              "flow job: reaches its end, writes the run's sentinel and records the GPU", r[1])
+        uv, py = "\n".join(fx.log("uv.log")), "\n".join(fx.log("flow_py.log"))
+        check("torch==2.14.0+cu126" in uv and f"-c {root}/repo/cluster/engaging/constraints.txt" in uv and "--no-deps jrl @ git+" in uv,
+              "flow job: installs the pinned packages under the images' constraints", uv)
+        for want, why in ((f"build_flow_dataset.py --bundle {root}/repo/models/marker_fk/n1 --source network --training-set-size 25000000", "draws the full dataset"),
+                          (f"train_ddp --robot_name=robot_n1 --run_dir={run_dir} --ckpt_path=auto --num_nodes=1 --gpus_per_node=1 --batch_size=2048 --disable_wandb --max_steps=9 --nb_nodes=6",
+                           "trains on one GPU, resuming from the run's own checkpoints"),
+                          (f"convert_pkl_to_npz.py {run_dir}/export/robot_n1__n6__step9.pkl", "exports the asked step as npz")):
+            check(want in py, "flow job: " + why, py)
+        check(not os.listdir(fx.S + "/tmp") or not any(d.startswith("lik_900") for d in os.listdir(fx.S + "/tmp")), "flow job: its environment is gone from the node")
+        expect("flow job: a GPU of another kind stops it", fx.run(f"bash {spool(fx, 'flow_job.sh')}", cwd=root, **dict(env, EXPECT_GPU="A100", FLOW_RUN="b2_n6")), 1,
+               "not A100")
+    finally:
+        fx.close()
+
+
 def t_dry_runs():
     """Dry run of the two other job payloads: bash -n on every script, then a stub run with a fake SLURM environment
     (real paths under a scratch dir, cwd = the --chdir target, apptainer/python/nvidia-smi/sbatch stubs). job.sh's own
@@ -658,7 +725,7 @@ def t_blackhole():
         fx.close()
 
 
-GROUPS = {"fast": [t_stage, t_submit, t_job, t_preempt, t_collect, t_dry_runs, t_guards, t_blackhole]}
+GROUPS = {"fast": [t_stage, t_submit, t_job, t_preempt, t_collect, t_flow, t_dry_runs, t_guards, t_blackhole]}
 
 
 def main():

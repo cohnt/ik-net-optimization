@@ -366,7 +366,7 @@ def t_job_dryrun():
                 check(own.split()[2:] == ["900"], "dry run: the new claim carries job id 900 as field 3", own)
         # flow_job.sh: dataset, training on one GPU with resume, export of the asked step, sentinel; a later start does nothing
         fenv = dict(env, FLOW_BUNDLE="n1", FLOW_SOURCE="network", FLOW_RUN="b1_n6", FLOW_BATCH="2048", FLOW_STEP="9",
-                    FLOW_ARGS="--max_steps=9 --nb_nodes=6", APT_OUT="noise on import\nrobot_n1")
+                    FLOW_ARGS="--max_steps=9,--nb_nodes=6", APT_OUT="noise on import\nrobot_n1")
         cmd, run_dir = f"bash {croot}/repo/cluster/engaging/flow_job.sh", os.path.join(fx.H, "orcd", "scratch", "lik-engaging", "train", "b1_n6")
         r = fx.sh(cmd, fenv, cwd=croot)
         check(r.returncode == 2 and "no scratch" in r.stderr, "dry run: flow_job.sh stops when there is no scratch disk", r.stderr[-300:])

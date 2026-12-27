@@ -61,11 +61,12 @@ csail_gpu_args() {
     case "${1:?gpu kind}" in
         rtx3090) echo "-A locomotion -p csail-shared-rtx3090 $common --constraint=nvidia_geforce_rtx_3090" ;;
         rtx4090) echo "-A locomotion -p csail-shared-rtx4090 $common --constraint=nvidia_geforce_rtx_4090" ;;
+        rtx6000ada) echo "-A locomotion -p csail-shared-rtx6000ada $common --constraint=nvidia_rtx_6000_ada_generation" ;;
         l40s)    echo "-A locomotion -p csail-shared-l40s $common --constraint=nvidia_l40s" ;;
         a100)    echo "-A locomotion -p csail-shared-a100 $common --constraint=nvidia_a100-sxm4-80gb" ;;
         h200)    echo "-A locomotion -p csail-shared-h200 $common --constraint=nvidia_h200 --exclude=tedrake-h200-1" ;;
         csail-h200) echo "-A csail -p csail-shared-h200 $common --constraint=nvidia_h200 --exclude=tedrake-h200-1" ;;
-        *) echo "unknown GPU kind '$1' (rtx3090 rtx4090 l40s a100 h200 csail-h200)" >&2; return 2 ;;
+        *) echo "unknown GPU kind '$1' (rtx3090 rtx4090 rtx6000ada l40s a100 h200 csail-h200)" >&2; return 2 ;;
     esac
 }
 
