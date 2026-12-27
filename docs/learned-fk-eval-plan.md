@@ -16,7 +16,7 @@ learned forward network. Definitions of "solved",
 
 ## What is fixed
 
-- Forward network `chain10000` (sha b26607bc) for every arm: chained, 10,000 recorded poses with 0.3 mm marker noise and 0.5%
+- Forward network `chain10k` (sha b26607bc) for every arm: chained, 10,000 recorded poses with 0.3 mm marker noise and 0.5%
   force error. The exact simulator draws the targets and plays the arm; no solver sees it.
 - Two flows: **A**, 25M samples of that network, final checkpoint (step 620,000; no choice of checkpoint); **B**, the 9,000
   recorded pairs, the checkpoint with the best likelihood on the 1,000 held-out pairs (`pick_flow_checkpoint.py`), chosen

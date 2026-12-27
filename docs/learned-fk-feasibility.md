@@ -126,7 +126,7 @@ Realistic: 0.3 mm marker noise and 0.5% force error (the same command lands 6-8 
 | 10,000 | 2.2 mm | 8.1 mm | 21 mm | 1.7 deg |
 | 30,000 | 1.4 mm | 5.0 mm | 11 mm | 1.1 deg |
 
-  The network the flows are trained on, `chain10000`, is the 10,000-pose recording 0: 2.2 / 7.8 / 20 mm, 1.7 degrees.
+  The network the flows are trained on, `chain10k`, is the 10,000-pose recording 0: 2.2 / 7.8 / 20 mm, 1.7 degrees.
 
 ### Solutions found in actuation space, applied to the arm
 

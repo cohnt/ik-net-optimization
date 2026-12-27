@@ -25,68 +25,65 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-27 15:50
+## State, 2026-12-27 17:00
 
-**The network for the flows: `chain10000`** (sha b26607bc, robots `gvs_pushrod9_o1_mfk_b26607bc` and `..._rec`): chained, width
-512, weight decay 0.3, 10,000 poses, recording 0; best validation loss of ten settings. Fingertip 2.2 mm typical, 8.1 mm
-worst 1%, 21 mm single worst. 10,000 poses is the count taken from Tommy's 0.5 cm remark; he has not formally picked one.
+**Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
+launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
+Fixed base only for these experiments."* Critic reviews at every stage. The 4 SuperCloud GPU nodes *"remain yours to use"*.
+**The plan is `docs/learned-fk-eval-plan.md`** (rules fixed before any result; revised after a critic); results go into
+`docs/learned-fk-feasibility.md`.
 
-**Flow training runs since 15:42** (Tommy, 14:58: *"it's probably worth launching the ikflow training job(s)"*; 15:23: also use
-CSAIL and Engaging for GPU jobs, *"obviously not for things that require exact parity"*). One node or one GPU per training: four V100
-nodes took 0.10 s per step, one takes 0.07, because the nodes wait on each other. Same recipe everywhere: 2048 samples per
-step, 620,000 steps, 6 blocks, latent 9, learning rate 1.5e-4, `--step_lr_every=2441`.
+**Networks and flows**
+- `chain10k`: the forward network everything runs on (sha b26607bc; chained, width 512, weight decay 0.3, 10,000 poses;
+  fingertip 2.2 / 7.8 / 20 mm). It replaced `chain10000`, the same weights, whose margin scenes left one base sphere unchecked
+  against the table (found by a critic, fixed in a38552b). Robots `gvs_pushrod9_o1_mfk_b26607bc` and `..._rec`.
+- Flow A, 25M samples of it: job 6652600 (tree `lfk`, 1 volta node), 15.7 steps/s, **done about 02:40 on Dec 28**, then its own
+  export. A usable checkpoint every 20,000 steps; step 60,000 is exported in `lfkc`.
+- Flow B, the 9,000 recorded pairs: done. Best held-out loss at step 1,000, its first checkpoint, then steadily worse: it
+  overfits at once. Exported in `lfkc`; the scan below looks for a recipe that suits so little data.
 
-| job | where | what | state |
+| job | tree | what | state |
 | --- | --- | --- | --- |
-| 6652600 | SuperCloud `lfk`, 1 volta node | main flow, 25M samples of `chain10000`; run `gvs_pushrod9_o1_mfk_b26607bc_n6`, exports itself | running since 15:42 |
-| 3768520, 3768613 | CSAIL, preemptible | the same flow, tried on the only two idle GPU nodes: both failed at once, nothing trained | CUDA does not start on `isola-ada6000-1` and `sitzmann-a100-1` ("unknown error", though `nvidia-smi` and the driver module look fine); every other GPU there was taken |
-| 6652603 | SuperCloud `lfk`, 1 volta node | flow on the 9,000 recorded pairs, batch 512, 30,000 steps, a checkpoint per 1,000; then `pick_flow_checkpoint.py` | running since 15:50 |
-| 6651818, 6652229 | SuperCloud `lfkc`, xeon-p8 | LFKA (actuation space, IPOPT, plain networks): 18 of 24 runs done and checked; grasps with margins still run; then their on-arm check | until about 16:00 |
-| 6652615, 6652616 | SuperCloud `lfkf`, xeon-p8 | LFKB: the same on `chain10000`, 6 runs; then their on-arm check | running since 15:34 |
-| 34865535 | Engaging, CPU, preemptible | rebuild of the image (the laptop's record of its hash was lost): then `submit.sh record-sif` from the clone `lfke` | running since 15:44. Its scheduler quoted two days or more for any GPU job, even 45 min |
-| 6652760-62 | SuperCloud `lfkf`, 1 volta node each | tuned chained networks at 3,000, 1,000 and 30,000 poses (27 fits each): how few recordings are enough | queued 15:50 |
+| 6652600 | lfk | flow A's training. **Never restage `lfk` before it has exported**: the export re-checks the tree | running |
+| 6653017, 6653018 | lfkc | LFKSM, the smoke of end-effector space: 20 items, 2x2 cells, seed 2, flows A (step 60,000) and B, both solvers, both starts, full margins, beside actuation space | queued 16:55 |
+| 6653021 | lfkc | the smoke's on-arm check | after them |
+| 6653019 | lfkc | 14 small flows on the recorded pairs, ranked by held-out loss (`marker_fk_flows_recorded.txt`) | queued 16:55 |
+| 6652615, 6652616 | lfkf | LFKB: actuation space, IPOPT, on the superseded `chain10000`, and its check; background only | 4 of 6 done |
 
-Done: every fit (`results/marker_fk/fits`, 242 summaries), LFKJSV's two runs without margins (the rest stopped). Results are in the document.
-Ready, not submitted: `manifest_stageLFKBSV.txt` (AL-SVGD on `chain10000`, 6 runs).
+Trees on SuperCloud, each with a clone in `results/_stage/`: `lfk` (recordings, fits, trainings), `lfkc` (**the evaluation**),
+`lfkf` (free after LFKB). CSAIL and Engaging had no working free GPU that evening (CSAIL's only idle GPU nodes, isola-ada6000-1
+and sitzmann-a100-1, cannot start CUDA; Engaging quoted two days); training jobs for both exist (`cluster/csail/submit_flow.sh`,
+`cluster/engaging/submit.sh flow`). Engaging's image was being rebuilt (34865535): when done, `submit.sh record-sif` from clone `lfke`.
 
-Trees, each with a clone in `results/_stage/`: SuperCloud `~/learned-ik-{lfk,lfkc,lfkf}`; CSAIL clone `lfkcs` (roots
-`70ca3d910048`, `57c3b5dc7120`, and `train/chain10000_n6`, empty); Engaging clone `lfke`. Training needs no Drake, so CSAIL's job builds a pinned environment on the node's disk
-(`cluster/light_env.sh`, a few minutes); benchmarks there would need the image (2 h to build).
+**Traps met today.** `sbatch` reads options only before the script (`SUBMIT_CMD="sbatch -p xeon-p8 -N 1 -n 1 -c 48 -t 02:00:00 -J <name>
+-o <name>.log-%j"`); the runner starts no item unless its 8 h allowance fits, so `WALL=12:00:00` even for a smoke; staging is
+refused while a job of the tree runs (`stage.sh` now says NOT STAGED); nodes given up are gone for 20-40 min, so queue the
+next work before the last ends; a rerun into a used stage needs its `state/manifest_stage<STAGE>` cleared or a new stage name.
 
-`sbatch` takes options only BEFORE the script: the first three on-arm checks (6651820, 6651848, 6652167) ran with one core
-because of that and were cancelled. `submit_job.sh` now refuses it; give them as `SUBMIT_CMD="sbatch -p xeon-p8 -N 1 -n 1 -c 48
--t 02:00:00 -J <name> -o <name>.log-%j"`.
-
-Background watchers of this session report the ends (logs in `results/_watch/`); if they are gone, ask `sacct`.
-
-Watchers and helpers, all in `results/_watch/` (gitignored): `fits.sh` / `fits_c.sh "<job>:<name> ..."`, `wait_job.sh <job>
-'<remote command>'`, `stage.sh` (`TREE=lfk|lfkc|lfkf`, `EXTRA="models/marker_fk/<name>/fk.npz ..."`, about 3 min;
-`FORCE_STAGE=1` only when nothing the tree's running jobs import has changed).
-
-First numbers (0.3 mm marker noise, 0.5% force error; fingertip error, median / 99%): 300 poses 67 / 303 mm, 10,000 poses
-5.1-5.6 / 25-26 mm, 30,000 4.0 / 14, 100,000 1.6 / 6.5, 1,000,000 0.6 / 2.8. Without force error in the recording, 30,000
-poses give 0.4 / 5 mm: the arm's scatter while recording sets the accuracy, not the network. Settings (validation loss only):
-weight decay 0.1 is best at 30,000 poses, width 128 at 10,000; combinations not tried yet.
-
-All code is committed, tested and reviewed, including what flows need (merged from `learned-fk-flow`, 2026-12-27): robots by
-name (`src/marker_fk/{robot,register}.py`), `build_flow_dataset.py`, `pick_flow_checkpoint.py`, the bundle's sha in a flow's
-sidecar, `cluster/marker_fk_flow_data_job.sh`. Never run on a GPU or on the cluster yet.
+Helpers in `results/_watch/` (gitignored): `stage.sh` (`TREE=lfkc EXTRA="models/marker_fk/n10000/fk.npz models/marker_fk/chain10k/fk.npz"`),
+`wait_job.sh <job> '<remote command>'`, `flow_run.sh` / `flow_end.sh` (a training's speed / end), `fits_f.sh`. This session's watchers write
+`smoke.log`, `flowscan.log`, `main_end.log`, `lfkb.log` there; if they are gone, ask `sacct`.
 
 ## Next, in order
 
-1. **Tommy picks the sample count**; the tuned chained network at 1,000, 3,000 and 30,000 poses would inform it.
-2. LFKA's last runs, LFKB: collect, `report_on_arm.py`. He sets no overlap allowance in advance (2026-12-27: *"Let's see what we get
-   and decide then"*): show the holding share at every depth and pick no threshold.
-3. When a flow is done: SuperCloud exports `models/<robot>/<robot>__n6__step620000` (convert it to `.npz` there). Then `gen_marker_fk_manifest.py <STAGE> --bundles chain10000 --arms
-   learned --checkpoint <npz>`. SuperCloud goes down the evening of Jan 11.
-4. End-effector space against actuation space on the same machine type and PROCS (rerun the actuation rows beside it: the
-   LFKA seconds are from a CPU node), then the verdict in the document.
-5. At the end: `~/learned-ik-lfkc` can go; deleting
-   cluster files needs Tommy's OK.
+1. **Smoke** (`smoke.log`): 20 items done, no error, 20 `on_arm.json`. Collect (`cd results/_stage/lfkc && SC_ROOT=learned-ik-lfkc bash
+   cluster/collect_results.sh --stage LFKSM`), check the plan's E1 list (`start_q_error`, one scene fingerprint, the flow in the sidecar), run
+   `report_on_arm.py` on EE and actuation runs together. Then a critic on the smoke's raw output.
+2. **Settings search** (E2): lists are ready, `manifest_stageLFKT.txt` (46 items, volta, PROCS=2) and `manifest_stageLFKTC.txt` (10 items,
+   `PARTITION=xeon-p8 PROCS=10`), about 2-3 h on 3 nodes. They name flow A's step 60,000: export a newer one first
+   (`marker_fk_flow_export_job.sh`, `STEP=last`) and regenerate (the commands are the lists' own header lines). Then their on-arm checks.
+   Rank by the plan's rule; confirm the winners on seed 3 with flow A's final checkpoint.
+3. **Flow B**: take the scan's best by held-out loss, export it, smoke it.
+4. **Full runs** (E3): seed 1, 480 cells, {A, B, actuation} x {IPOPT, AL-SVGD} x {grasp, pose}, EE from both starts, chosen margins and
+   none, all on volta with PROCS=2. Name the headline row in the plan before submitting. Estimate 60 runs x 35 min / 8 GPUs = 4-5 h.
+5. Critic on the results before they are reported. Verdict in the document. Full test suite as a cluster job. Merging is Tommy's.
 
-## Waiting on Tommy
+## Waiting on Tommy (nothing blocks)
 
-Decided 2026-12-27: no version of the arm with gravity ("Do not worry about gravity"); the check of the other robots'
-saved results for extra failures near half-turns is approved, and its result goes into the study's document.
-
-- When flows are trained: use a continuous rotation input, which removes that jump but changes the shared formulation?
+- **The sample count**, formally: 10,000 was taken from his 0.5 cm remark. Tuned: 1,000 poses 8.4 / 36 mm (typical / worst 1%), 3,000
+  4.5 / 18, 10,000 2.2 / 8.1, 30,000 1.4 / 5.0.
+- **May a control start be added** that does not hand end-effector space a grasp pose known to be reachable? Its grasp start uses the
+  pose the target was generated from (the record's rule); a robot sees only the mug. AL-SVGD's swarm uses it from either start.
+- How deep a contact is acceptable: he decides from the results; pick no threshold.
+- Deleting cluster files at the end: the three SuperCloud trees, CSAIL `learned-ik/` (two staged trees, no checkpoints), Engaging's
+  old image and trees.
