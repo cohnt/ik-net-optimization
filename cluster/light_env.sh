@@ -37,7 +37,7 @@ sys.path.insert(0, ".")
 import torch, pytorch_lightning, FrEIA, klampt, jrl.robots, ikflow.ikflow_solver
 import src.register_robots, src.marker_fk.register, scripts.marker_fk.build_flow_dataset, scripts.marker_fk.fit
 assert torch.__version__ == "2.14.0+cu126", torch.__version__
-print("light environment ready: torch", torch.__version__, "| cuda:", torch.cuda.is_available() and torch.cuda.get_device_name(0))
+print("light environment ready: torch", torch.__version__)        # the GPU is the caller's check: a fault there is the node's
 PY
     ) || { echo "light_env: an import failed" >&2; return 1; }
 }
