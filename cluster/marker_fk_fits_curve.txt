@@ -1,0 +1,88 @@
+# The accuracy-against-recording-size curve: name, then scripts/marker_fk/fit.py arguments. Subsets
+# are repeats on disjoint rows; five of them for the most realistic condition.
+
+plates_n300_m0_f0_k0 --n 300 --layout plates --subset 0
+plates_n300_m0_f0_k1 --n 300 --layout plates --subset 1
+plates_n300_m0_f0_k2 --n 300 --layout plates --subset 2
+plates_n1000_m0_f0_k0 --n 1000 --layout plates --subset 0
+plates_n1000_m0_f0_k1 --n 1000 --layout plates --subset 1
+plates_n1000_m0_f0_k2 --n 1000 --layout plates --subset 2
+plates_n3000_m0_f0_k0 --n 3000 --layout plates --subset 0
+plates_n3000_m0_f0_k1 --n 3000 --layout plates --subset 1
+plates_n3000_m0_f0_k2 --n 3000 --layout plates --subset 2
+plates_n10000_m0_f0_k0 --n 10000 --layout plates --subset 0
+plates_n10000_m0_f0_k1 --n 10000 --layout plates --subset 1
+plates_n10000_m0_f0_k2 --n 10000 --layout plates --subset 2
+plates_n30000_m0_f0_k0 --n 30000 --layout plates --subset 0
+plates_n30000_m0_f0_k1 --n 30000 --layout plates --subset 1
+plates_n30000_m0_f0_k2 --n 30000 --layout plates --subset 2
+plates_n100000_m0_f0_k0 --n 100000 --layout plates --subset 0
+plates_n300000_m0_f0_k0 --n 300000 --layout plates --subset 0
+plates_n1000000_m0_f0_k0 --n 1000000 --layout plates --subset 0
+
+plates_n300_m0.3_f0_k0 --n 300 --layout plates --marker-noise-mm 0.3 --subset 0
+plates_n300_m0.3_f0_k1 --n 300 --layout plates --marker-noise-mm 0.3 --subset 1
+plates_n300_m0.3_f0_k2 --n 300 --layout plates --marker-noise-mm 0.3 --subset 2
+plates_n1000_m0.3_f0_k0 --n 1000 --layout plates --marker-noise-mm 0.3 --subset 0
+plates_n1000_m0.3_f0_k1 --n 1000 --layout plates --marker-noise-mm 0.3 --subset 1
+plates_n1000_m0.3_f0_k2 --n 1000 --layout plates --marker-noise-mm 0.3 --subset 2
+plates_n3000_m0.3_f0_k0 --n 3000 --layout plates --marker-noise-mm 0.3 --subset 0
+plates_n3000_m0.3_f0_k1 --n 3000 --layout plates --marker-noise-mm 0.3 --subset 1
+plates_n3000_m0.3_f0_k2 --n 3000 --layout plates --marker-noise-mm 0.3 --subset 2
+plates_n10000_m0.3_f0_k0 --n 10000 --layout plates --marker-noise-mm 0.3 --subset 0
+plates_n10000_m0.3_f0_k1 --n 10000 --layout plates --marker-noise-mm 0.3 --subset 1
+plates_n10000_m0.3_f0_k2 --n 10000 --layout plates --marker-noise-mm 0.3 --subset 2
+plates_n30000_m0.3_f0_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --subset 0
+plates_n30000_m0.3_f0_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --subset 1
+plates_n30000_m0.3_f0_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --subset 2
+plates_n100000_m0.3_f0_k0 --n 100000 --layout plates --marker-noise-mm 0.3 --subset 0
+plates_n300000_m0.3_f0_k0 --n 300000 --layout plates --marker-noise-mm 0.3 --subset 0
+plates_n1000000_m0.3_f0_k0 --n 1000000 --layout plates --marker-noise-mm 0.3 --subset 0
+
+plates_n300_m0.3_f0.5_k0 --n 300 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+plates_n300_m0.3_f0.5_k1 --n 300 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 1
+plates_n300_m0.3_f0.5_k2 --n 300 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 2
+plates_n300_m0.3_f0.5_k3 --n 300 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 3
+plates_n300_m0.3_f0.5_k4 --n 300 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 4
+plates_n1000_m0.3_f0.5_k0 --n 1000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+plates_n1000_m0.3_f0.5_k1 --n 1000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 1
+plates_n1000_m0.3_f0.5_k2 --n 1000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 2
+plates_n1000_m0.3_f0.5_k3 --n 1000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 3
+plates_n1000_m0.3_f0.5_k4 --n 1000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 4
+plates_n3000_m0.3_f0.5_k0 --n 3000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+plates_n3000_m0.3_f0.5_k1 --n 3000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 1
+plates_n3000_m0.3_f0.5_k2 --n 3000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 2
+plates_n3000_m0.3_f0.5_k3 --n 3000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 3
+plates_n3000_m0.3_f0.5_k4 --n 3000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 4
+plates_n10000_m0.3_f0.5_k0 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+plates_n10000_m0.3_f0.5_k1 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 1
+plates_n10000_m0.3_f0.5_k2 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 2
+plates_n10000_m0.3_f0.5_k3 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 3
+plates_n10000_m0.3_f0.5_k4 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 4
+plates_n30000_m0.3_f0.5_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+plates_n30000_m0.3_f0.5_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 1
+plates_n30000_m0.3_f0.5_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 2
+plates_n30000_m0.3_f0.5_k3 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 3
+plates_n30000_m0.3_f0.5_k4 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 4
+plates_n100000_m0.3_f0.5_k0 --n 100000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+plates_n300000_m0.3_f0.5_k0 --n 300000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+plates_n1000000_m0.3_f0.5_k0 --n 1000000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --subset 0
+
+plates_rings_n300_m0.3_f0_k0 --n 300 --layout plates_rings --marker-noise-mm 0.3 --subset 0
+plates_rings_n300_m0.3_f0_k1 --n 300 --layout plates_rings --marker-noise-mm 0.3 --subset 1
+plates_rings_n300_m0.3_f0_k2 --n 300 --layout plates_rings --marker-noise-mm 0.3 --subset 2
+plates_rings_n1000_m0.3_f0_k0 --n 1000 --layout plates_rings --marker-noise-mm 0.3 --subset 0
+plates_rings_n1000_m0.3_f0_k1 --n 1000 --layout plates_rings --marker-noise-mm 0.3 --subset 1
+plates_rings_n1000_m0.3_f0_k2 --n 1000 --layout plates_rings --marker-noise-mm 0.3 --subset 2
+plates_rings_n3000_m0.3_f0_k0 --n 3000 --layout plates_rings --marker-noise-mm 0.3 --subset 0
+plates_rings_n3000_m0.3_f0_k1 --n 3000 --layout plates_rings --marker-noise-mm 0.3 --subset 1
+plates_rings_n3000_m0.3_f0_k2 --n 3000 --layout plates_rings --marker-noise-mm 0.3 --subset 2
+plates_rings_n10000_m0.3_f0_k0 --n 10000 --layout plates_rings --marker-noise-mm 0.3 --subset 0
+plates_rings_n10000_m0.3_f0_k1 --n 10000 --layout plates_rings --marker-noise-mm 0.3 --subset 1
+plates_rings_n10000_m0.3_f0_k2 --n 10000 --layout plates_rings --marker-noise-mm 0.3 --subset 2
+plates_rings_n30000_m0.3_f0_k0 --n 30000 --layout plates_rings --marker-noise-mm 0.3 --subset 0
+plates_rings_n30000_m0.3_f0_k1 --n 30000 --layout plates_rings --marker-noise-mm 0.3 --subset 1
+plates_rings_n30000_m0.3_f0_k2 --n 30000 --layout plates_rings --marker-noise-mm 0.3 --subset 2
+plates_rings_n100000_m0.3_f0_k0 --n 100000 --layout plates_rings --marker-noise-mm 0.3 --subset 0
+plates_rings_n300000_m0.3_f0_k0 --n 300000 --layout plates_rings --marker-noise-mm 0.3 --subset 0
+plates_rings_n1000000_m0.3_f0_k0 --n 1000000 --layout plates_rings --marker-noise-mm 0.3 --subset 0
