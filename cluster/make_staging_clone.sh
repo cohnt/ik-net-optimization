@@ -16,8 +16,8 @@
 #   - a local clone of the repository's branch tip, detached at that commit;
 #   - the ikflow submodule initialised FROM THE MAIN CHECKOUT'S OWN MODULE STORE, with no network
 #     (falls back to the .gitmodules URL, GitHub over ssh, if that store lacks the commit);
-#   - each checkpoint in CKPTS made a real file: a hardlink from the main checkout where both are
-#     on one filesystem, else a copy (a session scratchpad on tmpfs cannot hold a hardlink to
+#   - each checkpoint in CKPTS made a real file: a hardlink from the main checkout (or, if it is not
+#     there, this worktree) where both are on one filesystem, else a copy (a session scratchpad on tmpfs cannot hold a hardlink to
 #     /home). A tracked file (e.g. the .arch.json sidecar) already comes with the clone and is
 #     only checked against the main checkout's copy.
 # Re-running refreshes an existing clone to the CURRENT tip, so after committing more on the
@@ -70,8 +70,9 @@ UNINIT=$(git -C "$DEST" submodule status --recursive | grep -c '^-' || true)
 ## Checkpoints: real files, never symlinks (stage_code.sh refuses a symlink under models/).
 for rel in $CKPTS; do
     src="$MAIN/$rel"; dst="$DEST/$rel"
+    [ -e "$src" ] || src="$WT/$rel"          # weights a branch made live in its worktree only
     src_real="$(readlink -f "$src")"
-    [ -f "$src_real" ] || { echo "FAILED: no $src in the main checkout" >&2; exit 4; }
+    [ -f "$src_real" ] || { echo "FAILED: no $rel in the main checkout or in $WT" >&2; exit 4; }
     if git -C "$DEST" ls-files --error-unmatch "$rel" >/dev/null 2>&1; then
         cmp -s "$src_real" "$dst" || { echo "FAILED: tracked $rel differs from $src" >&2; exit 4; }
         echo "tracked:   $rel (matches the main checkout)"
