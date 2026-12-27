@@ -73,7 +73,8 @@ sidecar, `cluster/marker_fk_flow_data_job.sh`. Never run on a GPU or on the clus
    6651848 ends (clone and tree lfk). A 12-attempt preview at 10,000 poses (plain scene, laptop): grasps 12/12 solved, 10
    hold, the other 2 press the palm 3.7 mm into the mug; poses 6/12 solved, all 6 hold, 5.5 mm off. The question is
    whether SOLVED cells hold, and how that depends on the sample count, the margins and the overlap allowed.
-   **Tommy decides whether flows are trained**, and how much overlap a compliant arm may be allowed.
+   **Tommy decides whether flows are trained.** He sets no overlap allowance in advance (2026-12-27: *"Let's see what we get
+   and decide then"*): show the holding share at every depth and pick no threshold.
 3. Flows, on his go. Network samples: `JOB_ENV="BUNDLE=<name> SOURCE=network" ... marker_fk_flow_data_job.sh`, then
    `ROBOT=gvs_pushrod9_o1_mfk_<sha8> submit_train.sh <run> 4 96:00:00 -- --max_steps=620000 --nb_nodes=6 --dim_latent_space=9
    --learning_rate=1.5e-4 --step_lr_every=2441` as the arm's existing flow (17.5 h on 4 nodes). Recorded pairs: `SOURCE=recording`,
