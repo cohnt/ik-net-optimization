@@ -25,31 +25,39 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-27 14:20
+## State, 2026-12-27 15:10
 
-Two cluster trees, so that nothing is restaged under running jobs: `~/learned-ik-lfk` (recordings, all fits' output) and
-`~/learned-ik-lfkc` (made for the chained network; its fits write into the first tree's `results/marker_fk/fits`). Each has a
-clone, `results/_stage/lfk` and `results/_stage/lfkc`.
+**Tommy, 14:58: launch the flow training** (*"sufficiently promising that it's probably worth launching the ikflow training
+job(s)"*): both flows, on the best network at 10,000 poses. That is the sample count taken from his 0.5 cm remark; he has
+not formally picked one.
+
+Three cluster trees, so that nothing is restaged under running jobs, each with a clone in `results/_stage/`:
+`~/learned-ik-lfk` (recordings, every fit's output), `~/learned-ik-lfkc` (the chained fits and LFKA) and `~/learned-ik-lfkf`
+(flows; made 14:57, holds the whole branch).
 
 | job | tree | what | state |
 | --- | --- | --- | --- |
-| 6651341 | lfk | the recordings: 1M clean, 1M with 0.5% force error, 20k test | done, 15 min 39 s; 497 MB in `results/marker_fk/data` |
-| 6651420 | lfk | nine fits to time a GPU node | done: eight fits in 16.5 min without MPS; with it sixteen take about as long |
-| 6651537 | lfk | training settings at 30,000 poses (42 fits) | done |
-| 6651534, 6651536 | lfk | the curve (82 fits); settings at 10,000 poses (45) | running since 13:32, until about 14:45 |
-| 6651644 | lfk | smoke test on debug-gpu, IPOPT and AL-SVGD on `n10000` | passed |
-| 6651770 | lfk | LFKJSV: actuation space, AL-SVGD, `n10000`, 6 runs, one solve per GPU | running since 14:12 |
-| 6651848 | lfk | the on-arm check of LFKJSV | starts when 6651770 ends |
-| 6651818 | lfkc | LFKA: actuation space, IPOPT, `n10000 n30000 n100000 n1000000`, 3 scenes, 24 runs, one xeon-p8 node | running since 14:13 |
-| 6651820 | lfkc | the on-arm check of LFKA | starts when 6651818 ends |
-| 6651821-23 | lfkc | the chained network's fits (46, three lists) | wait for GPU nodes |
+| 6651341 | lfk | the recordings: 1M clean, 1M with 0.5% force error, 20k test | done; 497 MB in `results/marker_fk/data` |
+| 6651534/36/37 | lfk | the curve (82 fits), settings at 10,000 (45) and 30,000 poses (42) | done 14:32; summaries in `results/marker_fk/fits` |
+| 6651770 | lfk | LFKJSV: actuation space, AL-SVGD, `n10000`, 6 runs, one solve per GPU | running, two runs per 45 min: until about 16:30 |
+| 6652231 | lfk | the on-arm check of LFKJSV | starts when 6651770 ends |
+| 6651818 | lfkc | LFKA: actuation space, IPOPT, 4 networks, 3 scenes, 24 runs, one xeon-p8 node | 18 done; grasps with margins run until about 15:50 |
+| 6652228 | lfkc | the on-arm check of the runs already finished | running since 15:00 |
+| 6652229 | lfkc | the same for the rest | starts when 6651818 ends |
+| 6651821-23 | lfkc | the chained network's fits (46, three lists) | big since 14:49, mid since 14:57, small waits for a node |
+| 6652258, 6652261 | lfkf | the flow datasets in small, on debug-gpu: 500,000 network samples, and the recorded pairs, both of `n10000` | queued 15:04 |
+| 6652266, 6652268 | lfkf | the trainer for 1,500 steps on one node, batch 256 (with export) then 512 per GPU: does it run, and how long is a step | after 6652258 |
+| 6652263, 6652264 | lfkf | the chained network at 10,000 poses, width 128 / 256 / 512 with weight decay 0.1 / 0.3 / 1 (27 fits, two halves) | behind the chained fits |
 
-Background watchers of this session report the ends of 6651534/36, 6651770, 6651820 and 6651821-23 (logs `fits.log`,
-`lfkjsv.log`, `lfka.log`, `fits_c.log` beside the scripts); if they are gone, ask `sacct`.
+`sbatch` takes options only BEFORE the script: the first three on-arm checks (6651820, 6651848, 6652167) ran with one core
+because of that and were cancelled. `submit_job.sh` now refuses it; give them as `SUBMIT_CMD="sbatch -p xeon-p8 -N 1 -n 1 -c 48
+-t 02:00:00 -J <name> -o <name>.log-%j"`.
+
+Background watchers of this session report the ends (logs in `results/_watch/`); if they are gone, ask `sacct`.
 
 Watchers and helpers, all in `results/_watch/` (gitignored): `fits.sh` / `fits_c.sh "<job>:<name> ..."`, `wait_job.sh <job>
-'<remote command>'`, `stage.sh` (`TREE=lfk|lfkc`, `EXTRA="models/marker_fk/<name>/fk.npz ..."`, `FORCE_STAGE=1` only when
-nothing the tree's running jobs import has changed).
+'<remote command>'`, `stage.sh` (`TREE=lfk|lfkc|lfkf`, `EXTRA="models/marker_fk/<name>/fk.npz ..."`, about 3 min;
+`FORCE_STAGE=1` only when nothing the tree's running jobs import has changed).
 
 First numbers (0.3 mm marker noise, 0.5% force error; fingertip error, median / 99%): 300 poses 67 / 303 mm, 10,000 poses
 5.1-5.6 / 25-26 mm, 30,000 4.0 / 14, 100,000 1.6 / 6.5, 1,000,000 0.6 / 2.8. Without force error in the recording, 30,000
