@@ -25,48 +25,55 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-27 13:40
+## State, 2026-12-27 14:20
 
-| job | what | state |
-| --- | --- | --- |
-| 6651322 | 48-worker trial of the recordings (20k rows) | done, 2 min 50 s; checked: distinct, uniform, workers independent |
-| 6651341 `lfk_data` | the recordings: 1M clean, 1M with 0.5% force error, 20k test | done, 15 min 39 s, 0.2% of draws rejected; 497 MB in `results/marker_fk/data` |
-| 6651420 `lfk_fit_trial` | nine fits of `marker_fk_fits_trial.txt`, to time a GPU node | done, 22 min: eight fits take 16.5 min, four taking turns on each GPU |
-| 6651534 `lfk_fit_curve` | the curve, `marker_fk_fits_curve.txt` (82) | running since 13:32; eight per GPU side by side (MPS) is about twice as fast, so done around 14:45 |
-| 6651536 `lfk_fit_rec10k` | recipes at 10,000 poses, `marker_fk_fits_recipe.txt` (45) | the same |
-| 6651537 `lfk_fit_rec30k` | recipes at 30,000 poses, `marker_fk_fits_recipe30k.txt` (42) | the same |
+Two cluster trees, so that nothing is restaged under running jobs: `~/learned-ik-lfk` (recordings, all fits' output) and
+`~/learned-ik-lfkc` (made for the chained network; its fits write into the first tree's `results/marker_fk/fits`). Each has a
+clone, `results/_stage/lfk` and `results/_stage/lfkc`.
 
-`results/_watch/fits.sh "<job>:<job name> ..."` reports starts, first results, failures and ends;
-`results/_watch/stage.sh` refreshes the clone and stages the branch tip. Fit summaries come back with rsync of
-`*/bundle.json` into `results/marker_fk/fits`; weights only for fits that get adopted.
+| job | tree | what | state |
+| --- | --- | --- | --- |
+| 6651341 | lfk | the recordings: 1M clean, 1M with 0.5% force error, 20k test | done, 15 min 39 s; 497 MB in `results/marker_fk/data` |
+| 6651420 | lfk | nine fits to time a GPU node | done: eight fits in 16.5 min without MPS; with it sixteen take about as long |
+| 6651537 | lfk | training settings at 30,000 poses (42 fits) | done |
+| 6651534, 6651536 | lfk | the curve (82 fits); settings at 10,000 poses (45) | running since 13:32, until about 14:45 |
+| 6651644 | lfk | smoke test on debug-gpu, IPOPT and AL-SVGD on `n10000` | passed |
+| 6651770 | lfk | LFKJSV: actuation space, AL-SVGD, `n10000`, 6 runs, one solve per GPU | running |
+| 6651818 | lfkc | LFKA: actuation space, IPOPT, `n10000 n30000 n100000 n1000000`, 3 scenes, 24 runs, one xeon-p8 node | running since 14:13 |
+| 6651820 | lfkc | the on-arm check of LFKA | starts when 6651818 ends |
+| 6651821-23 | lfkc | the chained network's fits (46, three lists) | wait for GPU nodes |
+
+Watchers and helpers, all in `results/_watch/` (gitignored): `fits.sh` / `fits_c.sh "<job>:<name> ..."`, `wait_job.sh <job>
+'<remote command>'`, `stage.sh` (`TREE=lfk|lfkc`, `EXTRA="models/marker_fk/<name>/fk.npz ..."`, `FORCE_STAGE=1` only when
+nothing the tree's running jobs import has changed).
 
 First numbers (0.3 mm marker noise, 0.5% force error; fingertip error, median / 99%): 300 poses 67 / 303 mm, 10,000 poses
-5.1-5.6 / 25-26 mm, 1,000,000 poses 0.6 / 2.8 mm. The plain network needs more poses than an arm could easily record.
+5.1-5.6 / 25-26 mm, 30,000 4.0 / 14, 100,000 1.6 / 6.5, 1,000,000 0.6 / 2.8. Without force error in the recording, 30,000
+poses give 0.4 / 5 mm: the arm's scatter while recording sets the accuracy, not the network. Settings (validation loss only):
+weight decay 0.1 is best at 30,000 poses, width 128 at 10,000; combinations not tried yet.
 
-All code up to the actuation-space runs is committed, reviewed by a critic and tested: `src/marker_fk_program.py`, the
-driver's `--fk marker`, `adopt.py`, `check_on_arm.py`, `report_on_arm.py`, `cluster/gen_marker_fk_manifest.py`,
-`cluster/marker_fk_check_job.sh`. Not run anywhere yet: `check_on_arm.py --jobs` (cluster only), AL-SVGD on this arm on
-a GPU.
+All code is committed, tested and reviewed, including what flows need (merged from `learned-fk-flow`, 2026-12-27): robots by
+name (`src/marker_fk/{robot,register}.py`), `build_flow_dataset.py`, `pick_flow_checkpoint.py`, the bundle's sha in a flow's
+sidecar, `cluster/marker_fk_flow_data_job.sh`. Never run on a GPU or on the cluster yet.
 
 ## Next, in order
 
-1. When the three fit jobs end: fetch the summaries, tell the orchestrator the nodes are free.
-2. Choose the training recipe with `report_fits.py --recipes` (validation loss only), then read the curve with
-   `report_fits.py`. **Tommy picks the sample count.**
-3. Actuation space on the network, for several sample counts, so the choice can rest on how many solutions hold and not
-   only on millimetres. For each chosen fit:
-   - copy `fk.npz` and `bundle.json` back, then `adopt.py <fit> --name <name>` in the worktree; commit
-     `models/marker_fk/<name>/` (scenes and `bundle.json`; the weights are gitignored);
-   - `python cluster/gen_marker_fk_manifest.py LFKJS --bundles ... --scenes plain,margin100` and commit the list;
-   - stage with `CKPTS="$CK models/marker_fk/<name>/fk.npz ..."`; smoke on `debug-gpu` first (2 targets, both solvers);
-   - `PROCS=2 bash cluster/submit_bench.sh manifest_stageLFKJS.txt 1` (one solve per GPU), then
-     `marker_fk_check_job.sh` with `STAGE=LFKJS` on xeon-p8;
-   - `collect_results.sh --stage LFKJS`, `report_on_arm.py results/gvs_pushrod9_o1/benchmark/sc_LFKJS_*`.
-   The question is whether SOLVED cells hold. AL-SVGD (`--solvers svgd`) at the chosen count only.
-   **Tommy decides whether flows are trained.**
-4. Flows: a jrl `Robot` wrapper and registration for a bundle do not exist yet, so the driver cannot load a flow for one
-   (`LoadChart` needs a registered name). The flow's sidecar should carry the bundle's sha and refuse another bundle.
-   Network samples (25M) and recorded pairs, compared. SuperCloud goes down the evening of Jan 11.
+1. When the fits end: fetch the summaries, read the curve (plain and chained) and the settings; try the best settings
+   together, for both structures. Tommy (2026-12-27): 0.5 cm typical error may be workable, do not hold later stages for it.
+2. When 6651820 ends: `SC_ROOT=learned-ik-lfkc collect_results.sh --stage LFKA` from the lfkc clone, copy the runs to the
+   worktree's `results/`, `report_on_arm.py`. The same for LFKJSV (tree lfk; its check is not queued yet). The question is
+   whether SOLVED cells hold, and how that depends on the sample count, the margins and the overlap allowed.
+   **Tommy decides whether flows are trained**, and how much overlap a compliant arm may be allowed.
+3. Flows, on his go. Network samples: `JOB_ENV="BUNDLE=<name> SOURCE=network" ... marker_fk_flow_data_job.sh`, then
+   `ROBOT=gvs_pushrod9_o1_mfk_<sha8> submit_train.sh <run> 4 96:00:00 -- --max_steps=620000 --nb_nodes=6 --dim_latent_space=9
+   --learning_rate=1.5e-4 --step_lr_every=2441` as the arm's existing flow (17.5 h on 4 nodes). Recorded pairs: `SOURCE=recording`,
+   robot `..._rec`; it overfits, so save often (`--checkpoint_every=1000`), `RUN_EXPORT=0`, and `pick_flow_checkpoint.py`. 9,000
+   training pairs are 17 steps per epoch on 2 GPUs and the trainer stops at 5,000 epochs, so at most 85,000 steps.
+   SuperCloud goes down the evening of Jan 11.
+4. End-effector space against actuation space on the same machine type and PROCS (rerun the actuation rows beside it: the
+   LFKA seconds are from a CPU node), then the verdict in the document.
+5. At the end: `~/learned-ik-lfkc` and the worktree `../learned-ik-lfk-flow` (branch `learned-fk-flow`, merged) can go; deleting
+   cluster files needs Tommy's OK.
 
 ## Waiting on Tommy
 
