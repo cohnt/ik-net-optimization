@@ -139,3 +139,21 @@ A positive result here is about a smooth, repeatable, unloaded arm. Known ways a
 
 Also not covered: occluded markers, and correcting with Vicon feedback after a command lands (it would change the
 method; Tommy's call, not planned).
+
+## Side finding: the learned map jumps where the target orientation crosses a half-turn (2026-12-27)
+
+Not specific to this study. The flow is conditioned on a quaternion with `w >= 0`, in training and in every
+program (`CToPose7`, `TaskVarsToPose7`), so its input changes sign when the conditioning orientation passes a
+half-turn from the base frame. Measured on the trained GVS flow (`gvs_pushrod9_o1__n6`, 74 held-out poses within
+0.5 degrees of a half-turn, 12 latents each), largest change over the nine inputs, which span -1 to 1:
+
+| change | median | 95% |
+| --- | --- | --- |
+| sign flipped, same physical pose, same latent | 0.38 | 1.49 |
+| a real rotation of 0.5 degrees | 0.010 | 0.05 |
+| a real rotation of 5 degrees | 0.11 | 0.47 |
+
+Both sides are equally good answers (tip error 2.5 and 2.6 mm), so it is a tear between valid solutions: gradients
+are right on either side, but a solver step across it lands elsewhere. On this arm 8% of poses lie within 10 degrees
+of a half-turn. The exact-model rows still solve 480 of 480 from the native start, so it costs nothing visible there.
+Whether it matters on other robots is not measured. Removing it needs a continuous rotation input and retrained flows.
