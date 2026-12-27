@@ -107,21 +107,26 @@ weight decay 1e-6), median over 3-5 recordings up to 30,000 poses. `report_fits.
 
 Realistic: 0.3 mm marker noise and 0.5% force error (the same command lands 6-8 mm apart). Perfect: neither.
 
-- **The chained network** (each plate relative to the one below, multiplied up) **is worth about three times the data in
-  the tails** and is adopted: at 10,000 poses the worst 1% falls from 26 to 16 mm and its rotation error from 11 to 3.9
-  degrees. This stand-in favours it, since its segments do not influence each other; the network does not assume that
+- **The chained network** (each plate relative to the one below, multiplied up) **is worth more data where data is scarce**
+  and is adopted: to match its worst 1%, the plain network needs about 3 times the poses up to 3,000, twice at 10,000 and
+  little more at 30,000-100,000; the single worst error and rotation gain more. At 10,000 poses the worst 1% falls from 26 to
+  16 mm and its rotation error from 11 to 3.9 degrees. This stand-in favours it, since its segments do not influence each other; the network does not assume that
   (every joint sees all nine inputs), but on an arm that couples them the gain may be smaller.
 - **The arm's scatter while recording, not the marker noise, sets the typical error** from 3,000 poses up.
 - **Training settings matter where data is scarce**, chosen by validation loss, which a real recording has too. One change
   at a time on the plain network: width 128 at 10,000 poses (typical 5.1 to 3.6 mm, worst 1% 26 to 22), weight decay 0.1 at
-  30,000 (4.0 to 2.0, 14 to 10). On the chained network, width by weight decay on a grid of nine: **width 512 with weight decay
-  0.3 is best at 1,000, 3,000 and 10,000 poses alike**, and halves the typical error of the default settings at 10,000:
+  30,000 (4.0 to 2.0, 14 to 10). On the chained network, a grid of width by weight decay (nine settings, three recordings
+  each): **width 512 with weight decay 0.3 is best at 1,000, 3,000 and 10,000 poses** and within 1% of the best at 30,000 (weight
+  decay 0.1). At 10,000 it halves the typical error of the default settings:
 
-| recorded poses, chained and tuned | typical | worst 1% | single worst | rotation, worst 1% |
+| recorded poses, chained and tuned (median of three recordings) | typical | worst 1% | single worst | rotation, worst 1% |
 | --- | --- | --- | --- | --- |
 | 1,000 | 8.4 mm | 36 mm | 98 mm | 7.6 deg |
-| 3,000 | 4.5 mm | 18 mm | 43 mm | 3.8 deg |
-| 10,000 (the network the flows are trained on) | 2.2 mm | 8.1 mm | 21 mm | 1.7 deg |
+| 3,000 | 4.5 mm | 18 mm | 57 mm | 3.8 deg |
+| 10,000 | 2.2 mm | 8.1 mm | 21 mm | 1.7 deg |
+| 30,000 | 1.4 mm | 5.0 mm | 11 mm | 1.1 deg |
+
+  The network the flows are trained on, `chain10000`, is the 10,000-pose recording 0: 2.2 / 7.8 / 20 mm, 1.7 degrees.
 
 ### Solutions found in actuation space, applied to the arm
 
@@ -138,8 +143,9 @@ perfectly, share of all cells that hold:
 | 100,000 | 97% | 95% | 97% | 97% |
 | 1,000,000 | 98% | 98% | 98% | 98% |
 
-**With safety margins in the scene, nearly all of that contact is gone.** The same networks and solver, every sphere and
-the gripper grown by their measured 99% error (the gripper by at most 6 mm, which leaves 3.5 of the mug's 9.5 mm):
+**With safety margins in the scene, most of that contact is gone.** The same networks and solver, every sphere and the
+gripper grown by their measured 99% error, as far as the scene allows: the gripper by at most 6 mm, which leaves 3.5 of the
+mug's 9.5 mm (the 10,000-pose network asked for 45, the 30,000-pose one for 22), a sphere by at most 16 mm:
 
 | recorded poses | solved | no contact | up to 2 mm | up to 5 mm |
 | --- | --- | --- | --- | --- |
@@ -148,16 +154,17 @@ the gripper grown by their measured 99% error (the gripper by at most 6 mm, whic
 | 100,000 | 95% | 95% | 95% | 95% |
 | 1,000,000 | 97% | 97% | 97% | 97% |
 
-Half the margins do almost as well (91% with no contact at 10,000 poses, 96-98% above). So a coarse network does not need
-an arm that tolerates contact; it needs margins from its own measured error. They cost solve time: these are the slow runs.
+Half the sphere margins do almost as well (91% with no contact at 10,000 poses, 96-98% above; the gripper's is still 6 mm
+there). So margins do most of what tolerating contact would: at 10,000 poses 93.5% hold with no contact at all, just under
+the 95% bar, and 95.6% with 2 mm allowed. These margins were measured against the simulator's true shape, which a real arm
+would not reveal. They cost solve time in the slow cells (mean 2.9 to 9.8 s at 10,000 poses, median 1.1 to 1.4 s).
 
 What touches at 10,000 poses without margins: finger and mug (184 cells), the gripper and anything else (119, mostly the palm on the mug,
-the rest shelves), arm and shelf (42). 95% of the overlaps are under 4.4 mm.
+the rest shelves), arm and shelf (42). 95% of the deepest overlaps are under 3.7 mm; the worst is 24 mm.
 
 **Poses: 64-66% are solved, whatever the network, and 96-100% of those hold** with no contact allowed (10 mm, 5 degrees).
-The network is good enough; the solver in actuation space is what fails. With the exact forward model the same solver
-found 311 of 480 in actuation space and all 480 with a flow (`docs/gvs-arm-tables.md`). Margins cost
-poses: 55-57% solved at 10,000-30,000 poses, where the gripper's margin is cut to 6 mm.
+The network is good enough; this solver in actuation space is what fails. Margins cost poses: 54-59% solved up to 100,000
+poses, 62-64% at a million.
 
 **AL-SVGD solves nearly everything in actuation space**, on the same 10,000-pose network without margins (stage LFKJSV, two
 runs; the runs with margins were stopped, that network being replaced). Share of all cells that hold:
@@ -181,9 +188,10 @@ typical distance the error moves the fingertip (independent error per rod, 0.1 /
 | 100,000, full margins | 95 / 95% | 95 / 95% | 92 / 95% | 66 / 79% | 29 / 40% |
 | 1,000,000, full margins | 97 / 97% | 97 / 97% | 88 / 96% | 59 / 79% | 25 / 39% |
 
-Real soft arms repeat to 0.3-1% of their length (below), 2-8 mm here: inside this table's steep part. With margins, 10,000
-poses do nearly as well as a million at every column, so the arm's repeatability decides, not the network: near 4 mm most
-grasps still hold, near 8 mm a quarter to two fifths fail.
+Real soft arms repeat to 0.3-1% of their length (below), 2-8 mm here: inside this table's steep part. **With margins, the arm's
+repeatability matters more than the network's accuracy**: 10,000 poses stay within 6 points of a million in every column,
+while going from 0 to 7.6 mm costs both about 35 points with no contact allowed and 20 with 5 mm. (Without margins the
+network matters more: 39 against 98% at 0 mm.)
 
 ## Measured while planning (2026-12-27)
 
