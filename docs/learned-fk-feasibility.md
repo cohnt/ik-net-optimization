@@ -35,7 +35,7 @@ Tommy's decisions so far: this stand-in as it is, without gravity; plates at seg
 sample count from the error curve; the flow is trained both ways (network samples, recorded pairs) and compared. He
 also decides whether flows are trained at all, after the actuation-space runs on the network. On the first numbers
 (2026-12-27) he judged the 10,000-pose network's error possibly workable and asked not to hold later stages for accuracy,
-so those runs go ahead at 10,000 poses; a chained network (each plate relative to the one below it) is tried beside it. After
+so those runs go ahead at 10,000 poses, as a working value (*"10000 has not been picked. Nothing is being picked yet"*); a chained network (each plate relative to the one below it) is tried beside it. After
 the first on-arm results he gave the go for both flows. He sets no allowed contact depth in advance: *"Let's see what we
 get and decide then."*
 

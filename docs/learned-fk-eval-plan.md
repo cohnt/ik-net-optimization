@@ -17,7 +17,8 @@ learned forward network. Definitions of "solved",
 ## What is fixed
 
 - Forward network `chain10k` (sha b26607bc) for every arm: chained, 10,000 recorded poses with 0.3 mm marker noise and 0.5%
-  force error. The exact simulator draws the targets and plays the arm; no solver sees it.
+  force error. **10,000 is a working value, not a choice** (Tommy, 17:00: *"10000 has not been picked. Nothing is being picked
+  yet"*); the same goes for margins and contact depth. The headline row below is a rule for reading these runs, no more. The exact simulator draws the targets and plays the arm; no solver sees it.
 - Two flows: **A**, 25M samples of that network, final checkpoint (step 620,000; no choice of checkpoint); **B**, the 9,000
   recorded pairs, the checkpoint with the best likelihood on the 1,000 held-out pairs (`pick_flow_checkpoint.py`), chosen
   before any solve.
@@ -33,8 +34,10 @@ secondary and is still printed. Its verdict carries the interval over targets: 4
 **An assumption to state with every EE grasp row.** A grasp's native start conditions the flow on the pose of the
 configuration the target was generated from: a gripper pose, orientation included, known to be reachable (accepted for the
 record, 2026-10-09). A robot sees a mug, not such a pose. IPOPT from the shared start does not use it; AL-SVGD's swarm does
-from either start, since 63 of its 64 particles are native draws. What it is worth is not known; measuring it needs a start that
-draws the orientation instead, which is a new rule and Tommy's to allow. Pose targets carry no such information.
+from either start, since 63 of its 64 particles are native draws. **Control, approved by Tommy (17:00):** the same
+grasp rows with the gripper's orientation at the start drawn at random, for IPOPT's native start and for AL-SVGD's whole swarm,
+and only the position taken from the mug. It is a control beside the record's rule, off by default, and it is the row that
+speaks for a real robot. Pose targets carry no such information.
 
 ## E1. Smokes
 

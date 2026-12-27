@@ -73,17 +73,19 @@ Helpers in `results/_watch/` (gitignored): `stage.sh` (`TREE=lfkc EXTRA="models/
    `PARTITION=xeon-p8 PROCS=10`), about 2-3 h on 3 nodes. They name flow A's step 60,000: export a newer one first
    (`marker_fk_flow_export_job.sh`, `STEP=last`) and regenerate (the commands are the lists' own header lines). Then their on-arm checks.
    Rank by the plan's rule; confirm the winners on seed 3 with flow A's final checkpoint.
-3. **Flow B**: take the scan's best by held-out loss, export it, smoke it.
-4. **Full runs** (E3): seed 1, 480 cells, {A, B, actuation} x {IPOPT, AL-SVGD} x {grasp, pose}, EE from both starts, chosen margins and
+3. **The control start** (approved 17:00): an option, off by default, that draws the gripper's orientation at random for a grasp's
+   native start and for every native draw of AL-SVGD's swarm, keeping only the mug's position (`GraspCStart` in
+   `src/generic_program.py` is the rule it replaces). Write it with a test, have a critic read it, smoke it, add its rows to E3.
+4. **Flow B**: take the scan's best by held-out loss, export it, smoke it.
+5. **Full runs** (E3): seed 1, 480 cells, {A, B, actuation} x {IPOPT, AL-SVGD} x {grasp, pose}, EE from both starts, chosen margins and
    none, all on volta with PROCS=2. Name the headline row in the plan before submitting. Estimate 60 runs x 35 min / 8 GPUs = 4-5 h.
-5. Critic on the results before they are reported. Verdict in the document. Full test suite as a cluster job. Merging is Tommy's.
+6. Critic on the results before they are reported. Verdict in the document. Full test suite as a cluster job. Merging is Tommy's.
 
 ## Waiting on Tommy (nothing blocks)
 
-- **The sample count**, formally: 10,000 was taken from his 0.5 cm remark. Tuned: 1,000 poses 8.4 / 36 mm (typical / worst 1%), 3,000
+- **The sample count is not picked** (17:00: *"10000 has not been picked. Nothing is being picked yet"*): 10,000 is a working value.
+  Show him the options. Tuned: 1,000 poses 8.4 / 36 mm (typical / worst 1%), 3,000
   4.5 / 18, 10,000 2.2 / 8.1, 30,000 1.4 / 5.0.
-- **May a control start be added** that does not hand end-effector space a grasp pose known to be reachable? Its grasp start uses the
-  pose the target was generated from (the record's rule); a robot sees only the mug. AL-SVGD's swarm uses it from either start.
 - How deep a contact is acceptable: he decides from the results; pick no threshold.
 - Deleting cluster files at the end: the three SuperCloud trees, CSAIL `learned-ik/` (two staged trees, no checkpoints), Engaging's
   old image and trees.
