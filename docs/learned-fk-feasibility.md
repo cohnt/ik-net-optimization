@@ -1,6 +1,7 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status: building stage 1. Results are filled in as they are measured.
+Branch `learned-fk`, started 2026-12-27. Status: forward networks fitted, actuation space measured, flows about to
+train. Results so far are under "Results"; they are filled in as they are measured.
 
 ## The question
 
@@ -34,7 +35,9 @@ Tommy's decisions so far: this stand-in as it is, without gravity; plates at seg
 sample count from the error curve; the flow is trained both ways (network samples, recorded pairs) and compared. He
 also decides whether flows are trained at all, after the actuation-space runs on the network. On the first numbers
 (2026-12-27) he judged the 10,000-pose network's error possibly workable and asked not to hold later stages for accuracy,
-so those runs go ahead at 10,000 poses; a chained network (each plate relative to the one below it) is tried beside it.
+so those runs go ahead at 10,000 poses; a chained network (each plate relative to the one below it) is tried beside it. After
+the first on-arm results he gave the go for both flows. He sets no allowed contact depth in advance: *"Let's see what we
+get and decide then."*
 
 ## What counts as success (fixed 2026-12-27, before any network was fitted)
 
@@ -84,6 +87,80 @@ Written after an adversarial review of the design, so that results cannot shape 
 Comparisons that will look meaningful and are not: seconds across machines; rows at different margins (different
 scenes); and flow A against flow B as "network samples against recorded pairs", since they also differ in data volume,
 label noise and stopping rule.
+
+## Results (2026-12-27, so far)
+
+### The forward network: accuracy by number of recorded poses
+
+Fingertip error on 20,000 fresh poses: typical (median) / worst 1% / single worst, mm. Default settings (width 512, depth 4,
+weight decay 1e-6), median over 3-5 recordings up to 30,000 poses. `report_fits.py`.
+
+| recorded poses | plain, realistic recording | chained, realistic recording | plain, perfect recording | chained, perfect recording |
+| --- | --- | --- | --- | --- |
+| 300 | 55 / 291 / 622 | 26 / 127 / 352 | 55 / 288 / 647 | 23 / 128 / 342 |
+| 1,000 | 17 / 133 / 367 | 11 / 52 / 134 | 13 / 126 / 373 | 7.7 / 44 / 107 |
+| 3,000 | 8.0 / 59 / 234 | 6.3 / 28 / 92 | 4.1 / 56 / 241 | 2.4 / 19 / 87 |
+| 10,000 | 5.1 / 26 / 132 | 4.9 / 16 / 47 | 0.8 / 15 / 133 | 0.4 / 4.0 / 24 |
+| 30,000 | 4.0 / 14 / 78 | 4.0 / 12 / 34 | 0.4 / 5.0 / 58 | 0.25 / 1.7 / 10 |
+| 100,000 | 1.6 / 6.5 / 42 | 1.8 / 6.8 / 16 | 0.3 / 2.8 / 26 | 0.2 / 1.1 / 6 |
+| 1,000,000 | 0.6 / 2.8 / 24 | 0.5 / 1.8 / 5 | 0.3 / 1.8 / 12 | 0.2 / 0.9 / 4 |
+
+Realistic: 0.3 mm marker noise and 0.5% force error (the same command lands 6-8 mm apart). Perfect: neither.
+
+- **The chained network** (each plate relative to the one below, multiplied up) **is worth about three times the data in
+  the tails** and is adopted: at 10,000 poses the worst 1% falls from 26 to 16 mm and its rotation error from 11 to 3.9
+  degrees. This stand-in favours it, since its segments do not influence each other; the network does not assume that
+  (every joint sees all nine inputs), but on an arm that couples them the gain may be smaller.
+- **The arm's scatter while recording, not the marker noise, sets the typical error** from 3,000 poses up.
+- **Training settings matter where data is scarce**, chosen by validation loss, which a real recording has too. One change
+  at a time on the plain network: width 128 at 10,000 poses (typical 5.1 to 3.6 mm, worst 1% 26 to 22), weight decay 0.1 at
+  30,000 (4.0 to 2.0, 14 to 10).
+
+### Solutions found in actuation space, applied to the arm
+
+Stage LFKA: IPOPT directly over the actuation, 480 cells per row, networks trained on recordings with 0.3 mm marker noise
+and 0.5% force error (plain structure, default settings). `scripts/marker_fk/report_on_arm.py`.
+
+**Grasps: 97-99% are solved, and what holds depends on the contact allowed.** No margins in the scene, an arm that repeats
+perfectly, share of all cells that hold:
+
+| recorded poses | solved | no contact | up to 2 mm | up to 5 mm |
+| --- | --- | --- | --- | --- |
+| 10,000 | 99% | 39% | 80% | 98% |
+| 30,000 | 98% | 49% | 86% | 98% |
+| 100,000 | 97% | 95% | 97% | 97% |
+| 1,000,000 | 98% | 98% | 98% | 98% |
+
+What touches at 10,000 poses: finger and mug (184 cells), the gripper and anything else (119, mostly the palm on the mug,
+the rest shelves), arm and shelf (42). 95% of the overlaps are under 4.4 mm.
+
+**Poses: 64-66% are solved, whatever the network, and 96-100% of those hold** with no contact allowed (10 mm, 5 degrees).
+The network is good enough; the solver in actuation space is what fails. With the exact forward model the same solver
+found 311 of 480 in actuation space and all 480 with a flow (`docs/gvs-arm-tables.md`). Margins cost
+poses: 55-57% solved at 10,000-30,000 poses, where the gripper's margin is cut to 6 mm.
+
+**AL-SVGD solves nearly everything in actuation space**, on the same 10,000-pose network without margins (stage LFKJSV, two
+runs; the runs with margins were stopped, that network being replaced). Share of all cells that hold:
+
+| task | solved | no contact | up to 2 mm | up to 5 mm | up to 10 mm | seconds (median) |
+| --- | --- | --- | --- | --- | --- | --- |
+| grasp | 99.6% | 74% | 90% | 96.5% | 98.8% | 2.4 |
+| pose | 97.3% | 94% | 95.6% | 95.8% | 95.8% | 1.5 |
+
+Its solutions also touch less than IPOPT's (25% of the solved grasps against 60%). The 13 unsolved poses ran out the clock.
+
+**An arm that does not repeat.** Grasps without margins, IPOPT, share of all cells that hold with no contact / up to 5 mm, by the
+typical distance the error moves the fingertip (independent error per rod, 0.1 / 0.25 / 0.5 / 1% of its force):
+
+| recorded poses | 0 mm | 1.6 mm | 3.9 mm | 7.6 mm | 15 mm |
+| --- | --- | --- | --- | --- | --- |
+| 10,000 | 39 / 98% | 42 / 96% | 39 / 88% | 29 / 65% | 13 / 31% |
+| 100,000 | 95 / 97% | 78 / 97% | 57 / 94% | 36 / 71% | 16 / 33% |
+| 1,000,000 | 98 / 98% | 83 / 98% | 58 / 95% | 36 / 71% | 16 / 33% |
+| 1,000,000, full margins | 97 / 97% | 97 / 97% | 88 / 96% | 59 / 79% | 25 / 39% |
+
+Real soft arms repeat to 0.3-1% of their length (below), 2-8 mm here: inside this table's steep part. If contacts of
+5 mm are harmless, 10,000 poses do nearly as well as a million, and the arm's repeatability decides, not the network.
 
 ## Measured while planning (2026-12-27)
 
