@@ -25,29 +25,33 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-27 15:10
+## State, 2026-12-27 15:50
 
-**Tommy, 14:58: launch the flow training** (*"sufficiently promising that it's probably worth launching the ikflow training
-job(s)"*): both flows, on the best network at 10,000 poses. That is the sample count taken from his 0.5 cm remark; he has
-not formally picked one.
+**The network for the flows: `chain10000`** (sha b26607bc, robots `gvs_pushrod9_o1_mfk_b26607bc` and `..._rec`): chained, width
+512, weight decay 0.3, 10,000 poses, recording 0; best validation loss of ten settings. Fingertip 2.2 mm typical, 8.1 mm
+worst 1%, 21 mm single worst. 10,000 poses is the count taken from Tommy's 0.5 cm remark; he has not formally picked one.
 
-Three cluster trees, so that nothing is restaged under running jobs, each with a clone in `results/_stage/`:
-`~/learned-ik-lfk` (recordings, every fit's output), `~/learned-ik-lfkc` (the chained fits and LFKA) and `~/learned-ik-lfkf`
-(flows; made 14:57, holds the whole branch).
+**Flow training runs since 15:42** (Tommy, 14:58: *"it's probably worth launching the ikflow training job(s)"*; 15:23: also use
+CSAIL and Engaging for GPU jobs, *"obviously not for things that require exact parity"*). One node or one GPU per training: four V100
+nodes took 0.10 s per step, one takes 0.07, because the nodes wait on each other. Same recipe everywhere: 2048 samples per
+step, 620,000 steps, 6 blocks, latent 9, learning rate 1.5e-4, `--step_lr_every=2441`.
 
-| job | tree | what | state |
+| job | where | what | state |
 | --- | --- | --- | --- |
-| 6651341 | lfk | the recordings: 1M clean, 1M with 0.5% force error, 20k test | done; 497 MB in `results/marker_fk/data` |
-| 6651534/36/37 | lfk | the curve (82 fits), settings at 10,000 (45) and 30,000 poses (42) | done 14:32; summaries in `results/marker_fk/fits` |
-| 6651770 | lfk | LFKJSV: actuation space, AL-SVGD, `n10000`, 6 runs, one solve per GPU | running, two runs per 45 min: until about 16:30 |
-| 6652231 | lfk | the on-arm check of LFKJSV | starts when 6651770 ends |
-| 6651818 | lfkc | LFKA: actuation space, IPOPT, 4 networks, 3 scenes, 24 runs, one xeon-p8 node | 18 done; grasps with margins run until about 15:50 |
-| 6652228 | lfkc | the on-arm check of the runs already finished | running since 15:00 |
-| 6652229 | lfkc | the same for the rest | starts when 6651818 ends |
-| 6651821-23 | lfkc | the chained network's fits (46, three lists) | big since 14:49, mid since 14:57, small waits for a node |
-| 6652258, 6652261 | lfkf | the flow datasets in small, on debug-gpu: 500,000 network samples, and the recorded pairs, both of `n10000` | queued 15:04 |
-| 6652266, 6652268 | lfkf | the trainer for 1,500 steps on one node, batch 256 (with export) then 512 per GPU: does it run, and how long is a step | after 6652258 |
-| 6652263, 6652264 | lfkf | the chained network at 10,000 poses, width 128 / 256 / 512 with weight decay 0.1 / 0.3 / 1 (27 fits, two halves) | behind the chained fits |
+| 6652600 | SuperCloud `lfk`, 1 volta node | main flow, 25M samples of `chain10000`; run `gvs_pushrod9_o1_mfk_b26607bc_n6`, exports itself | running since 15:42 |
+| 3768520 | CSAIL, 1 RTX 6000 Ada, preemptible | the same flow; run `chain10000_n6`, checkpoints in `$CS_ROOT/train/chain10000_n6` | running since 15:43; keep whichever is ahead |
+| 6652603 | SuperCloud `lfk`, 1 volta node | flow on the 9,000 recorded pairs, batch 512, 30,000 steps, a checkpoint per 1,000; then `pick_flow_checkpoint.py` | waits for a node |
+| 6651818, 6652229 | SuperCloud `lfkc`, xeon-p8 | LFKA (actuation space, IPOPT, plain networks): 18 of 24 runs done and checked; grasps with margins still run; then their on-arm check | until about 16:00 |
+| 6652615, 6652616 | SuperCloud `lfkf`, xeon-p8 | LFKB: the same on `chain10000`, 6 runs; then their on-arm check | running since 15:34 |
+| 34865535 | Engaging, CPU, preemptible | rebuild of the image (the laptop's record of its hash was lost): then `submit.sh record-sif` from the clone `lfke` | queued |
+
+Done: every fit (`results/marker_fk/fits`, 242 summaries), LFKJSV's two runs without margins (the rest stopped). Results are in the document.
+Ready, not submitted: `manifest_stageLFKBSV.txt` (AL-SVGD on `chain10000`, 6 runs), `marker_fk_fits_recipe_chain_n{1000,3000,30000}.txt`
+(how few poses are enough with good settings; 27 fits each).
+
+Trees, each with a clone in `results/_stage/`: SuperCloud `~/learned-ik-{lfk,lfkc,lfkf}`; CSAIL clone `lfkcs` (root
+`70ca3d910048`); Engaging clone `lfke`. Training needs no Drake, so CSAIL's job builds a pinned environment on the node's disk
+(`cluster/light_env.sh`, a few minutes); benchmarks there would need the image (2 h to build).
 
 `sbatch` takes options only BEFORE the script: the first three on-arm checks (6651820, 6651848, 6652167) ran with one core
 because of that and were cancelled. `submit_job.sh` now refuses it; give them as `SUBMIT_CMD="sbatch -p xeon-p8 -N 1 -n 1 -c 48
@@ -70,25 +74,12 @@ sidecar, `cluster/marker_fk_flow_data_job.sh`. Never run on a GPU or on the clus
 
 ## Next, in order
 
-1. When the fits end: fetch the summaries, tell the orchestrator which nodes are free, read the curve (plain and chained:
-   `report_fits.py results/marker_fk/fits`) and the settings (`--recipes`, validation loss only). Then one round of
-   combinations at 10,000 and 30,000 poses, three subsets each: width 128 / 256 / 512 with weight decay 0.1 / 0.3 / 1, for
-   the chained network, and for the plain one only if chaining does not clearly win (54 fits per structure, about 40 min
-   on 3 nodes). Tommy (2026-12-27): 0.5 cm typical error may be workable, do not hold later stages for it. Show him the
-   curve as a chart.
-2. When 6651820 ends: `cd results/_stage/lfkc && SC_ROOT=learned-ik-lfkc bash cluster/collect_results.sh --stage LFKA`, copy
-   the runs to the worktree's `results/gvs_pushrod9_o1/benchmark/`, `report_on_arm.py <runs>`. The same for LFKJSV when
-   6651848 ends (clone and tree lfk). A 12-attempt preview at 10,000 poses (plain scene, laptop): grasps 12/12 solved, 10
-   hold, the other 2 press the palm 3.7 mm into the mug; poses 6/12 solved, all 6 hold, 5.5 mm off. The question is
-   whether SOLVED cells hold, and how that depends on the sample count, the margins and the overlap allowed.
-   **Tommy decides whether flows are trained.** He sets no overlap allowance in advance (2026-12-27: *"Let's see what we get
+1. **Tommy picks the sample count**; the tuned chained network at 1,000, 3,000 and 30,000 poses would inform it.
+2. LFKA's last runs, LFKB: collect, `report_on_arm.py`. He sets no overlap allowance in advance (2026-12-27: *"Let's see what we get
    and decide then"*): show the holding share at every depth and pick no threshold.
-3. Flows, on his go. Network samples: `JOB_ENV="BUNDLE=<name> SOURCE=network" ... marker_fk_flow_data_job.sh`, then
-   `ROBOT=gvs_pushrod9_o1_mfk_<sha8> submit_train.sh <run> 4 96:00:00 -- --max_steps=620000 --nb_nodes=6 --dim_latent_space=9
-   --learning_rate=1.5e-4 --step_lr_every=2441` as the arm's existing flow (17.5 h on 4 nodes). Recorded pairs: `SOURCE=recording`,
-   robot `..._rec`; it overfits, so save often (`--checkpoint_every=1000`), `RUN_EXPORT=0`, and `pick_flow_checkpoint.py`. 9,000
-   training pairs are 17 steps per epoch on 2 GPUs and the trainer stops at 5,000 epochs, so at most 85,000 steps.
-   SuperCloud goes down the evening of Jan 11.
+3. When a flow is done: from SuperCloud the exported `models/<robot>/<robot>__n6__step620000`; from CSAIL
+   `$CS_ROOT/train/chain10000_n6/export/*.npz` with its sidecar. Then `gen_marker_fk_manifest.py <STAGE> --bundles chain10000 --arms
+   learned --checkpoint <npz>`. SuperCloud goes down the evening of Jan 11.
 4. End-effector space against actuation space on the same machine type and PROCS (rerun the actuation rows beside it: the
    LFKA seconds are from a CPU node), then the verdict in the document.
 5. At the end: `~/learned-ik-lfkc` can go; deleting
