@@ -12,6 +12,11 @@ scales are identical, so targets ARE comparable across rungs in principle -- but
 still draws its own grid unless a stage deliberately shares one, since a target reachable
 under one forward model is not guaranteed reachable under another.
 
+`--fk marker --bundle DIR` solves through a marker-based forward model (`src/marker_fk_program.py`)
+in the bundle's scene. The grid is still drawn by the exact arm in its own scene from the same
+stream, so `grid_hash` matches the exact run's; `scripts/marker_fk/check_on_arm.py` checks the
+solutions on the exact arm afterwards.
+
 Usage:
     python gvs_arm_benchmark.py --task mug --rung gvs_pushrod9_o1 --checkpoint <path.pkl> \
         --targets 15 --guesses 2 --wall-time 20
@@ -26,9 +31,11 @@ from ast import literal_eval
 from dataclasses import fields, replace
 
 import numpy as np
+import torch
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../')))
-from src.utils import RepoDir, BuildEnv, GenerateDiagramWithMug, HiddenPrints
+from src.utils import (RepoDir, BuildEnv, BuildTargetDiagram, GenerateDiagramWithMug,
+                       HiddenPrints, Mug, MugTargetPose)
 from src import benchmark as bm
 from src.shelf_regions import DEFAULT_SHELF_DEPTH_INSET, ShelfCompartmentRegions
 from src.target_screening import (MAX_CONSECUTIVE_REJECTIONS, SCENES, ContainmentPose,
@@ -38,8 +45,12 @@ from src.generic_program import ProgramOptions, orientation_error_rpy
 from src.gvs_arm.params import GetSpec, PRIMARY, RUNGS
 from src.gvs_arm_program import (GvsArmIKProgram, GvsArmIKProgramNumerical,
                                  GvsArmMugProgram, GvsArmMugProgramNumerical)
+from src.marker_fk.network import Bundle
+from src.marker_fk_program import (MarkerFkIKProgram, MarkerFkIKProgramNumerical,
+                                   MarkerFkMugProgram, MarkerFkMugProgramNumerical, NoChart)
 from pydrake.all import Quaternion, RollPitchYaw, RotationMatrix
 from pydrake.geometry import Meshcat
+from jrl.robots import get_robot
 from tqdm import tqdm
 
 
@@ -88,14 +99,20 @@ def parse_args():
                         "the iiwa there is no shipped one. The architecture comes from the "
                         "checkpoint's own .arch.json sidecar, so there is no --nb-nodes: a "
                         "sidecar is written at export and a contradicting one raises.")
-    p.add_argument("--fk", choices=("analytic", "learned"), default="analytic",
+    p.add_argument("--fk", choices=("analytic", "learned", "marker"), default="analytic",
                    help="the FORWARD MODEL. `analytic` is SoRoMoX's GVS rod solved to "
                         "static equilibrium -- exact to its quadrature, differentiated "
                         "implicitly. `learned` swaps in a surrogate over the same body "
                         "layout (a CONTROL: the joint-space arm uses it too); no surrogate "
                         "has been fitted for this robot yet. Success is always verified "
                         "against the exact model, so an arm is never graded by its own "
-                        "model of the robot.")
+                        "model of the robot. `marker` is the `--bundle`'s forward model, "
+                        "solved in the bundle's scene and verified on that model.")
+    p.add_argument("--bundle", default=None, metavar="DIR",
+                   help="with --fk marker: the forward-model bundle. --checkpoint is then the "
+                        "flow trained on it, needed for the learned arm only.")
+    p.add_argument("--scene-margins", default="plain", metavar="NAME",
+                   help="with --fk marker: which of the bundle's scenes (info['scenes']) to solve in.")
     p.add_argument("--tag", default=None)
     p.add_argument("--cells", default=None, metavar="TI:GI[,TI:GI...]")
     p.add_argument("--shard", default=None, metavar="K/N")
@@ -139,7 +156,12 @@ def apply_overrides(options, overrides):
 def main():
     args = parse_args()
     spec = GetSpec(args.rung)
-    if args.checkpoint is None:
+    marker = args.fk == "marker"
+    if marker != (args.bundle is not None):
+        raise SystemExit("--fk marker and --bundle go together")
+    if marker and args.scene != "hardened":
+        raise SystemExit("--fk marker: the bundle's scenes are hardened; so is the grid's")
+    if args.checkpoint is None and not (marker and "learned" not in args.arms.split(",")):
         raise SystemExit(
             f"--checkpoint is required for {args.rung}: no chart ships with this robot. "
             f"Train one with cluster/submit_train.sh and point at the exported .pkl.")
@@ -148,7 +170,8 @@ def main():
     if shard is not None and args.cells:
         raise SystemExit("--shard and --cells are mutually exclusive")
 
-    ckpt_tok = [os.path.basename(args.checkpoint).replace(".pkl", "")]
+    ckpt_tok = ([] if args.checkpoint is None
+                else [os.path.basename(args.checkpoint).replace(".pkl", "")])
     ## The scene's fingerprint goes in the tag AND the metadata: `grid_hash` hashes only
     ## q's, so a run on a defective gripper SDF and one on the fixed SDF share a grid hash
     ## and would otherwise pair. The grasp task's in-memory mug is folded in.
@@ -156,9 +179,22 @@ def main():
     scene_fp = bm.scene_fingerprint(
         yaml_file, extra_models=([os.path.join(RepoDir(), bm.MUG_MODEL_FILE)]
                                  if args.task == "mug" else ()))
+    ## Under `--fk marker` the grid's scene stays `yaml_file`; the solves' is the bundle's.
+    solve_yaml, bundle, bundle_tok = yaml_file, None, []
+    if marker:
+        bundle = Bundle(args.bundle)
+        if args.scene_margins not in bundle.info["scenes"]:
+            raise SystemExit(f"--scene-margins {args.scene_margins!r}: the bundle has "
+                             f"{', '.join(sorted(bundle.info['scenes']))}")
+        bundle_scene = bundle.info["scenes"][args.scene_margins]
+        solve_yaml = os.path.join(bundle.directory, bundle_scene["scene"])
+        exact_scene_fp, scene_fp = scene_fp, bm.scene_fingerprint(
+            solve_yaml, extra_models=([os.path.join(RepoDir(), bm.MUG_MODEL_FILE)]
+                                      if args.task == "mug" else ()))
+        bundle_tok = [f"{bundle.name}-{bundle.sha[:8]}", args.scene_margins]
     tag = args.tag or "_".join(
         [args.rung, args.task, args.config, args.solver, args.start]
-        + ([] if args.fk == "analytic" else [f"fk{args.fk}"]) + ckpt_tok
+        + ([] if args.fk == "analytic" else [f"fk{args.fk}"]) + bundle_tok + ckpt_tok
         + [f"{k}{v}" for k, v in (i.split("=", 1) for i in args.overrides)]
         + (["compiled"] if args.compile else []) + [scene_fp[:8]])
     if shard is not None:
@@ -174,6 +210,12 @@ def main():
     base_options = replace(base_options, **Configs(spec)[args.config],
                            compile_flow_jacobian=args.compile)
     base_options, overrides = apply_overrides(base_options, args.overrides)
+    ## `arm_options` is what the arms solve with; `base_options` also draws the grid.
+    arm_options = base_options
+    if marker:
+        if "collision_bound" in overrides:
+            raise SystemExit("--fk marker takes collision_bound from the bundle's scene")
+        arm_options = replace(base_options, collision_bound=bundle_scene["collision_bound"])
     _, ori_tol = base_options.ik_constraint_tol
     slack = base_options.acceptable_constr_viol_tol
 
@@ -185,10 +227,28 @@ def main():
     with HiddenPrints():
         diagram = BuildEnv(meshcat=meshcat, directives_file=yaml_file)
         sampler_cls = GvsArmMugProgram if args.task == "mug" else GvsArmIKProgram
-        sampler = sampler_cls(diagram, options=base_options, rung=args.rung,
-                              checkpoint=args.checkpoint, fk=args.fk)
+        if marker:
+            ## The exact arm only draws and places targets: its FK for the frame check, no flow.
+            sampler = sampler_cls(diagram, options=replace(base_options, flow_logdet_weight=0.0),
+                                  rung=args.rung, model=NoChart(get_robot(args.rung)))
+        else:
+            sampler = sampler_cls(diagram, options=base_options, rung=args.rung,
+                                  checkpoint=args.checkpoint, fk=args.fk)
         sampler.create_prog()
-    ik_solver = sampler.ik_solver
+    ## `solving` is a program of the kind the arms solve: it owns the chart and the warm-ups.
+    if marker:
+        learned = "learned" in args.arms.split(",")
+        probe_cls = {("mug", True): MarkerFkMugProgram, ("pose", True): MarkerFkIKProgram,
+                     ("mug", False): MarkerFkMugProgramNumerical,
+                     ("pose", False): MarkerFkIKProgramNumerical}[(args.task, learned)]
+        with HiddenPrints():
+            solve_diagram = BuildEnv(meshcat=meshcat, directives_file=solve_yaml)
+            solving = probe_cls(solve_diagram, arm_options, bundle,
+                                checkpoint=args.checkpoint if learned else None)
+            solving.create_prog()
+    else:
+        solving, solve_diagram = sampler, diagram
+    ik_solver = solving.ik_solver
 
     ## THE SAMPLER, in configuration space. `draw` returns a CONFIGURATION; everything that
     ## wants a plant vector maps it. On the rigid arms these two are the same object and
@@ -248,13 +308,13 @@ def main():
         cells = None
 
     compile_seconds = None
-    if args.compile:
-        compile_seconds = sampler.WarmUpJacobian()
+    if args.compile and not isinstance(ik_solver, NoChart):
+        compile_seconds = solving.WarmUpJacobian()
         print(f"compiled the flow Jacobian in {compile_seconds:.1f} s")
     if base_options.which_solver == "svgd":
         ## The svgd solver's compile cost, paid here for the reason the Jacobian's is: so
         ## the first timed cell does not carry it. Folded into compile_seconds.
-        svgd_seconds = sampler.WarmUpSvgdStep()
+        svgd_seconds = solving.WarmUpSvgdStep()
         compile_seconds = (compile_seconds or 0.0) + svgd_seconds
         print(f"warmed up the svgd step in {svgd_seconds:.1f} s")
     ## The equilibrium map's jits compile on first use, and drawing the grid exercises only
@@ -266,9 +326,15 @@ def main():
     ## column toward the learned arm. Paid here instead, for every arm alike, as the flow's
     ## torch.compile is above.
     start = time.time()
-    sampler.model.WarmUp()
+    if marker:
+        zero = np.zeros(spec.ninputs)
+        solving.ConfigToPlantQ(zero)
+        solving.config_jacobian(torch.tensor(zero, dtype=torch.float64, device="cpu"))
+    else:
+        sampler.model.WarmUp()
     map_warmup_seconds = time.time() - start
-    print(f"compiled the equilibrium map in {map_warmup_seconds:.1f} s")
+    print(f"compiled the {'forward network' if marker else 'equilibrium map'} "
+          f"in {map_warmup_seconds:.1f} s")
 
     if args.task == "mug":
         mug_meshcat = Meshcat() if base_options.visualize else None
@@ -278,8 +344,14 @@ def main():
             if ti not in wanted:
                 continue
             with HiddenPrints():
-                targets[ti] = GenerateDiagramWithMug(to_plant(cfg), sampler, yaml_file,
-                                                     mug_meshcat)
+                if marker:
+                    ## The exact arm's mug pose, in the bundle's scene.
+                    X_mug = MugTargetPose(to_plant(cfg), sampler)
+                    targets[ti] = (BuildTargetDiagram(solve_yaml, mug_pose=X_mug,
+                                                      meshcat=mug_meshcat), Mug(X_mug))
+                else:
+                    targets[ti] = GenerateDiagramWithMug(to_plant(cfg), sampler, yaml_file,
+                                                         mug_meshcat)
 
         def task_gate(program, q):
             program.plant.SetPositions(program.plant_context, q)
@@ -309,21 +381,24 @@ def main():
             ok = axis_max <= args.task_tol and rpy_max <= ori_tol
             return ok, dict(pos_error=axis_max, rpy_error=rpy_max)
 
-    numerical_options = replace(base_options, joint_centering_cost=1e0)
+    numerical_options = replace(arm_options, joint_centering_cost=1e0)
     mug = args.task == "mug"
+
+    def make(cls, scene_diagram, options):
+        if marker:
+            return cls(scene_diagram, options, bundle, model=ik_solver)
+        return cls(scene_diagram, options=options, rung=args.rung, model=ik_solver, fk=args.fk,
+                   surrogate=sampler.fk_surrogate)
 
     def build(cls, options, target, q_init, cell):
         if mug:
             diagram_with_mug, target_mug = target
             with HiddenPrints():
-                program = cls(diagram_with_mug, options=options, rung=args.rung,
-                              model=ik_solver, fk=args.fk,
-                              surrogate=sampler.fk_surrogate)
+                program = make(cls, diagram_with_mug, options)
                 program.create_prog(target_mug=target_mug)
         else:
             with HiddenPrints():
-                program = cls(diagram, options=options, rung=args.rung, model=ik_solver,
-                              fk=args.fk, surrogate=sampler.fk_surrogate)
+                program = make(cls, solve_diagram, options)
                 program.create_prog(target)
         with HiddenPrints():
             if args.start == "paired":
@@ -335,10 +410,13 @@ def main():
 
     learned_cls = GvsArmMugProgram if mug else GvsArmIKProgram
     numerical_cls = GvsArmMugProgramNumerical if mug else GvsArmIKProgramNumerical
+    if marker:
+        learned_cls = MarkerFkMugProgram if mug else MarkerFkIKProgram
+        numerical_cls = MarkerFkMugProgramNumerical if mug else MarkerFkIKProgramNumerical
     all_arms = {
         "learned": bm.Arm("learned",
-                          lambda t, g, c: build(learned_cls, base_options, t, g, c),
-                          base_options.joint_centering_cost),
+                          lambda t, g, c: build(learned_cls, arm_options, t, g, c),
+                          arm_options.joint_centering_cost),
         "numerical": bm.Arm("numerical",
                             lambda t, g, c: build(numerical_cls, numerical_options, t, g, c),
                             numerical_options.joint_centering_cost),
@@ -347,6 +425,17 @@ def main():
 
     n_cells = len(cells) if cells is not None else args.targets * args.guesses
     bar = tqdm(total=len(arms) * n_cells, desc=tag)
+    marker_metadata = {}
+    if marker:
+        marker_metadata = dict(
+            bundle=bundle.name, bundle_sha=bundle.sha, bundle_scene=args.scene_margins,
+            bundle_dir=os.path.relpath(bundle.directory, RepoDir()),
+            collision_bound=arm_options.collision_bound,
+            bundle_errors=bundle.info.get("errors"), bundle_margins=bundle.info.get("margins"),
+            bundle_scene_margins={k: bundle_scene.get(k) for k in ("tip_margin", "body_margins", "asked", "cut")},
+            target_configs=[[float(v) for v in cfg] for cfg in target_cfgs],
+            exact_scene=os.path.relpath(yaml_file, RepoDir()),
+            exact_scene_fingerprint=exact_scene_fp)
     records = bm.run_grid(
         arms, targets, guesses, task_gate, log_dir, out_path, tol=slack,
         relaxed_tol=args.task_tol,
@@ -360,12 +449,12 @@ def main():
                       soromox_version=_soromox_version(), task=args.task,
                       fk=args.fk,
                       fk_surrogate_metrics=getattr(sampler, "fk_surrogate_metrics", None),
-                      flow_frame_spread=getattr(sampler, "flow_frame_spread", None),
-                      flow_frame_tol=getattr(sampler, "flow_frame_tol", 1e-6),
+                      flow_frame_spread=getattr(solving, "flow_frame_spread", None),
+                      flow_frame_tol=getattr(solving, "flow_frame_tol", 1e-6),
                       solver=args.solver, config=args.config,
                       wall_time=args.wall_time, seed=args.seed,
                       grid_hash=grid_hash, compiled=args.compile,
-                      scene=os.path.basename(yaml_file), scene_mode=args.scene,
+                      scene=os.path.basename(solve_yaml), scene_mode=args.scene,
                       scene_fingerprint=scene_fp,
                       latent_trust_region_effective=sampler.LatentTrustRadius(),
                       target_placement=placement,
@@ -383,6 +472,7 @@ def main():
                       # The chart actually loaded (its resolved sidecar, with `family`), so a
                       # run records which network it solved through, not only a path.
                       chart_arch=ik_solver.arch,
+                      **marker_metadata,
                       **bm.provenance()))
     bar.close()
     print()

@@ -1464,6 +1464,9 @@ def run_grid(arms, targets, guesses, task_gate, log_dir, out_path, tol,
                     record["fail_reason_relaxed"] = verdict.fail_reason_relaxed
                     detail = dict(verdict.detail)
                     record["q"] = detail.pop("q", None)
+                    if getattr(program, "RECORDS_CONFIG", False) and record["q"] is not None:
+                        _record_config(program, record, "config",
+                                       result.GetSolution(program.lumped_vars))
                     ## Stage F: under `lift_q` the returned configuration and the flow's
                     ## own output are different quantities, and their difference is the
                     ## equality residual -- the thing the intervention is measured by. It
@@ -1557,6 +1560,14 @@ def run_grid(arms, targets, guesses, task_gate, log_dir, out_path, tol,
 _DEAD_ARM_STREAK = 3
 
 
+def _record_config(program, record, key, x_lumped):
+    """`record[key]`: the configuration at `x_lumped`, where it is not the plant vector `q`."""
+    try:
+        record[key] = [float(v) for v in program.Config(np.asarray(x_lumped, dtype=float))]
+    except Exception as exc:                      # never let instrumentation kill a cell
+        record[f"{key}_error"] = f"{type(exc).__name__}: {exc}"
+
+
 def _recover_from_last_iterate(program, record, task_gate, tol, relaxed_tol):
     """Score `program.last_iterate` into `record` under the `recovered_*` keys.
 
@@ -1594,6 +1605,8 @@ def _recover_from_last_iterate(program, record, task_gate, tol, relaxed_tol):
         ## returned point: it is the quantity a floor-level column is read by.
         record["recovered_max_violation"] = detail.get("max_violation")
         record["recovered_detail"] = detail
+        if getattr(program, "RECORDS_CONFIG", False) and record["recovered_q"] is not None:
+            _record_config(program, record, "recovered_config", last)
     except Exception as exc:
         record["recovered_error"] = f"{type(exc).__name__}: {exc}"
 
