@@ -289,8 +289,8 @@ def test_comparison():
                               (dict(wall_time=60.0), "wall_time"), (dict(collision_bound=0.004), "collision_bound"),
                               (dict(compiled=True), "compiled"), (dict(overrides=dict(max_iter=50)), "overrides")):
             refused([write("E5", **bad), A], contains=contains)
-        ## Except the kernel's space, which AL-SVGD's pinned settings name per method.
-        assert report.report([write("E6", overrides=dict(svgd_kernel="cz")), A])[1][0]["against"] == "r2"
+        ## Except the kernel's space, which AL-SVGD's pinned settings name per method, and a flow-only setting.
+        assert report.report([write("E6", overrides=dict(svgd_kernel="cz", flow_cuda_graph=True)), A])[1][0]["against"] == "r2"
         refused([E, A, write("A3")], contains="two actuation-space runs")
     print("PASS comparison: McNemar on cells that hold, cost on shared cells, partners, the 95% bar")
 

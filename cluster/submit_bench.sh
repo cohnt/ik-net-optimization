@@ -73,7 +73,10 @@ case "$PARTITION" in
     xeon-p8)
         NODE_CPUS=48; GRES_DIRECTIVE="## no GPU on $PARTITION"
         [ "${MPS:-0}" = 0 ] || { echo "REFUSING: MPS=1 on $PARTITION, which has no GPU" >&2; exit 4; }
+        ## Actuation-space IPOPT on a marker-based forward model (gen_marker_fk_manifest.py --cpu) has no flow:
+        ## its --compile compiles the forward network for the CPU.
         GPU_ITEMS=$(grep -vE '^[[:space:]]*(#|$)' "$LOCAL" \
+            | grep -vE -- '--arms numerical .*--solver ipopt .*--fk marker( |$)' \
             | grep -cE -- '(--compile( |$)|flow_cuda_graph=True|--solver svgd|--arms [^ ]*learned)')
         [ "$GPU_ITEMS" -eq 0 ] || {
             echo "REFUSING: $GPU_ITEMS item(s) of $MANIFEST need a GPU (--compile, flow_cuda_graph," >&2

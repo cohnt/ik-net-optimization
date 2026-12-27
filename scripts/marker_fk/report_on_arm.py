@@ -35,9 +35,10 @@ BAR = (19, 20)                              # a row works when 95% of all its ce
 SHIFT_BINS_MM = (0.0, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 15.0, float("inf"))    # of the fingertip, by draw
 MUG_HEIGHT = 0.04                           # gvs_arm_benchmark.py's, unless the run overrode it
 AT_LIMIT = 1                                # inputs beyond |u| 0.95 for a solution to count as at it
-#: What two compared runs must share, with every override but the kernel's space (AL-SVGD's `q` in
-#: actuation space, `cz` in end-effector space, by its pinned settings).
+#: What two compared runs must share, with every override but two: the kernel's space (AL-SVGD's `q` in
+#: actuation space, `cz` in end-effector space, by its pinned settings) and CUDA graphs, which only a flow uses.
 SAME = ("scene_fingerprint", "collision_bound", "wall_time", "compiled")
+MAY_DIFFER = ("svgd_kernel", "flow_cuda_graph")
 
 
 def load_json(path):
@@ -237,7 +238,7 @@ def compare(pairs):
         theirs, other = same[0]
         a, b = run["meta"], other["meta"]
         differ = [k for k in SAME if a.get(k) != b.get(k)]
-        settings = [{k: v for k, v in m.get("overrides", {}).items() if k != "svgd_kernel"} for m in (a, b)]
+        settings = [{k: v for k, v in m.get("overrides", {}).items() if k not in MAY_DIFFER} for m in (a, b)]
         if settings[0] != settings[1]:
             differ.append("overrides")
         if differ:

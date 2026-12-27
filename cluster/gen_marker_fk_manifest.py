@@ -9,9 +9,9 @@ one start protocol only, since its two coincide; `--arms learned --checkpoint F`
 the bundle F was trained for. AL-SVGD takes its fielded settings, with kernel `q` in actuation space. The
 list goes to `cluster/manifest_stage<STAGE>.txt`: commit it, stage, then `cluster/submit_bench.sh`.
 
-IPOPT in actuation space runs the network on the CPU and never touches a GPU: `--cpu` drops the compile and
-CUDA-graph settings, which `submit_bench.sh` refuses on `PARTITION=xeon-p8`. Its seconds are then not
-comparable with a GPU node's, and `report_on_arm.py` refuses to pair the two.
+IPOPT in actuation space runs the network on the CPU and never touches a GPU: `--cpu` drops the CUDA-graph
+setting and the list runs with `PARTITION=xeon-p8`. `--compile` stays: there it compiles the forward network's
+Jacobian, 6x faster on the CPU. Seconds of a CPU node are not compared with a GPU node's.
 """
 import argparse
 import json
@@ -52,10 +52,7 @@ def items(stage, bundles, scenes, solvers, starts, arms, checkpoint, cpu=False, 
                                     "--scene-margins", scene]
                                  + (["--checkpoint", checkpoint] if checkpoint else [])
                                  + ([] if cpu else record.REMEASURE_GRAPH) + settings)
-                        for row in record.item(RUNG, tag, flags, targets, guesses, arms, wall, seed=1):
-                            if cpu:
-                                row["args"].remove("--compile")
-                            yield row
+                        yield from record.item(RUNG, tag, flags, targets, guesses, arms, wall, seed=1)
 
 
 def main():
