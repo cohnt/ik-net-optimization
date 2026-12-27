@@ -52,8 +52,12 @@ Written after an adversarial review of the design, so that results cannot shape 
 - **Holds, pose:** nothing touches, and the end-effector is within 10 mm and 5 degrees of the target.
 - Both are also shown as a curve over the tolerance. 10 mm is 1.25% of this arm's length; real soft arms repeat to
   0.3-1%, so a tighter bar would judge the arm rather than the method.
-- **Feasible** means: with a perfectly repeatable arm and a sample count worth recording, at least 95% of all cells
-  hold. Every target was generated from a collision-free pose of the arm, so every cell has a solution.
+- **It has to work, not just win.** Feasible means: with a perfectly repeatable arm and a sample count worth recording,
+  at least 95% of all cells hold. Every target was generated from a collision-free pose of the arm, so every cell has a
+  solution. *"If joint space fails, and EE-space fails 'less', that's not okay"* (Tommy, 2026-12-27): a method below the
+  bar is reported as not working, whatever it beats, and the comparison is only a result once a method clears the bar.
+- Both methods solve on the same network, so neither can hold where the network is wrong. How often SOLVED cells hold in
+  actuation space therefore tests the network itself, before any flow is trained.
 - **Margins are run at 0, 50% and 100%** of their measured size, reporting solved and held together: Drake has one
   clearance bound for all pairs, so the gripper's margin also applies between finger and mug, where only 9.5 mm
   exists, and a failure could be the margin rule's rather than the network's. A gripper margin of 9.5 mm or more is
