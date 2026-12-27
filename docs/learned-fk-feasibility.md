@@ -38,18 +38,22 @@ decides whether flows are trained at all, after the joint-space runs on the netw
 
 Written after an adversarial review of the design, so that results cannot shape the definitions.
 
+- **The comparison (Tommy, 2026-12-27): actuation space against end-effector space, both on the same learned forward
+  network.** Actuation space (`numerical`) decides over the actuation directly. End-effector space (`learned`) decides
+  over pose, latent and correction through the learned inverse as well. Same cells, bundle, scene, solver, compared
+  cell by cell. *"We don't need an exact arm baseline"*: no result of the exact model appears beside them. The exact
+  model only plays the real arm: it makes the recordings, supplies targets the arm can reach, and checks solutions.
 - **Headline: solved on the network AND holds on the simulated arm, as a share of ALL cells of a row (480)**, never
   of the solved ones: margins remove the tight targets first, so a share of solved cells would look good while
-  targets are lost. Beside it: the same share over targets, and the exact model's result on the same cells.
+  targets are lost. Beside it: the same share over targets, and iterations, cost on shared cells and wall clock.
 - **Holds, grasp:** with the returned actuation applied to the exact arm in its own scene, nothing touches
   (minimum signed distance above zero over every pair, mug included), and the fingertip frame is within 10 mm of
   the mug's axis and within the solver's own height range plus 10 mm.
 - **Holds, pose:** nothing touches, and the end-effector is within 10 mm and 5 degrees of the target.
 - Both are also shown as a curve over the tolerance. 10 mm is 1.25% of this arm's length; real soft arms repeat to
   0.3-1%, so a tighter bar would judge the arm rather than the method.
-- **Feasible** means: with a perfectly repeatable arm and a sample count worth recording, at least 95% as many cells
-  hold as the exact model solves with the same solver, start and arm. (Joint space on the exact model solves only
-  65% of the pose cells, so 95% of all cells is not a bar the network could be blamed for missing.)
+- **Feasible** means: with a perfectly repeatable arm and a sample count worth recording, at least 95% of all cells
+  hold. Every target was generated from a collision-free pose of the arm, so every cell has a solution.
 - **Margins are run at 0, 50% and 100%** of their measured size, reporting solved and held together: Drake has one
   clearance bound for all pairs, so the gripper's margin also applies between finger and mug, where only 9.5 mm
   exists, and a failure could be the margin rule's rather than the network's. A gripper margin of 9.5 mm or more is
@@ -60,9 +64,9 @@ Written after an adversarial review of the design, so that results cannot shape 
 - **Repeatability is reported in fingertip millimetres**, for two kinds of error: independent jitter per input, and
   one common gain error on all inputs. If the threshold differs between them, millimetres alone do not transfer.
 
-Comparisons that will look meaningful and are not: seconds across machines; margin-scene rows against the exact
-model's (different geometry); and flow A against flow B as "network samples against recorded pairs", since they also
-differ in data volume, label noise and stopping rule.
+Comparisons that will look meaningful and are not: seconds across machines; rows at different margins (different
+scenes); and flow A against flow B as "network samples against recorded pairs", since they also differ in data volume,
+label noise and stopping rule.
 
 ## Measured while planning (2026-12-27)
 
