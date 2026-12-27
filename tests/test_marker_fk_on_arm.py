@@ -1,0 +1,453 @@
+"""The on-arm check and the report that turns it into the study's numbers.
+
+The report is checked on hand-written `summary.json` / `on_arm.json` files whose answers are worked out
+in the comments. The one end-to-end case runs the driver in joint space on the throwaway bundle of
+`test_marker_fk_program.py` and compares what `check_on_arm.py` stores with the bundle and the exact
+model evaluated here.
+
+Tiers (tests/_tiers.py): `fast` on one CPU core; there is no `slow` group.
+"""
+import json
+import os
+import sys
+import tempfile
+
+import numpy as np
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+sys.path.append(os.path.dirname(os.path.realpath(__file__)))
+
+import _tiers  # noqa: E402
+from scripts.marker_fk import report_on_arm as report  # noqa: E402
+
+FINGER_MUG = ["finray::left_finger", "target_mug::mug_body_link"]
+
+
+def close(value, expected):
+    assert value is not None and abs(value - expected) < 1e-9, (value, expected)
+
+
+def draw(axis=1.0, height=0.0, distance=0.002, shift=0.0, pair=None, converged=True):
+    if not converged:
+        return dict(converged=False)
+    return dict(converged=True, axis_mm=axis, height_mm=height, min_distance=distance,
+                fingertip_shift_mm=shift, min_distance_pair=pair or ["gvs::a", "shelves::b"])
+
+
+def pose_draw(position=1.0, rotation=0.0, distance=0.002):
+    return dict(converged=True, position_mm=position, rotation_deg=rotation, min_distance=distance,
+                fingertip_shift_mm=0.0, min_distance_pair=["gvs::a", "gvs::b"])
+
+
+def write_json(directory, name, data):
+    os.makedirs(directory, exist_ok=True)
+    with open(os.path.join(directory, name), "w") as f:
+        json.dump(data, f)
+
+
+def write_marker(directory, task, grid_hash, n_targets, n_guesses, arms, solver="ipopt", start="native",
+                 extra=None, **more):
+    """`arms = {name: {(target, guess): (feasible, on-arm entry or None)}}`; None is a cell the
+    solver left without a configuration. `extra(arm, target, guess)` adds fields to a record."""
+    records, cells = {}, []
+    for name, table in arms.items():
+        records[name] = []
+        for (t, g), (feasible, entry) in table.items():
+            record = dict(target=t, guess=g, feasible=feasible, fail_reason="" if feasible else "collision",
+                          **(extra(name, t, g) if extra else {}))
+            if entry is not None:
+                record["config"] = [0.1 * t, 0.1 * g]
+                cells.append(dict(entry, arm=name, target=t, guess=g, feasible=feasible,
+                                  config=record["config"]))
+            records[name].append(record)
+    meta = dict(fk="marker", task=task, solver=solver, start=start, grid_hash=grid_hash, rung="gvs",
+                bundle="b", bundle_sha="0123456789ab", bundle_scene="plain", overrides={},
+                exact_scene_fingerprint=f"exact-{task}", scene_fingerprint=f"solve-{task}",
+                wall_time=180.0, gpu_name="V100", cpu_model="Xeon",
+                bundle_errors=dict(fingertip_mm=dict(q50=1.5, q99=4.5), body_worst_mm=dict(q99=7.0)))
+    meta.update(more)
+    write_json(directory, "summary.json", dict(metadata=meta, n_targets=n_targets, n_guesses=n_guesses,
+                                               records=records))
+    write_json(directory, "on_arm.json", dict(bundle_sha=meta["bundle_sha"], spheres=["a", "b"],
+                                              levels=[0.0, 0.1, 1.0], gain_levels=[0.5, 1.0],
+                                              cells=cells))
+    return directory
+
+
+def entry(zero, jitter_small, jitter_large, gain_small, gain_large, fingertip=None, spheres=(1.0, 0.0),
+          gripper_in=True, spheres_in=True, at_limit=0):
+    network = None if fingertip is None else dict(fingertip_mm=fingertip, spheres_mm=list(spheres))
+    return dict(levels={"0": [zero], "0.1": jitter_small, "1": jitter_large},
+                gain_levels={"0.5": gain_small, "1": gain_large},
+                network_error=network, at_limit=at_limit,
+                within_margin=None if fingertip is None else dict(gripper=gripper_in, spheres=spheres_in))
+
+
+def grasp_cells():
+    """Four targets, two starts each; the solver's height range is +-40 mm, so 50 with the slack."""
+    def twice(*a, **k):
+        return [draw(*a, **k), draw(*a, **k)]
+
+    ok, bad = draw(shift=8.0), draw(axis=30.0, shift=8.0)
+    cells = {}
+    ## (0, 0) holds.
+    cells[0, 0] = (True, entry(
+        draw(axis=3.0, height=10.0), [draw(shift=1.0), draw(shift=3.0)],
+        [draw(shift=10.0), draw(axis=30.0, shift=10.0)], [ok, ok], [draw(shift=20.0)] * 2,
+        fingertip=1.0, at_limit=1))
+    ## (0, 1) within tolerance but touching: does not hold.
+    failing = [twice(shift=2.5, distance=-0.001), twice(shift=10.0, axis=30.0),
+               twice(shift=8.0, axis=30.0), twice(shift=20.0, axis=30.0)]
+    cells[0, 1] = (True, entry(draw(axis=2.0, distance=-0.001, pair=FINGER_MUG), *failing,
+                               fingertip=2.0, spheres_in=False))
+    ## (1, 0) 12 mm off the axis and 55 mm low.
+    cells[1, 0] = (True, entry(draw(axis=12.0, height=-55.0), *failing, fingertip=3.0,
+                               gripper_in=False, spheres_in=False))
+    ## (1, 1) not solved on the network, though the arm would hold: counts against.
+    held = [twice(shift=1.0), twice(shift=1.0), twice(shift=1.0), twice(shift=1.0)]
+    cells[1, 1] = (False, entry(draw(), *held, fingertip=1000.0, spheres=(1000.0, 1000.0), at_limit=5))
+    ## (2, 0) solved, but no configuration was stored.
+    cells[2, 0] = (True, None)
+    ## (2, 1) the exact model did not converge at the solution. One large-jitter draw still holds, and
+    ## has no shift because there is no error-free landing to measure from.
+    lost = [draw(converged=False)] * 2
+    cells[2, 1] = (True, entry(draw(converged=False), lost,
+                               [draw(converged=False), draw(shift=None)], lost, lost, at_limit=2))
+    ## (3, 0) 6 mm off: holds from the 7 mm tolerance up.
+    cells[3, 0] = (True, entry(
+        draw(axis=6.0), [draw(shift=2.0), draw(axis=30.0, shift=4.0)], twice(axis=30.0, shift=10.0),
+        [ok, ok], twice(axis=30.0, shift=20.0), fingertip=4.0))
+    ## (3, 1) 17 mm off: holds only at 20 mm.
+    cells[3, 1] = (True, entry(draw(axis=17.0), *failing, fingertip=5.0, spheres=(1.0, 10.0),
+                               gripper_in=False))
+    return cells
+
+
+def test_grasp_numbers():
+    with tempfile.TemporaryDirectory() as scratch:
+        ## (0, 1) is the slow cell; the unsolved (1, 1) stopped on the clock.
+        run = write_marker(os.path.join(scratch, "m"), "mug", "h-mug", 4, 2, dict(numerical=grasp_cells()),
+                           extra=lambda _, t, g: dict(iterations=10 + 90 * ((t, g) == (0, 1)), wall_time=1.0 + t,
+                                                      timed_out=(t, g) == (1, 1)))
+        rows, comparisons = report.report([run])
+        assert len(rows) == 1 and comparisons == []
+        r = rows[0]
+        ## Solved: all but (1, 1). Holds: (0, 0) and (3, 0), over all 8 cells.
+        assert (r["cells"], r["solved"], r["holds"]) == (8, 7, 2)
+        close(r["solved_share"], 7 / 8)
+        close(r["holds_share"], 2 / 8)
+        close(r["holds_of_solved"], 2 / 7)
+        assert r["works"] is False and r["held"] == [[0, 0], [3, 0]]
+        ## Per target: 1/2, 0, 0, 1/2, so resampled shares lie between 0 and 1/2.
+        assert 0.0 <= r["holds_ci"][0] < 0.25 < r["holds_ci"][1] <= 0.5
+        ## Seconds over the seven solved cells: 1, 1, 2, 3, 3, 4, 4.
+        assert r["solving"] == dict(unsolved=1, clock=1, budget=0, reasons=dict(collision=1), iterations=10,
+                                    wall_s=3.0)
+        ## Targets: every one has a solved start; only 0 and 3 have a holding one.
+        assert (r["targets"], r["targets_solved"], r["targets_holds"]) == (4, 4, 2)
+        close(r["targets_holds_share"], 0.5)
+        assert r["failures"] == dict(
+            no_config=1, unconverged=1, contact=1, position=2, rotation_or_height=1,
+            pairs=dict(finger_mug=1, gripper_other=0, arm_other=0, arm_arm=0, other=0))
+        ## 5 mm: (0,0). 7-15: + (3,0); (1,0) stays out on height. 20: + (3,1).
+        for tol, held in (("5", 1), ("7", 2), ("10", 2), ("15", 2), ("20", 3)):
+            close(r["curve"][tol], held / 8)
+
+        n = r["network"]
+        ## Solved cells with errors: (0,0) (0,1) (1,0) (3,0) (3,1): fingertip 1..5.
+        assert n["cells"] == 5 and n["sphere"] == "b"
+        close(n["fingertip_q50"], 3.0)
+        close(n["fingertip_q99"], 4.96)
+        close(n["sphere_q99"], 9.6)                      # sphere b: [0, 0, 0, 0, 10]
+        assert (n["test_fingertip_q50"], n["test_fingertip_q99"], n["test_sphere_q99"]) == (1.5, 4.5, 7.0)
+        close(n["within_gripper"], 3 / 5)
+        close(n["within_spheres"], 3 / 5)
+        close(n["within_both"], 2 / 5)
+        close(n["at_limit"], 2 / 6)                      # (0,0) and (2,1) of the six with a config
+
+        jitter, gain = r["execution"]["jitter"], r["execution"]["gain"]
+        small, large = jitter["levels"]
+        ## 0.1%: (0,0) 2/2, (3,0) 1/2. Shifts 1, 3, 2, 4 and six of 2.5.
+        close(small["holds_share"], 1.5 / 8)
+        close(small["shift_q50"], 2.5)
+        close(small["shift_q95"], 3.55)
+        ## 1%: (0,0) 1/2 and (2,1) 1/2; (1,1)'s draws never count.
+        close(large["holds_share"], 1.0 / 8)
+        close(large["shift_q50"], 10.0)
+        close(gain["levels"][0]["holds_share"], 0.25)
+        close(gain["levels"][1]["holds_share"], 0.125)
+        ## By shift, only (0,0) and (3,0) count. Jitter: 1, 2 and 3 hold, 4 does not, one of four at 10
+        ## holds. Gain: all four at 8 mm hold, two of four at 20.
+        assert jitter["by_shift"] == [[0, None], [1, 1.0], [1, 1.0], [2, 0.5], [0, None], [0, None], [4, 0.25],
+                                      [0, None]]
+        assert gain["by_shift"] == [[0, None]] * 5 + [[4, 1.0], [0, None], [4, 0.5]]
+
+        assert "margins:" not in report.render(rows, comparisons)
+        rows[0]["margins"] = dict(tip_margin=0.006, body_margins=[0.002, 0.016], cut=dict(tip=0.005, spheres=1),
+                                  asked=dict(tip=0.011, largest_body=0.02))
+        text = report.render(rows, comparisons)
+        assert ("margins: gripper 6.0 mm, largest sphere 16.0 mm; CUT from 11.0 mm (gripper); 1 spheres CUT, "
+                "asked up to 20.0 mm") in text
+        rows[0]["margins"] = None
+        print(text)
+        low, high = (100 * v for v in r["holds_ci"])
+        lines = [" ".join(line.split()) for line in text.splitlines()]
+        for expected in (
+                f"r1 actuation 8 7 (87.5%) 2 (25.0%) {low:.0f}-{high:.0f}% NO 28.6% 4 (100.0%) 2 (50.0%)",
+                "r1 10 3.00 1 1 0 collision 1",
+                "r1 7 2 1 2 1 1 1 1 0 0 0 0",
+                "r1 12.5% 25.0% 25.0% 25.0% 37.5%",
+                "r1 5 3.00 / 4.96 1.50 / 4.50 9.60 7.00 60.0% 60.0% 40.0% 33.3%",
+                "r1 jitter 0 0.00 / 0.00 25.0%", "r1 jitter 0.1% 2.50 / 3.55 18.8%",
+                "r1 jitter - 100% (1) 100% (1) 50% (2) - - 25% (4) -", "r1 gain - - - - - 100% (4) - 50% (4)"):
+            assert expected in lines, expected
+        with_json = os.path.join(scratch, "report.json")
+        report.main([run, "--json", with_json])
+        with open(with_json) as f:
+            assert json.load(f) == json.loads(json.dumps(dict(rows=rows, comparisons=[])))
+    print("PASS grasp: headline, targets, solving, failures, curve, network and execution errors")
+
+
+def pose_cell(zero, solved=True):
+    held = [zero, zero]
+    return (solved, entry(zero, held, held, held, held, fingertip=1.0))
+
+
+def test_pose_failures():
+    with tempfile.TemporaryDirectory() as scratch:
+        learned = {(0, 0): pose_cell(pose_draw(position=9.0, rotation=4.0)),
+                   (0, 1): pose_cell(pose_draw(rotation=6.0)),
+                   (1, 0): pose_cell(pose_draw(position=11.0)), (1, 1): pose_cell(pose_draw(distance=0.0))}
+        numerical = {k: pose_cell(pose_draw()) if k == (1, 1) else (False, None) for k in learned}
+        run = write_marker(os.path.join(scratch, "m"), "pose", "h-pose", 2, 2,
+                           dict(learned=learned, numerical=numerical), solver="svgd")
+        ## Another task keeps its own grid, and a run may hold one method only.
+        grasp = write_marker(os.path.join(scratch, "g"), "mug", "h-mug", 4, 2, dict(numerical=grasp_cells()))
+        rows, comparisons = report.report([run, grasp])
+        first, second, _ = rows
+        assert (first["method"], first["solved"], first["holds"]) == ("end-effector", 4, 1)
+        f = first["failures"]
+        assert (f["contact"], f["position"], f["rotation_or_height"], f["pairs"]["arm_arm"]) == (1,) * 4, f
+        ## Position tolerance moves; rotation and contact do not.
+        close(first["curve"]["7"], 0.0)
+        close(first["curve"]["15"], 2 / 4)
+        ## The only cell that holds: its draws did not move and still hold.
+        assert second["execution"]["gain"]["by_shift"][0] == [4, 1.0]
+        ## One cell each, not the same one; both solved only (1, 1), too few for a cost.
+        assert [(c["row"], c["against"], c["only"], c["other_only"], c["shared"], c["cost"])
+                for c in comparisons] == [("r1", "r2", 1, 1, 1, None)]
+        assert first["solving"]["iterations"] is None and "n/a" in report.render(rows, comparisons)
+    print("PASS pose: rotation and contact, one run with both methods")
+
+
+def test_comparison():
+    """Twenty cells. End-effector space holds everywhere but (0, 0), exactly on the 95% bar. Actuation
+    space solves targets 0-2 and holds on 0 and 1, so 10 cells against 1: p = 2 (1 + 11) / 2^11."""
+    grid = [(t, g) for t in range(4) for g in range(5)]
+    learned = {k: pose_cell(pose_draw(position=50.0 if k == (0, 0) else 1.0)) for k in grid}
+    numerical = {k: pose_cell(pose_draw(position=1.0 if k[0] < 2 else 50.0), solved=k[0] < 3) for k in grid}
+
+    def extra(arm, t, g):
+        slow = arm == "learned"
+        return dict(cost=float(t + 1) if slow else 0.5, wall_time=4.0 if slow else 1.0,
+                    iterations=30 if slow else 12)
+
+    def write(name, **options):
+        arm, cells = (("learned", learned) if name.startswith("E") else ("numerical", numerical))
+        return write_marker(os.path.join(scratch, name), "pose", "h-pose", 4, 5, {arm: cells}, extra=extra,
+                            **options)
+
+    with tempfile.TemporaryDirectory() as scratch:
+        E, A = write("E"), write("A")
+        rows, comparisons = report.report([E, A])
+        assert [(r["holds"], r["works"]) for r in rows] == [(19, True), (10, False)]
+        [c] = comparisons
+        assert (c["row"], c["against"], c["only"], c["other_only"], c["better"]) == ("r1", "r2", 10, 1, "end-effector")
+        close(c["p"], 24 / 2048)
+        ## Cost over the 15 cells of targets 0-2, both solved: medians 2 and 0.5.
+        assert (c["shared"], c["cost"], c["other_cost"], c["wall_s"], c["other_wall_s"]) == (15, 2.0, 0.5, 4.0, 1.0)
+        lines = [" ".join(line.split()) for line in report.render(rows, comparisons).splitlines()]
+        assert "r1 r2 19 / 10 10 / 1 0.012 end-effector 30 / 12 2 / 0.5 15 4.00 / 1.00" in lines
+
+        ## The other start protocol uses the same actuation-space run until it has its own.
+        paired = write("E2", start="paired")
+        assert [c["against"] for c in report.report([E, paired, A])[1]] == ["r3", "r3"]
+        own = write("A2", start="paired")
+        assert [c["against"] for c in report.report([E, paired, A, own])[1]] == ["r3", "r4"]
+        ## Another solver, bundle or scene is not a partner.
+        for options in (dict(solver="svgd"), dict(bundle_sha="fedcba987654"), dict(bundle_scene="margin50")):
+            other = write("E3", **options)
+            rows, comparisons = report.report([other, A])
+            assert comparisons == [dict(row="r1", against=None)], options
+            assert "r1 none" + " n/a" * 8 in [" ".join(v.split()) for v in report.render(rows, comparisons).splitlines()]
+        ## Seconds of different machines are not put side by side.
+        [c] = report.report([write("E4", gpu_name="H200"), A])[1]
+        assert (c["wall_s"], c["other_wall_s"], c["cost"]) == (None, None, 2.0)
+        for bad, contains in ((dict(scene_fingerprint="edited"), "scene_fingerprint"),
+                              (dict(wall_time=60.0), "wall_time"), (dict(collision_bound=0.004), "collision_bound"),
+                              (dict(compiled=True), "compiled"), (dict(overrides=dict(max_iter=50)), "overrides")):
+            refused([write("E5", **bad), A], contains=contains)
+        ## Except the kernel's space, which AL-SVGD's pinned settings name per method.
+        assert report.report([write("E6", overrides=dict(svgd_kernel="cz")), A])[1][0]["against"] == "r2"
+        refused([E, A, write("A3")], contains="two actuation-space runs")
+    print("PASS comparison: McNemar on cells that hold, cost on shared cells, partners, the 95% bar")
+
+
+def refused(runs, contains):
+    try:
+        report.report(runs)
+    except SystemExit as error:
+        assert contains in str(error), error
+    else:
+        raise AssertionError(f"not refused: {contains}")
+
+
+def test_pair_kinds():
+    for pair, kind in ((FINGER_MUG, "finger_mug"), (["finray::hand", "target_mug::m"], "gripper_other"),
+                       (["gvs::seg0_sub1", "finray::right_finger"], "gripper_other"),
+                       (["world", "gvs::seg0_sub1"], "arm_other"), (["gvs::a", "gvs::b"], "arm_arm"),
+                       (["world", "target_mug::m"], "other")):
+        assert report.pair_kind(pair, "gvs") == kind, (pair, kind)
+    print("PASS contact pairs are sorted into their kinds")
+
+
+def test_refusals():
+    with tempfile.TemporaryDirectory() as scratch:
+        run = write_marker(os.path.join(scratch, "m"), "mug", "h-mug", 4, 2, dict(numerical=grasp_cells()))
+        for name, options in (("grid", {}), ("scene", dict(exact_scene_fingerprint="edited"))):
+            again = write_marker(os.path.join(scratch, name), "mug", "third-mug" if name == "grid" else "h-mug",
+                                 4, 2, dict(numerical=grasp_cells()), **options)
+            refused([run, again], contains="grid_hash or the arm's scene")
+        with open(os.path.join(run, "summary.json")) as f:
+            data = json.load(f)
+        data["records"]["numerical"][0]["config"] = [9.0, 9.0]
+        write_json(run, "summary.json", data)
+        refused([run], contains="rerun check_on_arm")
+    print("PASS a different grid or scene, and an on_arm.json that is not the summary's, are refused")
+
+
+def test_end_to_end():
+    """The stored network errors are the bundle's against the exact model, at the returned point."""
+    import test_marker_fk_program as mp
+    import torch
+    from src.marker_fk import gvs_standin
+    from src.marker_fk.network import Bundle, ForwardNetwork, save_bundle
+    from scripts.marker_fk import check_on_arm
+
+    bundle = mp._make_bundle()                   # its own, because it is altered below
+    manifest = os.path.join(bundle.directory, "bundle.json")
+    with open(manifest) as f:
+        info = json.load(f)
+    ## A gripper margin nothing misses and body margins nothing keeps.
+    info["margins"] = dict(tip=10.0, body=[0.0] * len(bundle.arm.body_names))
+    with open(manifest, "w") as f:
+        json.dump(info, f)
+
+    tag = f"test_on_arm_{os.getpid()}"
+    arguments = mp._grid_arguments("pose") + ["--arms", "numerical", "--fk", "marker",
+                                             "--bundle", bundle.directory]
+    try:
+        mp._drive(arguments + ["--scene-margins", "nope"], tag + "_bad")
+    except SystemExit as error:
+        assert "margin, plain" in str(error), error
+    else:
+        raise AssertionError("an unknown scene name was accepted")
+    path, run = mp._drive(arguments, tag)
+    assert os.path.join(mp.RepoDir(), run["metadata"]["bundle_dir"]) == bundle.directory
+    check_on_arm.check(path)
+    with open(os.path.join(os.path.dirname(path), "on_arm.json")) as f:
+        on_arm = json.load(f)
+
+    exact = mp.exact_model.GetModel(mp.SPEC)
+    model = bundle.model(torch.float64, "cpu")
+    assert len(on_arm["cells"]) == 2
+    for cell in on_arm["cells"]:
+        u = torch.tensor([cell["config"]], dtype=torch.float64, device="cpu")
+        with torch.no_grad():
+            p, R, _ = (v[0].numpy() for v in model.network(u))
+            q = model(u)[0].numpy().reshape(-1, 7)
+        pose = exact.TipPose(cell["config"])
+        centres = exact.SphereCentresBatch(np.array([cell["config"]]))[0][0]
+        w, x, y, z = pose[3:] / np.linalg.norm(pose[3:])
+        true_R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                           [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                           [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
+        got = cell["network_error"]
+        close_to = lambda a, b, tol=1e-6: np.abs(np.asarray(a) - np.asarray(b)).max() < tol
+        assert close_to(got["ee_mm"], 1e3 * np.linalg.norm(p - pose[:3]))
+        angle = np.degrees(np.arccos(np.clip((np.trace(true_R.T @ R) - 1) / 2, -1, 1)))
+        assert close_to(got["ee_deg"], angle, 1e-4), (got["ee_deg"], angle)
+        tip = p + gvs_standin.FINGERTIP * R[:, 2] - pose[:3] - gvs_standin.FINGERTIP * true_R[:, 2]
+        assert close_to(got["fingertip_mm"], 1e3 * np.linalg.norm(tip))
+        corners = [np.linalg.norm(p + R @ c - pose[:3] - true_R @ c)
+                   for c in np.asarray(gvs_standin.GRIPPER_CORNERS)]
+        assert close_to(got["gripper_mm"], 1e3 * max(corners))
+        assert len(got["spheres_mm"]) == len(bundle.arm.body_names)
+        assert close_to(got["spheres_mm"], 1e3 * np.linalg.norm(q[:, 4:] - centres, axis=1), 6e-4)
+        assert cell["within_margin"] == dict(gripper=True, spheres=False)
+        assert cell["at_limit"] == int(np.sum(np.abs(cell["config"]) > 0.95))
+        assert [len(cell["gain_levels"][k]) for k in ("0.25", "0.5", "1", "2")] == [8, 8, 8, 8]
+        ## 1% jitter: each input moves on its own, by 1% of the limit times a standard normal.
+        rng = np.random.default_rng([0, cell["target"], cell["guess"], 4])
+        moved = exact.TipPose(np.asarray(cell["config"]) + 0.01 * rng.standard_normal(len(cell["config"])))
+        assert close_to(cell["levels"]["1"][0]["ee_position"], moved[:3], 1e-9)
+        ## One common factor, not per-input noise: the first 2% draw is the arm at `config * (1 + g)`
+        ## for the g its stream gives.
+        rng = np.random.default_rng([0, cell["target"], cell["guess"], 3, check_on_arm.GAIN_STREAM])
+        scaled = exact.TipPose(np.asarray(cell["config"]) * (1 + 0.02 * rng.standard_normal()))
+        assert close_to(cell["gain_levels"]["2"][0]["ee_position"], scaled[:3], 1e-9)
+
+    ## Both methods face the same error draws in a cell: the same solution gets the same landings.
+    record = dict(run["records"]["numerical"][0], feasible=True)
+    twins = check_on_arm.check_cells((run["metadata"], [("learned", record), ("numerical", record)], 0))
+    assert twins[0]["levels"] == twins[1]["levels"] and twins[0]["gain_levels"] == twins[1]["gain_levels"]
+    try:
+        check_on_arm.check_many([path], jobs=2)
+    except SystemExit as error:
+        assert "cluster" in str(error), error
+    else:
+        raise AssertionError("a process pool started outside a cluster job")
+
+    rows, comparisons = report.report([os.path.dirname(path)])
+    assert rows[0]["cells"] == 2 and rows[0]["network"]["cells"] == rows[0]["solved"]
+    print(report.render(rows, comparisons))
+
+    arm = bundle.arm
+    network = ForwardNetwork(arm.num_inputs, arm.num_body_markers, width=32, depth=2)
+    network.load_state_dict(model.network.state_dict())
+    with torch.no_grad():
+        network.net[-1].bias += 0.01
+    changed = save_bundle(bundle.directory, network.float(), arm,
+                          **{k: v for k, v in info.items() if k not in ("arm", "architecture", "sha256")})
+    assert Bundle(bundle.directory).sha == changed.sha != bundle.sha
+    try:
+        check_on_arm.check(path)
+    except SystemExit as error:
+        assert "the run used" in str(error), error
+    else:
+        raise AssertionError("a changed bundle was accepted")
+    print("PASS end to end: stored network errors match the bundle against the exact model; "
+          "a changed bundle is refused")
+
+
+GROUPS = {"fast": [test_grasp_numbers, test_pose_failures, test_comparison, test_pair_kinds, test_refusals,
+                   test_end_to_end]}
+
+
+def main():
+    try:
+        _tiers.run(GROUPS)
+    finally:
+        mp = sys.modules.get("test_marker_fk_program")
+        if mp is not None:
+            import shutil
+            for directory in mp._CLEANUP:
+                shutil.rmtree(directory, ignore_errors=True)
+            parent = os.path.join(mp.RepoDir(), "models", "marker_fk")
+            if os.path.isdir(parent) and not os.listdir(parent):
+                os.rmdir(parent)
+    print("ALL PASS")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

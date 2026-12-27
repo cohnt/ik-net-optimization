@@ -3,9 +3,10 @@
     python scripts/marker_fk/adopt.py results/marker_fk/fits/plates_n10000_m0.3_f0.5_k0 --name n10000
 
 Three scenes: `plain` (no margins, the exact arm's own geometry), `margin50` and `margin100` (that share of
-the margins measured with the fit). A margin no solution could keep is cut, never passed on: the gripper's
-to `TIP_CAP`, because the same clearance applies between finger and mug, and a sphere's to the largest the
-mount rule allows. What was asked for and what was cut is stored with the scene and printed.
+the margins measured with the fit). A margin that leaves the solver no room is cut, never passed on: the
+gripper's to `TIP_CAP`, because the same clearance applies between finger and mug, and a sphere's to the
+largest the mount rule allows. What was asked for and what was cut is stored with the scene, copied into
+every run's metadata, and printed by the report.
 """
 
 import argparse
@@ -41,8 +42,9 @@ def scene_records(directory, margins):
 
 def adopt(fit, name, root=os.path.join(REPO, "models", "marker_fk")):
     source, directory = Bundle(fit), os.path.join(root, name)
-    if os.path.exists(os.path.join(directory, MANIFEST)) and Bundle(directory).sha != source.sha:
-        raise SystemExit(f"REFUSING: {directory} already holds a different forward model")
+    if os.path.exists(os.path.join(directory, MANIFEST)):
+        raise SystemExit(f"REFUSING: {directory} is already adopted, and runs may have used its scenes; "
+                         f"pick another name")
     os.makedirs(directory, exist_ok=True)
     shutil.copyfile(os.path.join(source.directory, WEIGHTS), os.path.join(directory, WEIGHTS))
     info = dict(source.info, scenes=scene_records(directory, source.info["margins"]),

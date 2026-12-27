@@ -248,14 +248,15 @@ def test_adopting_a_fit_writes_solvable_scenes():
                 assert full["tip_margin"] == TIP_CAP and abs(full["cut"]["tip"] - 0.111) < 1e-12
                 assert full["cut"]["spheres"] == sum(m > 0.016 for m in poor["body"]) == 20
                 assert max(full["body_margins"]) == 0.016 and full["asked"]["tip"] == 0.117
-        other = ForwardNetwork(arm.num_inputs, arm.num_body_markers, 8, 2)
-        fit = save_bundle(os.path.join(root, "fit_other"), other, arm, margins=fine)
+        ## Runs name an adopted model's scenes, so nothing may rewrite them: not even the same weights
+        ## with other margins.
+        fit = save_bundle(os.path.join(root, "fit_again"), network, arm, margins=poor)
         try:
             adopt(fit.directory, "fine", root=root)
-        except SystemExit:
-            pass
+        except SystemExit as error:
+            assert "already adopted" in str(error)
         else:
-            raise AssertionError("another model must not replace an adopted one under its name")
+            raise AssertionError("an adopted model was overwritten")
 
     _in_scene_directory(check)
     print("PASS an adopted fit has plain, 50% and 100% margin scenes that build; impossible margins are cut "

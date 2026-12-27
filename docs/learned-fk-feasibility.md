@@ -64,12 +64,15 @@ Written after an adversarial review of the design, so that results cannot shape 
 - **Margins are run at 0, 50% and 100%** of their measured size, reporting solved and held together: Drake has one
   clearance bound for all pairs, so the gripper's margin also applies between finger and mug, where only 9.5 mm
   exists, and a failure could be the margin rule's rather than the network's. A gripper margin of 9.5 mm or more is
-  refused outright (no grasp could satisfy it); if the network needs that much, the margin is cut to 6 mm for the runs
-  and the cut is reported.
+  impossible (no grasp could satisfy it), and one just below leaves the solver no room, so anything above 6 mm is cut
+  to 6 mm and the report says so. (Before any result, 2026-12-27: this first said only margins of 9.5 mm or more are cut.)
 - **Errors are reported where the optimizer lands**, beside the uniform-test errors the margins come from, with the
   share of solutions at the actuation limits: an optimizer may prefer points where the network flatters itself.
 - **Repeatability is reported in fingertip millimetres**, for two kinds of error: independent jitter per input, and
-  one common gain error on all inputs. If the threshold differs between them, millimetres alone do not transfer.
+  one common gain error on all inputs. The number to carry to another arm: of the cells that hold without error, the
+  share that still hold when the fingertip lands so many millimetres away. If it differs between the two kinds,
+  millimetres alone do not transfer. The error is added to the command even at the force limit: it stands for the arm
+  not doing what it was told, not for a different command.
 
 Comparisons that will look meaningful and are not: seconds across machines; rows at different margins (different
 scenes); and flow A against flow B as "network samples against recorded pairs", since they also differ in data volume,

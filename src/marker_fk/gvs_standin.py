@@ -167,8 +167,8 @@ def WriteScene(directory, tag, body_margins=None, tip_margin=0.0):
     `body_margins [num_bodies]` and `tip_margin` are distances (metres) to keep clear of everything:
     each sphere its own, the gripper `tip_margin`. Drake has ONE clearance bound for all pairs, so the
     bound carries the gripper's margin and a sphere that needs more grows by the difference. No sphere
-    ever shrinks: one that needs less keeps the gripper's margin. Two parts of the arm keep the larger of
-    their margins apart, not the sum. Without margins this is the exact arm's own geometry.
+    ever shrinks: one that needs less keeps the gripper's margin. Two spheres of the arm keep the sum of
+    what each keeps from the scene, less one bound. Without margins this is the exact arm's own geometry.
 
     That one bound also applies between the fingers and the mug they hold, so a gripper margin of
     `GRASP_CLEARANCE` or more is refused: no grasp could satisfy it, and a benchmark would score that as
