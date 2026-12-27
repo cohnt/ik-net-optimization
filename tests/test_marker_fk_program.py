@@ -375,9 +375,13 @@ def _round_trip(task, arms):
         draw = entry["levels"]["0"][0]
         keys = ("axis_mm", "height_mm") if task == "mug" else ("position_mm", "rotation_deg")
         assert max(abs(draw[k]) for k in keys) < 1e-3, draw
-        print(f"at target {entry['target']}: min distance {1e3 * draw['min_distance']:.2f} mm "
-              f"{draw['min_distance_pair']}")
-        assert draw["min_distance"] > 0, draw
+        closest = min(draw["distances_mm"], key=draw["distances_mm"].get)
+        print(f"at target {entry['target']}: closest {draw['distances_mm'][closest]:.2f} mm, {draw['closest_pair']}")
+        assert draw["distances_mm"][closest] > 0, draw
+        assert closest == check_on_arm.pair_kind(*(check_on_arm.part_of(n, PRIMARY) for n in draw["closest_pair"]))
+        ## The mug sits between the fingers: some finger is near it, within the 9.5 mm a centred one leaves.
+        assert ("finger_mug" in draw["distances_mm"]) == (task == "mug")
+        assert task != "mug" or 0 < draw["distances_mm"]["finger_mug"] < 9.6, draw
     lines = list(check_on_arm.summary_lines(task, [dict(c, feasible=True) for c in on_arm["cells"]]))
     assert len(lines) == 6 * len(arms.split(",")), lines
     print("\n".join(lines))
@@ -389,7 +393,7 @@ def _round_trip(task, arms):
         sign = np.sign(np.dot(pose[3:], draw["ee_wxyz"]))
         assert np.abs(pose[:3] - draw["ee_position"]).max() < 1e-9
         assert np.abs(pose[3:] - sign * np.asarray(draw["ee_wxyz"])).max() < 1e-9
-        assert draw["fingertip_shift_mm"] == 0.0 and len(draw["min_distance_pair"]) == 2
+        assert draw["fingertip_shift_mm"] == 0.0 and len(draw["closest_pair"]) == 2
         assert ("axis_mm" if task == "mug" else "position_mm") in draw
     print(f"PASS {task}: check_on_arm's zero-error end-effector is the exact model's at each config")
 

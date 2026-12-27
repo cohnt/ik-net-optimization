@@ -3,7 +3,8 @@
 Definitions: `docs/learned-fk-feasibility.md`, "What counts as success". A cell holds when it was
 solved on the network and, with the returned actuation on the simulated arm, nothing touches and the
 pose is within tolerance. Every share is of ALL cells (or targets) of the row; a row works when at
-least 95% of its cells hold.
+least 95% of its cells hold. A real soft arm gives way, so the same share is also shown with overlaps up
+to a given depth allowed.
 
 Two methods solve on the same network: actuation space (the driver's `numerical` arm) and
 end-effector space (`learned`). Each end-effector-space row is compared, cell by cell, with
@@ -19,6 +20,7 @@ import sys
 import numpy as np
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
+from scripts.marker_fk.check_on_arm import FORMAT, PAIR_KINDS  # noqa: E402
 from scripts.report_statusquo import (MIN_COST_CELLS, budget_bound, clock_bound,  # noqa: E402
                                       mcnemar, median)
 from src.benchmark import bootstrap_success_ci  # noqa: E402
@@ -27,12 +29,12 @@ METHOD = {"numerical": "actuation", "learned": "end-effector"}      # the space 
 POSITION_TOL_MM = 10.0                      # to the mug's axis, or to the target position
 ROTATION_TOL_DEG = 5.0
 HEIGHT_TOL_MM = 10.0                        # on top of the solver's own range, +- mug_height
-CURVE_MM = (5.0, 7.0, 10.0, 15.0, 20.0)
+CURVE_MM = (5.0, 7.0, 10.0, 15.0, 20.0, 25.0, 30.0)
+OVERLAP_MM = (0.0, 2.0, 5.0, 10.0, 20.0)    # how deep a contact may be and still count as holding
 BAR = (19, 20)                              # a row works when 95% of all its cells hold
 SHIFT_BINS_MM = (0.0, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 15.0, float("inf"))    # of the fingertip, by draw
 MUG_HEIGHT = 0.04                           # gvs_arm_benchmark.py's, unless the run overrode it
 AT_LIMIT = 1                                # inputs beyond |u| 0.95 for a solution to count as at it
-PAIR_KINDS = ("finger_mug", "gripper_other", "arm_other", "arm_arm", "other")
 #: What two compared runs must share, with every override but the kernel's space (AL-SVGD's `q` in
 #: actuation space, `cz` in end-effector space, by its pinned settings).
 SAME = ("scene_fingerprint", "collision_bound", "wall_time", "compiled")
@@ -56,7 +58,7 @@ def load_run(path):
     if not os.path.isfile(on_path):
         raise SystemExit(f"{on_path} is missing: run scripts/marker_fk/check_on_arm.py on this run first")
     on_arm = load_json(on_path)
-    if on_arm["bundle_sha"] != meta["bundle_sha"] or "gain_levels" not in on_arm:
+    if on_arm["bundle_sha"] != meta["bundle_sha"] or on_arm.get("format") != FORMAT:
         raise SystemExit(f"{on_path}: not this check's output for this run; rerun check_on_arm.py")
     cells = {(c["arm"], c["target"], c["guess"]): c for c in on_arm["cells"]}
     with_config = {(arm, *key): r for arm, rows in records.items()
@@ -85,31 +87,15 @@ def share(count, total):
     return None if not total else count / total
 
 
-def holds(draw, task, height_mm, position_tol=POSITION_TOL_MM):
-    if not draw["converged"] or not draw["min_distance"] > 0:
+def holds(draw, task, height_mm, position_tol=POSITION_TOL_MM, overlap=0.0):
+    if not draw["converged"]:
+        return False
+    closest = min(draw["distances_mm"].values())
+    if not (closest > 0 or (overlap > 0 and closest >= -overlap)):
         return False
     if task == "mug":
         return draw["axis_mm"] <= position_tol and abs(draw["height_mm"]) <= height_mm + HEIGHT_TOL_MM
     return draw["position_mm"] <= position_tol and draw["rotation_deg"] <= ROTATION_TOL_DEG
-
-
-def pair_kind(pair, rung):
-    def what(name):
-        model, _, body = name.rpartition("::")
-        if model == "finray":
-            return "finger" if body.endswith("finger") else "hand"
-        if model == "target_mug":
-            return "mug"
-        return "arm" if model == rung else "scene"
-
-    kinds = sorted(what(n) for n in pair)
-    if kinds == ["finger", "mug"]:
-        return "finger_mug"
-    if "finger" in kinds or "hand" in kinds:
-        return "gripper_other"
-    if kinds == ["arm", "arm"]:
-        return "arm_arm"
-    return "arm_other" if "arm" in kinds else "other"
 
 
 def still_holding(cells, key, task, height):
@@ -175,16 +161,21 @@ def row_of(run, arm):
         if not draw["converged"]:
             fails["unconverged"] += 1
             continue
-        if not draw["min_distance"] > 0:
+        if not min(draw["distances_mm"].values()) > 0:
             fails["contact"] += 1
-            fails["pairs"][pair_kind(draw["min_distance_pair"], meta["rung"])] += 1
+            for kind, distance in draw["distances_mm"].items():
+                fails["pairs"][kind] += not distance > 0
         fails["position"] += draw["axis_mm" if task == "mug" else "position_mm"] > POSITION_TOL_MM
         fails["rotation_or_height"] += (abs(draw["height_mm"]) > height + HEIGHT_TOL_MM if task == "mug"
                                         else draw["rotation_deg"] > ROTATION_TOL_DEG)
     row["failures"] = {k: v if isinstance(v, dict) else int(v) for k, v in fails.items()}
 
-    row["curve"] = {f"{tol:g}": share(sum(holds(d, task, height, tol) for d in zero.values()), n_cells)
-                    for tol in CURVE_MM}
+    row["curve"] = {f"{overlap:g}": {f"{tol:g}": share(sum(holds(d, task, height, tol, overlap)
+                                                       for d in zero.values()), n_cells) for tol in CURVE_MM}
+                    for overlap in OVERLAP_MM}
+    row["overlaps_mm"] = {kind: quantile([-d["distances_mm"][kind] for d in zero.values()
+                                          if d["converged"] and d["distances_mm"].get(kind, 1.0) <= 0], 0.95)
+                          for kind in PAIR_KINDS}
 
     checked = [c for c in cells.values() if c is not None]
     errors = [c["network_error"] for c in checked if c["network_error"]]
@@ -354,15 +345,18 @@ def render(rows, comparisons):
         f = r["failures"]
         lines.append([r["id"], r["solved"], r["holds"], f["contact"], f["position"],
                       f["rotation_or_height"], f["unconverged"], f["no_config"],
-                      *(f["pairs"][k] for k in PAIR_KINDS)])
-    out += ["", "Why solved cells fail on the arm (a cell can fail several; contact by its deepest pair)",
+                      *(f"{f['pairs'][k]} ({r['overlaps_mm'][k]:.1f})" if f["pairs"][k] else 0 for k in PAIR_KINDS)])
+    out += ["", "Why solved cells fail on the arm (a cell can fail several; which kinds of pair touch, and in "
+            "brackets how deep 95% of those overlaps are at most, mm)",
             table(["run", "solved", "holds", "contact", "pos/axis", "rot/height", "unconverged",
                    "no config", *(k.replace("_", "-") for k in PAIR_KINDS)], lines)]
 
-    lines = [[r["id"], *(pct(r["curve"][f"{t:g}"]) for t in CURVE_MM)] for r in rows]
-    out += ["", f"Holds share against position tolerance (contact required; rotation "
-            f"{ROTATION_TOL_DEG:g} deg, height range + {HEIGHT_TOL_MM:g} mm)",
-            table(["run", *(f"{t:g} mm" for t in CURVE_MM)], lines)]
+    lines = [[r["id"], "none" if not overlap else f"{overlap:g} mm",
+              *(pct(r["curve"][f"{overlap:g}"][f"{t:g}"]) for t in CURVE_MM)]
+             for r in rows for overlap in OVERLAP_MM]
+    out += ["", f"Holds share by allowed overlap (rows) and position tolerance (columns); rotation "
+            f"{ROTATION_TOL_DEG:g} deg, height range + {HEIGHT_TOL_MM:g} mm",
+            table(["run", "overlap", *(f"{t:g} mm" for t in CURVE_MM)], lines)]
 
     lines = []
     for r in rows:

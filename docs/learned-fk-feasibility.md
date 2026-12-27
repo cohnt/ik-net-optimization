@@ -30,9 +30,11 @@ afterwards. The optimizer never sees it, and only `src/marker_fk/gvs_standin.py`
 - Margins: each sphere keeps its own 99th-percentile error clear, the gripper the end-effector's.
 - Marker layout is a placeholder (three markers per plate, 40 mm from the backbone) and one edit to change.
 
-Tommy's decisions so far: this stand-in as it is; plates at segment ends, not final; he picks the sample count
-from the error curve; the flow is trained both ways (network samples, recorded pairs) and compared. He also
-decides whether flows are trained at all, after the joint-space runs on the network.
+Tommy's decisions so far: this stand-in as it is, without gravity; plates at segment ends, not final; he picks the
+sample count from the error curve; the flow is trained both ways (network samples, recorded pairs) and compared. He
+also decides whether flows are trained at all, after the actuation-space runs on the network. On the first numbers
+(2026-12-27) he judged the 10,000-pose network's error possibly workable and asked not to hold later stages for accuracy,
+so those runs go ahead at 10,000 poses; a chained network (each plate relative to the one below it) is tried beside it.
 
 ## What counts as success (fixed 2026-12-27, before any network was fitted)
 
@@ -52,6 +54,11 @@ Written after an adversarial review of the design, so that results cannot shape 
 - **Holds, pose:** nothing touches, and the end-effector is within 10 mm and 5 degrees of the target.
 - Both are also shown as a curve over the tolerance. 10 mm is 1.25% of this arm's length; real soft arms repeat to
   0.3-1%, so a tighter bar would judge the arm rather than the method.
+- **The real arm gives way** (Tommy, 2026-12-27: *"In real life, the arm will have a decent degree of compliance"*), so a
+  light touch need not be a failure, and "nothing touches" is the strict reading. Beside it stands the share that holds
+  when overlaps up to 2, 5, 10 or 20 mm are allowed, against position tolerances from 5 to 30 mm, with what touches what
+  (finger and mug, gripper and shelf, arm and shelf). The simulated arm does not give way: an overlap is how far it would
+  have to. How much is acceptable is Tommy's to say.
 - **The effort succeeds if the end-effector-space method works.** Works means: with a perfectly repeatable arm and a
   sample count worth recording, at least 95% of all cells hold. Every target was generated from a collision-free pose
   of the arm, so every cell has a solution. Both halves are Tommy's (2026-12-27):

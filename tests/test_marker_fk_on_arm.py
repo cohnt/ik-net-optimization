@@ -18,25 +18,23 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 sys.path.append(os.path.dirname(os.path.realpath(__file__)))
 
 import _tiers  # noqa: E402
-from scripts.marker_fk import report_on_arm as report  # noqa: E402
-
-FINGER_MUG = ["finray::left_finger", "target_mug::mug_body_link"]
-
+from scripts.marker_fk import check_on_arm, report_on_arm as report  # noqa: E402
 
 def close(value, expected):
     assert value is not None and abs(value - expected) < 1e-9, (value, expected)
 
 
-def draw(axis=1.0, height=0.0, distance=0.002, shift=0.0, pair=None, converged=True):
+def draw(axis=1.0, height=0.0, distance=2.0, shift=0.0, converged=True):
+    """`distance` (mm) is between finger and mug; everything else is clear."""
     if not converged:
         return dict(converged=False)
-    return dict(converged=True, axis_mm=axis, height_mm=height, min_distance=distance,
-                fingertip_shift_mm=shift, min_distance_pair=pair or ["gvs::a", "shelves::b"])
+    return dict(converged=True, axis_mm=axis, height_mm=height, fingertip_shift_mm=shift,
+                distances_mm=dict(finger_mug=distance, arm_other=8.0))
 
 
-def pose_draw(position=1.0, rotation=0.0, distance=0.002):
-    return dict(converged=True, position_mm=position, rotation_deg=rotation, min_distance=distance,
-                fingertip_shift_mm=0.0, min_distance_pair=["gvs::a", "gvs::b"])
+def pose_draw(position=1.0, rotation=0.0, distance=2.0):
+    return dict(converged=True, position_mm=position, rotation_deg=rotation, fingertip_shift_mm=0.0,
+                distances_mm=dict(arm_arm=distance))
 
 
 def write_json(directory, name, data):
@@ -68,7 +66,8 @@ def write_marker(directory, task, grid_hash, n_targets, n_guesses, arms, solver=
     meta.update(more)
     write_json(directory, "summary.json", dict(metadata=meta, n_targets=n_targets, n_guesses=n_guesses,
                                                records=records))
-    write_json(directory, "on_arm.json", dict(bundle_sha=meta["bundle_sha"], spheres=["a", "b"],
+    write_json(directory, "on_arm.json", dict(format=check_on_arm.FORMAT, bundle_sha=meta["bundle_sha"],
+                                              spheres=["a", "b"],
                                               levels=[0.0, 0.1, 1.0], gain_levels=[0.5, 1.0],
                                               cells=cells))
     return directory
@@ -95,11 +94,10 @@ def grasp_cells():
         draw(axis=3.0, height=10.0), [draw(shift=1.0), draw(shift=3.0)],
         [draw(shift=10.0), draw(axis=30.0, shift=10.0)], [ok, ok], [draw(shift=20.0)] * 2,
         fingertip=1.0, at_limit=1))
-    ## (0, 1) within tolerance but touching: does not hold.
-    failing = [twice(shift=2.5, distance=-0.001), twice(shift=10.0, axis=30.0),
+    ## (0, 1) within tolerance but touching, 1 mm deep: does not hold unless that much is allowed.
+    failing = [twice(shift=2.5, distance=-1.0), twice(shift=10.0, axis=30.0),
                twice(shift=8.0, axis=30.0), twice(shift=20.0, axis=30.0)]
-    cells[0, 1] = (True, entry(draw(axis=2.0, distance=-0.001, pair=FINGER_MUG), *failing,
-                               fingertip=2.0, spheres_in=False))
+    cells[0, 1] = (True, entry(draw(axis=2.0, distance=-1.0), *failing, fingertip=2.0, spheres_in=False))
     ## (1, 0) 12 mm off the axis and 55 mm low.
     cells[1, 0] = (True, entry(draw(axis=12.0, height=-55.0), *failing, fingertip=3.0,
                                gripper_in=False, spheres_in=False))
@@ -149,9 +147,11 @@ def test_grasp_numbers():
         assert r["failures"] == dict(
             no_config=1, unconverged=1, contact=1, position=2, rotation_or_height=1,
             pairs=dict(finger_mug=1, gripper_other=0, arm_other=0, arm_arm=0, other=0))
-        ## 5 mm: (0,0). 7-15: + (3,0); (1,0) stays out on height. 20: + (3,1).
-        for tol, held in (("5", 1), ("7", 2), ("10", 2), ("15", 2), ("20", 3)):
-            close(r["curve"][tol], held / 8)
+        ## 5 mm: (0,0). 7-15: + (3,0); (1,0) stays out on height. 20 up: + (3,1). Allowing an overlap: + (0,1).
+        for tol, held in (("5", 1), ("7", 2), ("10", 2), ("15", 2), ("20", 3), ("30", 3)):
+            close(r["curve"]["0"][tol], held / 8)
+            close(r["curve"]["2"][tol], (held + 1) / 8)
+        assert r["overlaps_mm"] == dict(finger_mug=1.0, gripper_other=None, arm_other=None, arm_arm=None, other=None)
 
         n = r["network"]
         ## Solved cells with errors: (0,0) (0,1) (1,0) (3,0) (3,1): fingertip 1..5.
@@ -195,8 +195,9 @@ def test_grasp_numbers():
         for expected in (
                 f"r1 actuation 8 7 (87.5%) 2 (25.0%) {low:.0f}-{high:.0f}% NO 28.6% 4 (100.0%) 2 (50.0%)",
                 "r1 10 3.00 1 1 0 collision 1",
-                "r1 7 2 1 2 1 1 1 1 0 0 0 0",
-                "r1 12.5% 25.0% 25.0% 25.0% 37.5%",
+                "r1 7 2 1 2 1 1 1 1 (1.0) 0 0 0 0",
+                "r1 none 12.5% 25.0% 25.0% 25.0% 37.5% 37.5% 37.5%",
+                "r1 2 mm 25.0% 37.5% 37.5% 37.5% 50.0% 50.0% 50.0%",
                 "r1 5 3.00 / 4.96 1.50 / 4.50 9.60 7.00 60.0% 60.0% 40.0% 33.3%",
                 "r1 jitter 0 0.00 / 0.00 25.0%", "r1 jitter 0.1% 2.50 / 3.55 18.8%",
                 "r1 jitter - 100% (1) 100% (1) 50% (2) - - 25% (4) -", "r1 gain - - - - - 100% (4) - 50% (4)"):
@@ -228,9 +229,10 @@ def test_pose_failures():
         assert (first["method"], first["solved"], first["holds"]) == ("end-effector", 4, 1)
         f = first["failures"]
         assert (f["contact"], f["position"], f["rotation_or_height"], f["pairs"]["arm_arm"]) == (1,) * 4, f
-        ## Position tolerance moves; rotation and contact do not.
-        close(first["curve"]["7"], 0.0)
-        close(first["curve"]["15"], 2 / 4)
+        ## Position tolerance moves, and the allowed overlap; rotation does not. A bare touch is a contact.
+        close(first["curve"]["0"]["7"], 0.0)
+        close(first["curve"]["0"]["15"], 2 / 4)
+        close(first["curve"]["2"]["15"], 3 / 4)
         ## The only cell that holds: its draws did not move and still hold.
         assert second["execution"]["gain"]["by_shift"][0] == [4, 1.0]
         ## One cell each, not the same one; both solved only (1, 1), too few for a cost.
@@ -303,11 +305,12 @@ def refused(runs, contains):
 
 
 def test_pair_kinds():
-    for pair, kind in ((FINGER_MUG, "finger_mug"), (["finray::hand", "target_mug::m"], "gripper_other"),
+    for pair, kind in ((["finray::left_finger", "target_mug::mug_body_link"], "finger_mug"),
+                       (["finray::hand", "target_mug::m"], "gripper_other"),
                        (["gvs::seg0_sub1", "finray::right_finger"], "gripper_other"),
                        (["world", "gvs::seg0_sub1"], "arm_other"), (["gvs::a", "gvs::b"], "arm_arm"),
                        (["world", "target_mug::m"], "other")):
-        assert report.pair_kind(pair, "gvs") == kind, (pair, kind)
+        assert check_on_arm.pair_kind(*(check_on_arm.part_of(name, "gvs") for name in pair)) == kind, (pair, kind)
     print("PASS contact pairs are sorted into their kinds")
 
 
@@ -323,7 +326,12 @@ def test_refusals():
         data["records"]["numerical"][0]["config"] = [9.0, 9.0]
         write_json(run, "summary.json", data)
         refused([run], contains="rerun check_on_arm")
-    print("PASS a different grid or scene, and an on_arm.json that is not the summary's, are refused")
+        old = write_marker(os.path.join(scratch, "old"), "mug", "h-mug", 4, 2, dict(numerical=grasp_cells()))
+        with open(os.path.join(old, "on_arm.json")) as f:
+            on_arm = json.load(f)
+        write_json(old, "on_arm.json", dict(on_arm, format=1))
+        refused([old], contains="rerun check_on_arm")
+    print("PASS a different grid or scene, and an on_arm.json that is old or not the summary's, are refused")
 
 
 def test_end_to_end():
@@ -332,7 +340,6 @@ def test_end_to_end():
     import torch
     from src.marker_fk import gvs_standin
     from src.marker_fk.network import Bundle, ForwardNetwork, save_bundle
-    from scripts.marker_fk import check_on_arm
 
     bundle = mp._make_bundle()                   # its own, because it is altered below
     manifest = os.path.join(bundle.directory, "bundle.json")

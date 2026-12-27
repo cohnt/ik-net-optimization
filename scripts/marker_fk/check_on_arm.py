@@ -3,9 +3,10 @@
 The arm here is the exact GVS model, standing in for the real one. For every cell with a recorded
 `config` and each force error p (percent), the arm receives `config + (p/100) N(0, 1)` per input
 (`levels`) or `config * (1 + (p/100) xi)` with one common xi ~ N(0, 1) (`gain_levels`) and is measured
-in its own scene: against the target's pose (pose task) or mug (grasp task), and for the true minimum
-signed distance over all geometry pairs. It also stores how wrong the bundle's network was at each
-returned configuration. Writes `on_arm.json` beside each summary.
+in its own scene: against the target's pose (pose task) or mug (grasp task), and for the smallest signed
+distance of each kind of geometry pair (negative: how deep they overlap; the simulated arm does not give
+way as a real one would). It also stores how wrong the bundle's network was at each returned
+configuration. Writes `on_arm.json` beside each summary.
 
     python scripts/marker_fk/check_on_arm.py results/gvs_pushrod9_o1/benchmark/*fkmarker*/summary.json
 """
@@ -31,6 +32,30 @@ GAIN_LEVELS = (0.25, 0.5, 1.0, 2.0)        # common gain error, percent
 DRAWS = 8                                  # per nonzero level
 GAIN_STREAM = 1                            # keeps the gain draws apart from the jitter's
 CHUNK = 64                                 # fixed batch shape, so the exact model compiles once
+FORMAT = 2                                 # of on_arm.json; the report refuses another
+#: Kinds of geometry pair: `finger_mug` is the grasp itself; `gripper_other` any other pair of the gripper.
+PAIR_KINDS = ("finger_mug", "gripper_other", "arm_other", "arm_arm", "other")
+
+
+def part_of(frame_name, rung):
+    """What a scene graph frame (`model::body`) belongs to."""
+    model, _, body = frame_name.rpartition("::")
+    if model == "finray":
+        return "finger" if body.endswith("finger") else "hand"
+    if model == "target_mug":
+        return "mug"
+    return "arm" if model == rung else "scene"
+
+
+def pair_kind(a, b):
+    kinds = {a, b}
+    if kinds == {"finger", "mug"}:
+        return "finger_mug"
+    if kinds & {"finger", "hand"}:
+        return "gripper_other"
+    if kinds == {"arm"}:
+        return "arm_arm"
+    return "arm_other" if "arm" in kinds else "other"
 
 
 class Arm:
@@ -66,6 +91,7 @@ class Scene:
         self.tip_frame = self.plant.GetFrameByName(spec.tip_frame_name)
         self.grasp = self.plant.GetFrameByName("between_fingers")
         self.tip_in_body = self.tip_frame.GetFixedPoseInBodyFrame().rotation()
+        self._kinds = {}                                   # of geometry pairs, filled as they appear
 
     def set(self, tip_pose, centres):
         """Put the plant where the exact model says the arm is. Only the tip body's orientation
@@ -82,12 +108,22 @@ class Scene:
     def pose(self, frame):
         return frame.CalcPoseInWorld(self.plant_context)
 
-    def closest(self):
+    def distances(self):
+        """`({pair kind: smallest signed distance, mm}, [frame names of the closest pair of all])`."""
         query = self.scene_graph.get_query_output_port().Eval(self.sg_context)
-        worst = min(query.ComputeSignedDistancePairwiseClosestPoints(), key=lambda p: p.distance)
         inspector = query.inspector()
-        return float(worst.distance), [inspector.GetName(inspector.GetFrameId(i))
-                                       for i in (worst.id_A, worst.id_B)]
+        name = lambda i: inspector.GetName(inspector.GetFrameId(i))
+        closest, worst = {}, None
+        for pair in query.ComputeSignedDistancePairwiseClosestPoints():
+            key, distance = (pair.id_A.get_value(), pair.id_B.get_value()), pair.distance
+            if key not in self._kinds:
+                self._kinds[key] = pair_kind(*(part_of(name(i), self.spec.name) for i in (pair.id_A, pair.id_B)))
+            kind = self._kinds[key]
+            if distance < closest.get(kind, float("inf")):
+                closest[kind] = distance
+            if worst is None or distance < worst.distance:
+                worst = pair
+        return {k: 1e3 * float(v) for k, v in closest.items()}, [name(worst.id_A), name(worst.id_B)]
 
 
 def load_bundle(meta):
@@ -213,7 +249,7 @@ def check_cells(job):
                 draw.update(
                     position_mm=1e3 * float(np.linalg.norm(ee.translation() - reference.translation())),
                     rotation_deg=float(np.degrees(abs(turn.ToAngleAxis().angle()))))
-            draw["min_distance"], draw["min_distance_pair"] = scene.closest()
+            draw["distances_mm"], draw["closest_pair"] = scene.distances()
             return draw
 
         for percent in LEVELS:
@@ -246,7 +282,7 @@ def summary_lines(task, entries):
                 if not values.size:
                     continue
                 parts.append(f"{key} {np.median(values):.2f}/{np.percentile(values, 95):.2f}")
-            parts.append(f"contact {np.mean([d['min_distance'] < 0 for d in draws]):.3f}")
+            parts.append(f"contact {np.mean([min(d['distances_mm'].values()) < 0 for d in draws]):.3f}")
             if len(draws) < len(every):
                 parts.append(f"unconverged {len(every) - len(draws)}/{len(every)}")
             yield " ".join(parts)
@@ -275,7 +311,7 @@ def write_result(run, entries, seed):
     entries = sorted(entries, key=lambda e: (e["arm"], e["target"], e["guess"]))
     out_path = os.path.join(os.path.dirname(os.path.abspath(run["path"])), "on_arm.json")
     with open(out_path + ".tmp", "w") as f:
-        json.dump(dict(summary=os.path.basename(run["path"]), task=meta["task"], rung=meta["rung"],
+        json.dump(dict(format=FORMAT, summary=os.path.basename(run["path"]), task=meta["task"], rung=meta["rung"],
                        bundle=meta["bundle"], bundle_sha=meta["bundle_sha"],
                        bundle_scene=meta["bundle_scene"], levels=list(LEVELS),
                        gain_levels=list(GAIN_LEVELS), draws=DRAWS, seed=seed,
