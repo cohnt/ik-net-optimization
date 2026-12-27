@@ -25,37 +25,43 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-27 13:07
+## State, 2026-12-27 13:25
 
 | job | what | state |
 | --- | --- | --- |
 | 6651322 | 48-worker trial of the recordings (20k rows) | done, 2 min 50 s; checked: distinct, uniform, workers independent |
-| 6651341 `lfk_data` | the recordings: 1M clean, 1M with 0.5% force error, 20k test | running since 12:51, about 20 min |
-| (automatic) `lfk_fit_trial` | nine fits of `marker_fk_fits_trial.txt`, to time a GPU node | submitted by `results/_watch/after_data.sh` when the data job ends; log beside it |
+| 6651341 `lfk_data` | the recordings: 1M clean, 1M with 0.5% force error, 20k test | done, 15 min 39 s, 0.2% of draws rejected; 497 MB in `results/marker_fk/data` |
+| 6651420 `lfk_fit_trial` | nine fits of `marker_fk_fits_trial.txt`, to time a GPU node | running since 13:08, four fits taking turns on each GPU |
 
-If the chain died: read `results/_watch/after_data.log`, check the data job with sacct, then run the commands above by
-hand with `FITS=.../marker_fk_fits_trial.txt`.
+`results/_watch/fit_trial.sh <job>` waits for a fit job and prints its log (`fit_trial.log`).
 
-**In the worktree, not committed, waiting for a critic's report:** `src/marker_fk_program.py`, the `--fk marker` changes in
-`scripts/gvs_arm/gvs_arm_benchmark.py` and `src/benchmark.py`, `scripts/marker_fk/check_on_arm.py`, `report_on_arm.py`,
-`tests/test_marker_fk_program.py`, `tests/test_marker_fk_on_arm.py`. All their tests pass.
+All code up to the actuation-space runs is committed, reviewed by a critic and tested: `src/marker_fk_program.py`, the
+driver's `--fk marker`, `adopt.py`, `check_on_arm.py`, `report_on_arm.py`, `cluster/gen_marker_fk_manifest.py`,
+`cluster/marker_fk_check_job.sh`. Not run anywhere yet: MPS in the fit job, `check_on_arm.py --jobs` (cluster only),
+AL-SVGD on this arm on a GPU.
 
 ## Next, in order
 
 1. Timing run back: seconds per fit, then submit `marker_fk_fits_curve.txt` (82 fits) and `marker_fk_fits_recipe.txt`
-   (129), skipping what is done. Tell the orchestrator the duration.
-2. Critic's findings on the optimization and scoring code: fix, then commit. In the same pass, `report_on_arm.py`:
-   remove `--exact` and every exact-model column (Tommy: no exact baseline), reference all cells for every solver, and add
-   the paired comparison of the two methods on the same cells (solved-and-holds with exact McNemar, iterations, cost on
-   shared cells, wall clock). Call them actuation space (`numerical`) and end-effector space (`learned`).
-3. Choose the training recipe with `report_fits.py --recipes` (validation loss only), then read the curve with
+   (129) on one node, skipping what is done. Restage first (`stage_code.sh` refuses while a job of this tree runs). Tell
+   the orchestrator the duration.
+2. Choose the training recipe with `report_fits.py --recipes` (validation loss only), then read the curve with
    `report_fits.py`. **Tommy picks the sample count.** First hint, not a result: a 19 s CPU fit of a small network on
    10,000 poses was off by 10.6 mm (median) and 71 mm (99%) at the fingertip, against a budget of about 7 mm.
-4. `adopt.py` the chosen fit, then actuation-space runs on it (IPOPT, AL-SVGD with `svgd_kernel=q`; grasp and pose; scenes
-   plain, margin50, margin100; `--seed 1 --targets 60 --guesses 8`), `check_on_arm.py`, report. The question is whether
-   SOLVED cells hold. **Tommy decides whether flows are trained.**
-5. Flows: a jrl `Robot` wrapper and registration for a bundle do not exist yet (`LoadChart` needs them); network samples
-   (25M) and recorded pairs, compared. The end-effector-space runs need them. SuperCloud goes down the evening of Jan 11.
+3. Actuation space on the network, for several sample counts, so the choice can rest on how many solutions hold and not
+   only on millimetres. For each chosen fit:
+   - copy `fk.npz` and `bundle.json` back, then `adopt.py <fit> --name <name>` in the worktree; commit
+     `models/marker_fk/<name>/` (scenes and `bundle.json`; the weights are gitignored);
+   - `python cluster/gen_marker_fk_manifest.py LFKJS --bundles ... --scenes plain,margin100` and commit the list;
+   - stage with `CKPTS="$CK models/marker_fk/<name>/fk.npz ..."`; smoke on `debug-gpu` first (2 targets, both solvers);
+   - `PROCS=2 bash cluster/submit_bench.sh manifest_stageLFKJS.txt 1` (one solve per GPU), then
+     `marker_fk_check_job.sh` with `STAGE=LFKJS` on xeon-p8;
+   - `collect_results.sh --stage LFKJS`, `report_on_arm.py results/gvs_pushrod9_o1/benchmark/sc_LFKJS_*`.
+   The question is whether SOLVED cells hold. AL-SVGD (`--solvers svgd`) at the chosen count only.
+   **Tommy decides whether flows are trained.**
+4. Flows: a jrl `Robot` wrapper and registration for a bundle do not exist yet, so the driver cannot load a flow for one
+   (`LoadChart` needs a registered name). The flow's sidecar should carry the bundle's sha and refuse another bundle.
+   Network samples (25M) and recorded pairs, compared. SuperCloud goes down the evening of Jan 11.
 
 ## Waiting on Tommy
 
