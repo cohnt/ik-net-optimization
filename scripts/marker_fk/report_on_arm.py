@@ -99,6 +99,28 @@ def holds(draw, task, height_mm, position_tol=POSITION_TOL_MM, overlap=0.0):
     return draw["position_mm"] <= position_tol and draw["rotation_deg"] <= ROTATION_TOL_DEG
 
 
+def hold_grid(draws_per_cell, task, height_mm, n_cells):
+    """`{overlap: {position tolerance: share of all cells}}`: `holds` over every allowed overlap and
+    tolerance at once. A cell with several draws counts as the share of them that hold."""
+    draws = [(d, 1.0 / len(cell)) for cell in draws_per_cell for d in cell]
+    if not draws:
+        return {f"{overlap:g}": {f"{tol:g}": 0.0 for tol in CURVE_MM} for overlap in OVERLAP_MM}
+    weight = np.array([w for _, w in draws])
+    closest = np.array([min(d["distances_mm"].values()) if d["converged"] else -np.inf for d, _ in draws])
+    if task == "mug":
+        off = np.array([d["axis_mm"] if d["converged"] else np.inf for d, _ in draws])
+        right = np.array([d["converged"] and abs(d["height_mm"]) <= height_mm + HEIGHT_TOL_MM for d, _ in draws])
+    else:
+        off = np.array([d["position_mm"] if d["converged"] else np.inf for d, _ in draws])
+        right = np.array([d["converged"] and d["rotation_deg"] <= ROTATION_TOL_DEG for d, _ in draws])
+    grid = {}
+    for overlap in OVERLAP_MM:
+        clear = closest >= -overlap if overlap > 0 else closest > 0
+        grid[f"{overlap:g}"] = {f"{tol:g}": share(float(weight[clear & right & (off <= tol)].sum()), n_cells)
+                                for tol in CURVE_MM}
+    return grid
+
+
 def still_holding(cells, key, task, height):
     """`[(draws, share that still hold), ...]` per shift bin, over the draws of `cells`, all of which
     hold without error: what a landing error of so many millimetres costs, whatever caused it."""
@@ -171,9 +193,7 @@ def row_of(run, arm):
                                         else draw["rotation_deg"] > ROTATION_TOL_DEG)
     row["failures"] = {k: v if isinstance(v, dict) else int(v) for k, v in fails.items()}
 
-    row["curve"] = {f"{overlap:g}": {f"{tol:g}": share(sum(holds(d, task, height, tol, overlap)
-                                                       for d in zero.values()), n_cells) for tol in CURVE_MM}
-                    for overlap in OVERLAP_MM}
+    row["curve"] = hold_grid([[d] for d in zero.values()], task, height, n_cells)
     row["overlaps_mm"] = {kind: quantile([-d["distances_mm"][kind] for d in zero.values()
                                           if d["converged"] and d["distances_mm"].get(kind, 1.0) <= 0], 0.95)
                           for kind in PAIR_KINDS}
@@ -204,14 +224,11 @@ def row_of(run, arm):
             if not percent:
                 continue
             percent, name = float(percent), f"{percent:g}"
-            shifts, held_sum = [], 0.0
-            for cell in checked:
-                draws = cell[key][name]
-                held_sum += sum(holds(d, task, height) for d in draws) / len(draws)
-                shifts += [d["fingertip_shift_mm"] for d in draws
-                           if d["converged"] and d["fingertip_shift_mm"] is not None]
-            levels.append(dict(percent=percent, shift_q50=quantile(shifts, 0.5),
-                               shift_q95=quantile(shifts, 0.95), holds_share=share(held_sum, n_cells)))
+            shifts = [d["fingertip_shift_mm"] for cell in checked for d in cell[key][name]
+                      if d["converged"] and d["fingertip_shift_mm"] is not None]
+            grid = hold_grid([cell[key][name] for cell in checked], task, height, n_cells)
+            levels.append(dict(percent=percent, shift_q50=quantile(shifts, 0.5), shift_q95=quantile(shifts, 0.95),
+                               holds_share=grid["0"][f"{POSITION_TOL_MM:g}"], curve=grid))
         row["execution"][kind] = dict(
             levels=levels, by_shift=still_holding([cells[k] for k in held], key, task, height))
     row["margins"] = meta.get("bundle_scene_margins")
@@ -375,14 +392,17 @@ def render(rows, comparisons):
     lines, by_shift = [], []
     for r in rows:
         for kind, result in r["execution"].items():
-            lines.append([r["id"], kind, "0", "0.00 / 0.00", pct(r["holds_share"])])
-            for v in result["levels"]:
-                lines.append([r["id"], kind, f"{v['percent']:g}%", versus(v["shift_q50"], v["shift_q95"], ".2f"),
-                              pct(v["holds_share"])])
+            for level, shift, grid in (("0", "0.00 / 0.00", r["curve"]),
+                                       *((f"{v['percent']:g}%", versus(v["shift_q50"], v["shift_q95"], ".2f"), v["curve"])
+                                         for v in result["levels"])):
+                lines.append([r["id"], kind, level, shift,
+                              *(pct(grid[f"{o:g}"][f"{POSITION_TOL_MM:g}"]) for o in OVERLAP_MM)])
             by_shift.append([r["id"], kind, *("-" if not n else f"{100 * kept:.0f}% ({n})"
                                               for n, kept in result["by_shift"])])
-    out += ["", "Execution error (fingertip shift median / 95%, mm; holds share, mean over draws)",
-            table(["run", "kind", "level", "shift 50/95", "holds"], lines),
+    out += ["", "Execution error: fingertip shift median / 95%, mm, and the share of all cells that hold (mean over "
+            "draws) with overlaps allowed up to the depth given",
+            table(["run", "kind", "level", "shift 50/95", *("none" if not o else f"{o:g} mm" for o in OVERLAP_MM)],
+                  lines),
             "", "Of the cells that hold without execution error: share of draws that still hold (draws), by how "
             "far the error moved the fingertip, mm",
             table(["run", "kind", *(f"{a:g}-{b:g}" if b < float("inf") else f"over {a:g}"

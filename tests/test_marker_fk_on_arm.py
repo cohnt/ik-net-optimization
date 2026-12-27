@@ -173,6 +173,11 @@ def test_grasp_numbers():
         close(small["shift_q95"], 3.55)
         ## 1%: (0,0) 1/2 and (2,1) 1/2; (1,1)'s draws never count.
         close(large["holds_share"], 1.0 / 8)
+        ## Contact allowed: at 0.1% also both draws of (0,1), (1,0) and (3,1), 1 mm deep. At 1% the misses are
+        ## 30 mm off, so only the widest tolerance takes them in: all but (2,1)'s unconverged draw.
+        close(small["curve"]["2"]["10"], 4.5 / 8)
+        close(large["curve"]["20"]["10"], 1.0 / 8)
+        close(large["curve"]["0"]["30"], 5.5 / 8)
         close(large["shift_q50"], 10.0)
         close(gain["levels"][0]["holds_share"], 0.25)
         close(gain["levels"][1]["holds_share"], 0.125)
@@ -199,7 +204,8 @@ def test_grasp_numbers():
                 "r1 none 12.5% 25.0% 25.0% 25.0% 37.5% 37.5% 37.5%",
                 "r1 2 mm 25.0% 37.5% 37.5% 37.5% 50.0% 50.0% 50.0%",
                 "r1 5 3.00 / 4.96 1.50 / 4.50 9.60 7.00 60.0% 60.0% 40.0% 33.3%",
-                "r1 jitter 0 0.00 / 0.00 25.0%", "r1 jitter 0.1% 2.50 / 3.55 18.8%",
+                "r1 jitter 0 0.00 / 0.00 25.0% 37.5% 37.5% 37.5% 37.5%",
+                "r1 jitter 0.1% 2.50 / 3.55 18.8% 56.2% 56.2% 56.2% 56.2%",
                 "r1 jitter - 100% (1) 100% (1) 50% (2) - - 25% (4) -", "r1 gain - - - - - 100% (4) - 50% (4)"):
             assert expected in lines, expected
         with_json = os.path.join(scratch, "report.json")
@@ -207,6 +213,29 @@ def test_grasp_numbers():
         with open(with_json) as f:
             assert json.load(f) == json.loads(json.dumps(dict(rows=rows, comparisons=[])))
     print("PASS grasp: headline, targets, solving, failures, curve, network and execution errors")
+
+
+def test_grid_agrees():
+    """The grid is `holds` counted at every overlap and tolerance, the limits themselves included."""
+    rng = np.random.default_rng(0)
+
+    def some(task):
+        off, distance = rng.choice([1.0, 5.0, 9.99, 10.0, 10.01, 24.0, 40.0]), rng.choice([-30.0, -5.0, -2.0, 0.0, 0.1, 3.0])
+        if rng.random() < 0.1:
+            return draw(converged=False)
+        return (draw(axis=off, height=rng.choice([-50.0, 0.0, 50.0, 50.01]), distance=distance) if task == "mug"
+                else pose_draw(position=off, rotation=rng.choice([0.0, 5.0, 5.01]), distance=distance))
+
+    for task in ("mug", "pose"):
+        cells = [[some(task) for _ in range(rng.integers(1, 4))] for _ in range(300)]
+        grid = report.hold_grid(cells, task, 40.0, 310)
+        for overlap in report.OVERLAP_MM:
+            for tol in report.CURVE_MM:
+                close(grid[f"{overlap:g}"][f"{tol:g}"],
+                      sum(sum(report.holds(d, task, 40.0, tol, overlap) for d in c) / len(c) for c in cells) / 310)
+        assert 0.0 < grid["0"]["5"] < grid["20"]["30"] < 1.0
+        assert set(v for row in report.hold_grid([], task, 40.0, 310).values() for v in row.values()) == {0.0}
+    print("PASS grid: equals the definition at every overlap and tolerance, limits included")
 
 
 def pose_cell(zero, solved=True):
@@ -437,7 +466,7 @@ def test_end_to_end():
           "a changed bundle is refused")
 
 
-GROUPS = {"fast": [test_grasp_numbers, test_pose_failures, test_comparison, test_pair_kinds, test_refusals,
+GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_pair_kinds, test_refusals,
                    test_end_to_end]}
 
 
