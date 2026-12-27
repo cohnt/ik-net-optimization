@@ -199,7 +199,7 @@ def test_grasp_numbers():
         lines = [" ".join(line.split()) for line in text.splitlines()]
         for expected in (
                 f"r1 actuation 8 7 (87.5%) 2 (25.0%) {low:.0f}-{high:.0f}% NO 28.6% 4 (100.0%) 2 (50.0%)",
-                "r1 10 3.00 1 1 0 collision 1",
+                "r1 * 10 3.00 1 1 0 collision 1",
                 "r1 7 2 1 2 1 1 1 1 (1.0) 0 0 0 0",
                 "r1 none 12.5% 25.0% 25.0% 25.0% 37.5% 37.5% 37.5%",
                 "r1 2 mm 25.0% 37.5% 37.5% 37.5% 50.0% 50.0% 50.0%",
@@ -331,6 +331,193 @@ def refused(runs, contains):
         assert contains in str(error), error
     else:
         raise AssertionError(f"not refused: {contains}")
+
+
+def printed(rows, comparisons):
+    return [" ".join(line.split()) for line in report.render(rows, comparisons).splitlines()]
+
+
+def both_spaces(scratch, learned, numerical, extra=None, learned_meta=None, numerical_meta=None, grid=(4, 2)):
+    """An end-effector-space run and an actuation-space run of one pose problem."""
+    return [write_marker(os.path.join(scratch, name), "pose", "h-pose", *grid, {arm: cells}, extra=extra,
+                         **(meta or {}))
+            for name, arm, cells, meta in (("E", "learned", learned, learned_meta),
+                                           ("A", "numerical", numerical, numerical_meta))]
+
+
+def four_targets():
+    """Four targets, two starts. End-effector space: everything solved; targets 0 and 1 hold, (2, 0) is
+    3 mm into contact, (2, 1) 8 mm, target 3 is 50 mm off. Actuation space: (0, 0) solved but 50 mm
+    off, (0, 1), (1, 1) and (3, 1) hold, (3, 0) is 3 mm into contact, (1, 0) and target 2 unsolved."""
+    ok, off, light = pose_draw(), pose_draw(position=50.0), pose_draw(distance=-3.0)
+    learned = {(t, g): pose_cell(ok) for t in (0, 1) for g in (0, 1)}
+    learned.update({(2, 0): pose_cell(light), (2, 1): pose_cell(pose_draw(distance=-8.0)),
+                    (3, 0): pose_cell(off), (3, 1): pose_cell(off)})
+    numerical = {(0, 0): pose_cell(off), (0, 1): pose_cell(ok), (1, 0): pose_cell(ok, solved=False),
+                 (1, 1): pose_cell(ok), (2, 0): pose_cell(ok, solved=False), (2, 1): pose_cell(ok, solved=False),
+                 (3, 0): pose_cell(light), (3, 1): pose_cell(ok)}
+    return learned, numerical
+
+
+def test_tuned_settings():
+    learned, numerical = four_targets()
+    with tempfile.TemporaryDirectory() as scratch:
+        E, A = both_spaces(
+            scratch, learned, numerical,
+            learned_meta=dict(overrides=dict(svgd_lr=0.1, svgd_n=64, correction_cost_weight=10.0),
+                              checkpoint="/somewhere/flows/flow__step7.pkl", gpu_name=None, seed=3),
+            numerical_meta=dict(overrides=dict(svgd_lr=0.3, svgd_n=64), gpu_name=None))
+        rows, comparisons = report.report([E, A])
+        ## svgd_n is the same on both sides; the correction weight is set on one side only.
+        assert comparisons[0]["settings"] == dict(
+            end_effector=dict(svgd_lr=0.1, correction_cost_weight=10.0),
+            actuation=dict(svgd_lr=0.3, correction_cost_weight="default"))
+        lines = printed(rows, comparisons)
+        assert ("r1 against r2, settings: end-effector svgd_lr=0.1, correction_cost_weight=10.0; "
+                "actuation svgd_lr=0.3, correction_cost_weight=default") in lines
+        assert "seed 3, 4 targets x 2 guesses; tuned: svgd_lr=0.1, svgd_n=64, correction_cost_weight=10.0" in lines
+        assert "seed n/a, 4 targets x 2 guesses; tuned: svgd_lr=0.3, svgd_n=64" in lines
+        ## Without a GPU the CPU names the machine; only end-effector space has a flow to name.
+        assert "machine: Xeon; flow checkpoint: flow__step7.pkl" in lines and "machine: Xeon" in lines
+        assert [(r["checkpoint"], r["machine"]) for r in rows] == [("flow__step7.pkl", "Xeon"), (None, "Xeon")]
+        assert "across machines" not in report.render(rows, comparisons)
+        ## A problem setting that differs is refused, whatever tuned ones differ beside it.
+        E, A = both_spaces(scratch, learned, numerical,
+                           learned_meta=dict(overrides=dict(svgd_lr=0.1, mug_height=0.02)),
+                           numerical_meta=dict(overrides=dict(svgd_lr=0.3)))
+        refused([E, A], contains="overrides")
+    print("PASS tuned settings are printed with the comparison; a problem setting still refuses it")
+
+
+def test_two_criteria():
+    """Per target, end-effector minus actuation space holds on 1, 1, 0, -1 starts with no contact and
+    1, 1, 1, -2 with 5 mm allowed: 1 of 8 cells both times."""
+    learned, numerical = four_targets()
+    with tempfile.TemporaryDirectory() as scratch:
+        rows, [c] = report.report(both_spaces(scratch, learned, numerical))
+        assert (c["only"], c["other_only"]) == (2, 1)
+        allowed = c["allowed"]
+        assert (allowed["holds"], allowed["other_holds"], allowed["only"], allowed["other_only"]) == (5, 4, 3, 2)
+        close(c["p"], 1.0)
+        close(c["difference"], 1 / 8)
+        close(allowed["difference"], 1 / 8)
+        lines = printed(rows, [c])
+        for overlap, counts, v in (("none", "2 / 1", c), ("5 mm", "3 / 2", allowed)):
+            low, high = (100 * x for x in v["interval"])
+            assert f"r1 r2 {overlap} {counts} 1 +12.5 {low:+.1f} to {high:+.1f}" in lines, lines
+
+    ## Target 1 alone differs, by both of its starts: a resample's difference is k / 4 for k draws of it
+    ## among four, k ~ Binomial(4, 1/4). P(k = 0) = 0.32 puts the 2.5% point at 0; P(k <= 2) = 0.949 and
+    ## P(k <= 3) = 0.996 put the 97.5% point at k = 3.
+    held = {(1, 0), (1, 1)}
+    difference, interval = report.paired_difference(held, set(), 4, 2)
+    assert (difference, interval) == (0.25, (0.0, 0.75))
+    assert report.paired_difference(held, set(), 4, 2) == (difference, interval)
+    assert report.paired_difference(set(), held, 4, 2) == (-0.25, (-0.75, 0.0))
+    print("PASS both criteria: McNemar, the difference and its interval over targets")
+
+
+def test_clock_flag():
+    """A row is flagged from 5% of all cells: 1 of 20, not 1 of 25; an iteration budget counts too."""
+    with tempfile.TemporaryDirectory() as scratch:
+        for guesses, field, flagged in ((5, "timed_out", True), (5, "hit_iteration_cap", True),
+                                        (5, None, False), (6, "timed_out", False)):
+            cells = {(t, g): pose_cell(pose_draw()) for t in range(4) for g in range(guesses)}
+            run = write_marker(os.path.join(scratch, "m"), "pose", "h-pose", 4, guesses, dict(numerical=cells),
+                               extra=lambda _, t, g: {field: (t, g) == (0, 0)} if field else {})
+            rows, comparisons = report.report([run])
+            assert rows[0]["stopped_flag"] is flagged, (guesses, field)
+            text = report.render(rows, comparisons)
+            assert ("may decide those cells" in text) is flagged and ("r1 *" in text) is flagged
+    print("PASS rows stopped on the clock or a budget are flagged")
+
+
+def test_correction():
+    """Eight solved cells, bound 0.1: the last two sit on it (one within the tolerance of 1e-6)."""
+    values = [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.1, 0.1 - 1e-10]
+    learned, numerical = four_targets()
+
+    def extra(arm, t, g):
+        return dict(correction_inf=values[2 * t + g], correction_bound=0.1) if arm == "learned" else {}
+
+    with tempfile.TemporaryDirectory() as scratch:
+        rows, comparisons = report.report(both_spaces(scratch, learned, numerical, extra=extra))
+        c = rows[0]["correction"]
+        assert c["cells"] == 8 and rows[1]["correction"] is None
+        close(c["median"], 0.045)
+        close(c["q95"], 0.1)
+        close(c["at_bound"], 2 / 8)
+        lines = printed(rows, comparisons)
+        assert "r1 8 0.0450 0.1000 25.0%" in lines and not any(v.startswith("r2 8 ") for v in lines)
+        rows, comparisons = report.report(both_spaces(scratch, learned, numerical))
+        assert "r1 0 n/a n/a n/a" in printed(rows, comparisons)
+    print("PASS correction: size at the solutions and share at its bound, end-effector space only")
+
+
+def test_restarts():
+    def starts(*solved):
+        return {(0, g): dict(wall_time=w, feasible=ok) for g, (w, ok) in enumerate(solved)}
+
+    records = starts((3.0, False), (2.0, False), (5.0, True))
+    ## Shorter than the first solve: it still finishes, and there is no second.
+    assert report.restart(records, 0, 0, 3, 1.0, 180.0) == (None, 1)
+    ## The time spent has to be below the budget for the next start; 3 is not below 3.
+    assert report.restart(records, 0, 0, 3, 3.0, 180.0) == (None, 1)
+    assert report.restart(records, 0, 0, 3, 4.0, 180.0) == (None, 2)
+    ## Two restarts: 3 and then 5 spent, both below 5.5; the third finishes past it and counts.
+    assert report.restart(records, 0, 0, 3, 5.5, 180.0) == ((0, 2), 3)
+    ## The order is cyclic from the cell's own guess, and no start is taken twice.
+    assert report.restart(records, 0, 2, 3, 100.0, 180.0) == ((0, 2), 1)
+    assert report.restart(records, 0, 1, 3, 100.0, 180.0) == ((0, 2), 2)
+    assert report.restart(starts((1.0, False), (1.0, False)), 0, 1, 2, 100.0, 180.0) == (None, 2)
+    ## Times are clamped at the cap, the budget's and the solves'.
+    slow = starts((500.0, False), (1.0, True))
+    assert report.time_matched({(0, 0): dict(wall_time=200.0)}, slow, 2, 180.0) == {(0, 0): (None, 1)}
+    assert report.time_matched({(0, 0): dict(wall_time=200.0)}, slow, 2, None) == {(0, 0): (None, 1)}
+    assert report.time_matched({(0, 0): dict(wall_time=600.0)}, slow, 2, None) == {(0, 0): ((0, 1), 2)}
+    print("PASS restarts inside a solve time, the running one counted")
+
+
+def test_time_matched():
+    """Actuation solves take 1 s; end-effector space takes 0.5 s from guess 0 (1.5 s on (1, 0)) and 10 s
+    from guess 1."""
+    learned, numerical = four_targets()
+
+    def extra(arm, t, g):
+        if arm == "numerical":
+            return dict(wall_time=1.0)
+        return dict(wall_time=10.0 if g else 1.5 if t == 1 else 0.5, timed_out=(t, g) == (2, 1))
+
+    with tempfile.TemporaryDirectory() as scratch:
+        rows, [c] = report.report(both_spaces(scratch, learned, numerical, extra=extra))
+        ## (0, 0) answers with its first solved start, 50 mm off, although (0, 1) would hold. (1, 0) has
+        ## time for a second start, which holds. Target 2 has no solved start: one tried in 0.5 s, both in
+        ## 10. (3, 0) answers 3 mm into contact. So (0, 1), (1, 0), (1, 1), (3, 1), and (3, 0) at 5 mm,
+        ## after 1 + 1 + 2 + 1 + 1 + 2 + 1 + 1 = 10 starts.
+        strict, allowed = c["time_matched"]["criteria"]
+        assert (strict["holds_share"], strict["other_holds_share"]) == (4 / 8, 4 / 8)
+        assert (allowed["holds_share"], allowed["other_holds_share"]) == (5 / 8, 5 / 8)
+        close(c["time_matched"]["starts_mean"], 10 / 8)
+        lines = printed(rows, [c])
+        assert "r1 r2 none 50.0% 50.0% 1.25" in lines and "r1 r2 5 mm 62.5% 62.5% 1.25" in lines
+        with_json = os.path.join(scratch, "report.json")
+        report.main([rows[0]["path"], rows[1]["path"], "--json", with_json])
+        with open(with_json) as f:
+            assert json.load(f) == json.loads(json.dumps(dict(rows=rows, comparisons=[c])))
+
+        ## Another machine: no time matching, and success under the clock is marked as compared across.
+        rows, [c] = report.report(both_spaces(scratch, learned, numerical, extra=extra,
+                                              learned_meta=dict(gpu_name="H200")))
+        assert c["across_machines"] == dict(wall_time=180.0, clock=1, other_clock=0)
+        lines = printed(rows, [c])
+        assert "r1 against r2: left out, the two runs were timed on different machine types" in lines
+        assert ("r1 against r2: success under the 180 s clock is compared across machines; "
+                "clock-stopped cells: end-effector 1, actuation 0") in lines
+        assert "machine: H200" in lines and "machine: V100" in lines
+        ## Without solve times there is nothing to match.
+        [c] = report.report(both_spaces(scratch, learned, numerical))[1]
+        assert c["time_matched"] == dict(left_out="some records have no solve time")
+    print("PASS time-matched actuation space, and why it is left out")
 
 
 def test_pair_kinds():
@@ -466,8 +653,9 @@ def test_end_to_end():
           "a changed bundle is refused")
 
 
-GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_pair_kinds, test_refusals,
-                   test_end_to_end]}
+GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_tuned_settings,
+                   test_two_criteria, test_clock_flag, test_correction, test_restarts, test_time_matched,
+                   test_pair_kinds, test_refusals, test_end_to_end]}
 
 
 def main():

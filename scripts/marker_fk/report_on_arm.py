@@ -8,7 +8,9 @@ to a given depth allowed.
 
 Two methods solve on the same network: actuation space (the driver's `numerical` arm) and
 end-effector space (`learned`). Each end-effector-space row is compared, cell by cell, with
-actuation space on the same task, solver, bundle and scene. Reads JSON only.
+actuation space on the same task, solver, bundle and scene. Solver settings named in `TUNED` may differ
+between the two and are printed; the problem may not. The comparison also has a time-matched form: actuation
+space restarts from the target's recorded starts inside end-effector space's solve time. Reads JSON only.
 
     python scripts/marker_fk/report_on_arm.py RUN_DIR [RUN_DIR ...] [--json PATH]
 """
@@ -23,7 +25,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"
 from scripts.marker_fk.check_on_arm import FORMAT, PAIR_KINDS  # noqa: E402
 from scripts.report_statusquo import (MIN_COST_CELLS, budget_bound, clock_bound,  # noqa: E402
                                       mcnemar, median)
-from src.benchmark import bootstrap_success_ci  # noqa: E402
+from src.benchmark import _binding_fraction, bootstrap_success_ci  # noqa: E402
 
 METHOD = {"numerical": "actuation", "learned": "end-effector"}      # the space each arm decides in
 POSITION_TOL_MM = 10.0                      # to the mug's axis, or to the target position
@@ -39,6 +41,13 @@ AT_LIMIT = 1                                # inputs beyond |u| 0.95 for a solut
 #: actuation space, `cz` in end-effector space, by its pinned settings) and CUDA graphs, which only a flow uses.
 SAME = ("scene_fingerprint", "collision_bound", "wall_time", "compiled")
 MAY_DIFFER = ("svgd_kernel", "flow_cuda_graph")
+#: Solver settings each method may be tuned in on its own; every difference is printed with the comparison.
+TUNED = ("svgd_lr", "svgd_n", "svgd_gn_lm", "correction_cost_weight", "joint_centering_cost")
+ALLOWED_MM = 5.0                            # the comparison's second criterion: overlaps up to this deep
+CRITERIA_MM = (0.0, ALLOWED_MM)
+N_BOOT = 10000
+BOOT_SEED = 0
+STOPPED_FLAG = (1, 20)                      # a row is flagged when 5% of its cells stopped on clock or budget
 
 
 def load_json(path):
@@ -137,6 +146,89 @@ def quantile(values, q):
     return None if not len(values) else float(np.quantile(values, q))
 
 
+def paired_difference(held, other_held, n_targets, n_guesses):
+    """`(difference, (low, high))` of the two holding shares, `held` minus `other_held` (sets of cells).
+    Starts of one target are not independent, so the 95% interval resamples whole targets, each with
+    both spaces' cells."""
+    per_target = np.array([sum(((t, g) in held) - ((t, g) in other_held) for g in range(n_guesses))
+                           for t in range(n_targets)])
+    drawn = np.random.default_rng(BOOT_SEED).integers(0, n_targets, (N_BOOT, n_targets))
+    means = per_target[drawn].sum(axis=1) / (n_targets * n_guesses)
+    return (float(per_target.sum() / (n_targets * n_guesses)),
+            (float(np.quantile(means, 0.025)), float(np.quantile(means, 0.975))))
+
+
+def restart(records, target, guess, n_guesses, budget, cap):
+    """`(cell that answers or None, starts used)`: the target's recorded starts in the order guess,
+    guess + 1, ... (cyclic, each once), a new one begun while the time spent is below `budget`, the
+    running one finished and counted. The answer is the first solved on the network, whether or not it
+    would hold: a robot cannot see that."""
+    spent, used = 0.0, 0
+    for k in range(n_guesses):
+        if not spent < budget:
+            break
+        key = (target, (guess + k) % n_guesses)
+        if key not in records:
+            continue
+        spent += clamp(records[key]["wall_time"], cap)
+        used += 1
+        if records[key].get("feasible"):
+            return key, used
+    return None, used
+
+
+def clamp(seconds, cap):
+    return min(seconds, cap) if cap else seconds
+
+
+def time_matched(records, other_records, n_guesses, cap):
+    """`{cell: restart(...)}`: for every cell of `records`, the other method given that cell's solve time."""
+    return {(t, g): restart(other_records, t, g, n_guesses, clamp(r["wall_time"], cap), cap)
+            for (t, g), r in records.items()}
+
+
+def held_at(row, overlap):
+    return {tuple(k) for k in row["held_allowed" if overlap else "held"]}
+
+
+def against_criterion(row, theirs, overlap):
+    mine, held = held_at(row, overlap), held_at(theirs, overlap)
+    only, other_only = len(mine - held), len(held - mine)
+    difference, interval = paired_difference(mine, held, row["targets"], row["cells"] // row["targets"])
+    return dict(overlap_mm=overlap, holds=len(mine), other_holds=len(held), only=only, other_only=other_only,
+                p=mcnemar(only, other_only), difference=difference, interval=list(interval))
+
+
+def matched_comparison(row, theirs, records, other_records, same_machine, cap):
+    if not same_machine:
+        return dict(left_out="the two runs were timed on different machine types")
+    if any(r.get("wall_time") is None for rs in (records, other_records) for r in rs.values()):
+        return dict(left_out="some records have no solve time")
+    answers = time_matched(records, other_records, row["cells"] // row["targets"], cap)
+    criteria = []
+    for overlap in CRITERIA_MM:
+        held = held_at(theirs, overlap)
+        other = sum(answer in held for answer, _ in answers.values())
+        criteria.append(dict(overlap_mm=overlap, holds_share=share(len(held_at(row, overlap)), row["cells"]),
+                             other_holds_share=share(other, row["cells"])))
+    used = [n for _, n in answers.values()]
+    return dict(criteria=criteria, starts_mean=None if not used else float(np.mean(used)))
+
+
+def settings_difference(a, b):
+    """The `TUNED` overrides that differ, as `(end-effector's, actuation's)`; "default" where not set."""
+    keys = [k for k in TUNED if (k in a) != (k in b) or a.get(k) != b.get(k)]
+    return {k: a.get(k, "default") for k in keys}, {k: b.get(k, "default") for k in keys}
+
+
+def correction_of(solved):
+    """How much work the correction does at the solved cells, `correction_binding` as in src/benchmark.py."""
+    values = [r["correction_inf"] for r in solved if r.get("correction_inf") is not None]
+    binding = _binding_fraction(solved)
+    return dict(cells=len(values), median=quantile(values, 0.5), q95=quantile(values, 0.95),
+                at_bound=None if np.isnan(binding) else binding)
+
+
 def row_of(run, arm):
     meta = run["meta"]
     task, records = meta["task"], run["records"][arm]
@@ -146,16 +238,25 @@ def row_of(run, arm):
     cells = {key: run["cells"].get((arm, *key)) for key in solved}
     zero = {key: c["levels"]["0"][0] for key, c in cells.items() if c is not None}
     held = sorted(key for key, draw in zero.items() if holds(draw, task, height))
+    held_allowed = sorted(key for key, draw in zero.items() if holds(draw, task, height, overlap=ALLOWED_MM))
 
     row = dict(path=run["path"], task=task, solver=meta["solver"], start=meta["start"], arm=arm,
                method=METHOD[arm], bundle=meta["bundle"], bundle_sha=meta["bundle_sha"][:8],
-               scene=meta["bundle_scene"],
+               scene=meta["bundle_scene"], seed=meta.get("seed"), guesses=run["n_guesses"],
+               tuned={k: v for k, v in meta.get("overrides", {}).items() if k in TUNED},
+               checkpoint=os.path.basename(meta["checkpoint"]) if arm == "learned" and meta.get("checkpoint") else None,
+               machine=meta.get("gpu_name") or meta.get("cpu_model"),
                cells=n_cells, recorded=len(records), targets=n_targets,
                solved=len(solved), solved_share=share(len(solved), n_cells),
                holds=len(held), holds_share=share(len(held), n_cells),
                holds_of_solved=share(len(held), len(solved)),
                works=len(held) * BAR[1] >= n_cells * BAR[0], held=[list(key) for key in held],
+               held_allowed=[list(key) for key in held_allowed],
                targets_solved=len({t for t, _ in solved}), targets_holds=len({t for t, _ in held}))
+    stopped = sum(clock_bound(r) or budget_bound(r) for r in records.values())
+    row["stopped"] = stopped
+    row["stopped_flag"] = stopped * STOPPED_FLAG[1] >= n_cells * STOPPED_FLAG[0]
+    row["correction"] = correction_of(solved.values()) if arm == "learned" else None
     row["targets_solved_share"] = share(row["targets_solved"], n_targets)
     row["targets_holds_share"] = share(row["targets_holds"], n_targets)
     row["holds_ci"] = list(bootstrap_success_ci(
@@ -255,25 +356,31 @@ def compare(pairs):
         theirs, other = same[0]
         a, b = run["meta"], other["meta"]
         differ = [k for k in SAME if a.get(k) != b.get(k)]
-        settings = [{k: v for k, v in m.get("overrides", {}).items() if k not in MAY_DIFFER} for m in (a, b)]
+        settings = [{k: v for k, v in m.get("overrides", {}).items() if k not in MAY_DIFFER + TUNED}
+                    for m in (a, b)]
         if settings[0] != settings[1]:
             differ.append("overrides")
         if differ:
             raise SystemExit(f"{run['path']} and {other['path']} differ in {', '.join(differ)}")
-        mine, held = {tuple(k) for k in row["held"]}, {tuple(k) for k in theirs["held"]}
-        only, other_only = len(mine - held), len(held - mine)
-        p = mcnemar(only, other_only)
+        strict, allowed = (against_criterion(row, theirs, overlap) for overlap in CRITERIA_MM)
+        only, other_only, p = strict["only"], strict["other_only"], strict["p"]
         E, A = run["records"]["learned"], other["records"]["numerical"]
         both = [k for k in E if k in A and E[k].get("feasible") and A[k].get("feasible")]
         enough = len(both) >= MIN_COST_CELLS
         same_machine = all(a.get(k) == b.get(k) for k in ("gpu_name", "cpu_model"))
+        mine_set, theirs_set = settings_difference(a.get("overrides", {}), b.get("overrides", {}))
         out.append(dict(
             row=row["id"], against=theirs["id"], only=only, other_only=other_only, p=p,
             better=None if p >= 0.05 else ("end-effector" if only > other_only else "actuation"),
             shared=len(both), cost=median(E[k].get("cost") for k in both) if enough else None,
             other_cost=median(A[k].get("cost") for k in both) if enough else None,
             wall_s=row["solving"]["wall_s"] if same_machine else None,
-            other_wall_s=theirs["solving"]["wall_s"] if same_machine else None))
+            other_wall_s=theirs["solving"]["wall_s"] if same_machine else None,
+            across_machines=None if same_machine else dict(
+                wall_time=a.get("wall_time"), clock=row["solving"]["clock"], other_clock=theirs["solving"]["clock"]),
+            difference=strict["difference"], interval=strict["interval"], allowed=allowed,
+            settings=dict(end_effector=mine_set, actuation=theirs_set),
+            time_matched=matched_comparison(row, theirs, E, A, same_machine, a.get("wall_time"))))
     return out
 
 
@@ -299,12 +406,72 @@ def versus(a, b, spec):
     return f"{fmt(a, spec)} / {fmt(b, spec)}"
 
 
+def listed(settings):
+    return ", ".join(f"{k}={v}" for k, v in settings.items())
+
+
+def overlap_name(overlap):
+    return "none" if not overlap else f"{overlap:g} mm"
+
+
+def render_criteria(comparisons):
+    """Both criteria with their uncertainty, the settings that differ, and the time-matched shares."""
+    paired = [c for c in comparisons if c["against"] is not None]
+    if not paired:
+        return []
+    lines = []
+    for c in paired:
+        for v in (dict(c, overlap_mm=0.0), c["allowed"]):
+            low, high = v["interval"]
+            lines.append([c["row"], c["against"], overlap_name(v["overlap_mm"]),
+                          f"{v['only']} / {v['other_only']}", f"{v['p']:.2g}", f"{100 * v['difference']:+.1f}",
+                          f"{100 * low:+.1f} to {100 * high:+.1f}"])
+    out = ["", "Holding, end-effector minus actuation space, by allowed overlap (exact McNemar; difference in "
+           "points of all cells; 95% interval from resampling whole targets)",
+           table(["run", "against", "overlap", "only one holds", "p", "difference", "interval"], lines)]
+    for c in paired:
+        s = c["settings"]
+        if s["end_effector"]:
+            out.append(f"  {c['row']} against {c['against']}, settings: end-effector {listed(s['end_effector'])}; "
+                       f"actuation {listed(s['actuation'])}")
+
+    lines, left_out = [], []
+    for c in paired:
+        matched = c["time_matched"]
+        if "left_out" in matched:
+            left_out.append(f"  {c['row']} against {c['against']}: left out, {matched['left_out']}")
+            continue
+        lines += [[c["row"], c["against"], overlap_name(v["overlap_mm"]), pct(v["holds_share"]),
+                   pct(v["other_holds_share"]), fmt(matched["starts_mean"], ".2f")] for v in matched["criteria"]]
+    out += ["", "Time-matched: actuation space restarts from the target's starts inside end-effector space's solve "
+            "time and answers with its first solved one (shares of all cells that hold)"]
+    if lines:
+        out.append(table(["run", "against", "overlap", "end-effector", "actuation matched", "starts (mean)"], lines))
+    return out + left_out
+
+
+def render_correction(rows):
+    lines = []
+    for r in rows:
+        c = r["correction"]
+        if c is not None:
+            lines.append([r["id"], c["cells"], fmt(c["median"], ".4f"), fmt(c["q95"], ".4f"), pct(c["at_bound"])])
+    if not lines:
+        return []
+    return ["", "Correction at the solutions of end-effector space (largest entry per cell, solved cells)",
+            table(["run", "cells", "median", "95%", "at its bound"], lines)]
+
+
 def render(rows, comparisons):
     by_id = {r["id"]: r for r in rows}
     out = ["Runs"]
     for r in rows:
         out.append(f"  {r['id']}: {r['method']} space, {r['task']} {r['solver']} {r['start']} "
                    f"scene={r['scene']} bundle={r['bundle']}-{r['bundle_sha']}  {r['path']}")
+        out.append(f"      seed {'n/a' if r['seed'] is None else r['seed']}, {r['targets']} targets x "
+                   f"{r['guesses']} guesses" + (f"; tuned: {listed(r['tuned'])}" if r["tuned"] else ""))
+        out.append(f"      machine: {r['machine'] or 'n/a'}"
+                   + (f"; flow checkpoint: {r['checkpoint']}" if r["checkpoint"] else ""))
         margins = r["margins"] or {}
         if margins.get("tip_margin"):
             cut = margins.get("cut") or {}
@@ -334,11 +501,15 @@ def render(rows, comparisons):
     for r in rows:
         s = r["solving"]
         why = ", ".join(f"{name} {n}" for name, n in s["reasons"].items()) or "-"
-        lines.append([r["id"], fmt(s["iterations"], ".0f"), fmt(s["wall_s"], ".2f"), s["unsolved"],
-                      s["clock"], s["budget"], why])
+        name = r["id"] + (" *" if r["stopped_flag"] else "")
+        lines.append([name, fmt(s["iterations"], ".0f"), fmt(s["wall_s"], ".2f"), s["unsolved"], s["clock"],
+                      s["budget"], why])
     out += ["", "Solving on the network (iterations and seconds: median over solved cells)",
             table(["run", "iterations", "seconds", "unsolved", "clock stops", "iteration caps", "why unsolved"],
                   lines)]
+    if any(r["stopped_flag"] for r in rows):
+        out.append("  * at least 5% of the row's cells stopped on the clock or an iteration budget: the clock, "
+                   "not the formulation, may decide those cells")
 
     if comparisons:
         lines = []
@@ -354,9 +525,17 @@ def render(rows, comparisons):
                           versus(c["cost"], c["other_cost"], ".3g"), c["shared"],
                           versus(c["wall_s"], c["other_wall_s"], ".2f")])
         out += ["", "End-effector space / actuation space on the same cells (exact McNemar on cells that hold; "
-                "cost on cells both solved; seconds only if run on the same machine type)",
+                "cost on cells both solve on the network (whether or not they hold); seconds are the median over "
+                "solved cells, shown only if run on the same machine type)",
                 table(["run", "against", "holds", "only one holds", "p", "better", "iterations", "cost",
                        "cost cells", "seconds"], lines)]
+        for c in comparisons:
+            m = c.get("across_machines")
+            if m:
+                out.append(f"  {c['row']} against {c['against']}: success under the {fmt(m['wall_time'], 'g')} s clock "
+                           f"is compared across machines; clock-stopped cells: end-effector {m['clock']}, "
+                           f"actuation {m['other_clock']}")
+    out += render_criteria(comparisons) + render_correction(rows)
 
     lines = []
     for r in rows:
@@ -369,7 +548,7 @@ def render(rows, comparisons):
             table(["run", "solved", "holds", "contact", "pos/axis", "rot/height", "unconverged",
                    "no config", *(k.replace("_", "-") for k in PAIR_KINDS)], lines)]
 
-    lines = [[r["id"], "none" if not overlap else f"{overlap:g} mm",
+    lines = [[r["id"], overlap_name(overlap),
               *(pct(r["curve"][f"{overlap:g}"][f"{t:g}"]) for t in CURVE_MM)]
              for r in rows for overlap in OVERLAP_MM]
     out += ["", f"Holds share by allowed overlap (rows) and position tolerance (columns); rotation "
