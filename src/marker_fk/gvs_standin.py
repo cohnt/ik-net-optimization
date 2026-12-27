@@ -140,8 +140,12 @@ def _mount_spheres(spec, reach):
     larger than what is left there would forbid bending the base at all, which says nothing about contact.
     """
     k = 4.0 / 3.0 * spec.design_curvature                 # two rods against one, the hardest bend
-    lowest = [s * (1.0 - (k * s) ** 2 / 6.0) for s in spec.body_arclengths()[:-1]]
-    return max(1, sum(height < r for height, r in zip(lowest[:spec.sublinks_per_segment], reach)))
+    count = 0
+    for s, r in zip(spec.body_arclengths()[:spec.sublinks_per_segment], reach):
+        if s * (1.0 - (k * s) ** 2 / 6.0) >= r:           # the first sphere that clears ends the mount;
+            break                                         # one further up can bend down to the table,
+        count += 1                                        # and that is a collision
+    return max(1, count)
 
 
 def WriteScene(directory, tag, body_margins=None, tip_margin=0.0, minimum_bound=1e-3):
