@@ -114,7 +114,14 @@ Realistic: 0.3 mm marker noise and 0.5% force error (the same command lands 6-8 
 - **The arm's scatter while recording, not the marker noise, sets the typical error** from 3,000 poses up.
 - **Training settings matter where data is scarce**, chosen by validation loss, which a real recording has too. One change
   at a time on the plain network: width 128 at 10,000 poses (typical 5.1 to 3.6 mm, worst 1% 26 to 22), weight decay 0.1 at
-  30,000 (4.0 to 2.0, 14 to 10).
+  30,000 (4.0 to 2.0, 14 to 10). On the chained network, width by weight decay on a grid of nine: **width 512 with weight decay
+  0.3 is best at 1,000, 3,000 and 10,000 poses alike**, and halves the typical error of the default settings at 10,000:
+
+| recorded poses, chained and tuned | typical | worst 1% | single worst | rotation, worst 1% |
+| --- | --- | --- | --- | --- |
+| 1,000 | 8.4 mm | 36 mm | 98 mm | 7.6 deg |
+| 3,000 | 4.5 mm | 18 mm | 43 mm | 3.8 deg |
+| 10,000 (the network the flows are trained on) | 2.2 mm | 8.1 mm | 21 mm | 1.7 deg |
 
 ### Solutions found in actuation space, applied to the arm
 
@@ -131,7 +138,20 @@ perfectly, share of all cells that hold:
 | 100,000 | 97% | 95% | 97% | 97% |
 | 1,000,000 | 98% | 98% | 98% | 98% |
 
-What touches at 10,000 poses: finger and mug (184 cells), the gripper and anything else (119, mostly the palm on the mug,
+**With safety margins in the scene, nearly all of that contact is gone.** The same networks and solver, every sphere and
+the gripper grown by their measured 99% error (the gripper by at most 6 mm, which leaves 3.5 of the mug's 9.5 mm):
+
+| recorded poses | solved | no contact | up to 2 mm | up to 5 mm |
+| --- | --- | --- | --- | --- |
+| 10,000 | 96% | 93.5% | 95.6% | 95.6% |
+| 30,000 | 97% | 97% | 97% | 97% |
+| 100,000 | 95% | 95% | 95% | 95% |
+| 1,000,000 | 97% | 97% | 97% | 97% |
+
+Half the margins do almost as well (91% with no contact at 10,000 poses, 96-98% above). So a coarse network does not need
+an arm that tolerates contact; it needs margins from its own measured error. They cost solve time: these are the slow runs.
+
+What touches at 10,000 poses without margins: finger and mug (184 cells), the gripper and anything else (119, mostly the palm on the mug,
 the rest shelves), arm and shelf (42). 95% of the overlaps are under 4.4 mm.
 
 **Poses: 64-66% are solved, whatever the network, and 96-100% of those hold** with no contact allowed (10 mm, 5 degrees).
@@ -149,7 +169,7 @@ runs; the runs with margins were stopped, that network being replaced). Share of
 
 Its solutions also touch less than IPOPT's (25% of the solved grasps against 60%). The 13 unsolved poses ran out the clock.
 
-**An arm that does not repeat.** Grasps without margins, IPOPT, share of all cells that hold with no contact / up to 5 mm, by the
+**An arm that does not repeat.** Grasps, IPOPT, share of all cells that hold with no contact / up to 5 mm, by the
 typical distance the error moves the fingertip (independent error per rod, 0.1 / 0.25 / 0.5 / 1% of its force):
 
 | recorded poses | 0 mm | 1.6 mm | 3.9 mm | 7.6 mm | 15 mm |
@@ -157,10 +177,13 @@ typical distance the error moves the fingertip (independent error per rod, 0.1 /
 | 10,000 | 39 / 98% | 42 / 96% | 39 / 88% | 29 / 65% | 13 / 31% |
 | 100,000 | 95 / 97% | 78 / 97% | 57 / 94% | 36 / 71% | 16 / 33% |
 | 1,000,000 | 98 / 98% | 83 / 98% | 58 / 95% | 36 / 71% | 16 / 33% |
+| 10,000, full margins | 94 / 96% | 92 / 95% | 83 / 91% | 60 / 74% | 28 / 37% |
+| 100,000, full margins | 95 / 95% | 95 / 95% | 92 / 95% | 66 / 79% | 29 / 40% |
 | 1,000,000, full margins | 97 / 97% | 97 / 97% | 88 / 96% | 59 / 79% | 25 / 39% |
 
-Real soft arms repeat to 0.3-1% of their length (below), 2-8 mm here: inside this table's steep part. If contacts of
-5 mm are harmless, 10,000 poses do nearly as well as a million, and the arm's repeatability decides, not the network.
+Real soft arms repeat to 0.3-1% of their length (below), 2-8 mm here: inside this table's steep part. With margins, 10,000
+poses do nearly as well as a million at every column, so the arm's repeatability decides, not the network: near 4 mm most
+grasps still hold, near 8 mm a quarter to two fifths fail.
 
 ## Measured while planning (2026-12-27)
 
