@@ -10,7 +10,7 @@ directives:
 # offset to be constant, which holds only at the origin.
   - add_model:
       name: gvs_pushrod9_o1_mfk
-      file: package://combining_kinematics/models/marker_fk/chain10000/arm_plain.sdf
+      file: package://combining_kinematics/models/marker_fk/chain10k/arm_margin50.sdf
 
   - add_weld:
       parent: world

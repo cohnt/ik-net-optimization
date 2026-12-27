@@ -10,7 +10,7 @@ directives:
 # offset to be constant, which holds only at the origin.
   - add_model:
       name: gvs_pushrod9_o1_mfk
-      file: package://combining_kinematics/models/marker_fk/chain10000/arm_margin100.sdf
+      file: package://combining_kinematics/models/marker_fk/chain10k/arm_margin100.sdf
 
   - add_weld:
       parent: world
@@ -127,7 +127,6 @@ directives:
       members:
         - gvs_pushrod9_o1_mfk::seg0_sub0
         - gvs_pushrod9_o1_mfk::seg0_sub1
-        - gvs_pushrod9_o1_mfk::seg0_sub2
         - table::table_body
         - table2::table_body
       ignored_collision_filter_groups: [arm_base_and_tables]

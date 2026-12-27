@@ -150,10 +150,14 @@ def test_scene_margin_rules():
             for body in (None, margins):
                 record, radii, mount = _scene(directory, "padded", body_margins=body, tip_margin=tip_margin)
                 asked = np.zeros_like(physical) if body is None else body
-                growth = radii - physical
-                assert growth.min() > -1e-9, growth.min()
-                assert (growth + record["collision_bound"] - asked).min() > -1e-9
-                assert record["mount_spheres"] == 3 and mount == ["seg0_sub0", "seg0_sub1", "seg0_sub2"], (
+                growth, bound = radii - physical, record["collision_bound"]
+                ## The third sphere has under 2 mm left over the table in the hardest bend: no room for a margin. It keeps
+                ## the plain scene's 1 mm and stays checked; only the exact arm's own mount is filtered.
+                assert record["spheres_without_margin"] == [2], record
+                rest = np.setdiff1d(np.arange(len(growth)), record["spheres_without_margin"])
+                assert growth[rest].min() > -1e-9 and (growth + bound - asked)[rest].min() > -1e-9
+                assert np.abs((growth + bound)[record["spheres_without_margin"]] - 0.001).max(initial=0.0) < 1e-9
+                assert record["mount_spheres"] == spec.sublinks_below_table() and mount == ["seg0_sub0", "seg0_sub1"], (
                     record["mount_spheres"], mount)
         for bad in (dict(tip_margin=0.0095), dict(body_margins=np.full(physical.shape, 0.02))):
             try:
@@ -161,8 +165,48 @@ def test_scene_margin_rules():
             except ValueError:
                 continue
             raise AssertionError(f"{bad} must be refused: no grasp, or no base bend, could satisfy it")
-        print("PASS scenes: exact radii without margins; with them no sphere shrinks, every margin is met, "
-              "3 spheres are the mount, and margins no solution could keep are refused")
+        print("PASS scenes: exact radii without margins; with them every margin is met but the third sphere's, which "
+              "keeps the plain scene's clearance; the mount never grows; margins no solution could keep are refused")
+
+    _in_scene_directory(check)
+
+
+def test_margins_only_ever_forbid():
+    """What a scene with margins accepts, the plain scene accepts: 600 poses of the arm, all pairs each scene looks at.
+    It once filtered the third sphere against the table, which 5% of random actuations press into it."""
+    from src.gvs_arm.model import PlantSlotMap
+    from src.utils import BuildEnv
+    recorder, arm = Describe("plates_rings"), Describe("plates")
+    out = Simulator(recorder)(np.random.default_rng(3).uniform(-1.0, 1.0, size=(600, arm.num_inputs)))
+    markers = SelectMarkers(out["markers"], recorder, arm)[:, :arm.num_body_markers]
+    truth = (out["tip_position"], out["tip_rotation"], markers)
+    poses = ShapeLayer(arm)(*(torch.from_numpy(np.array(v)) for v in truth)).numpy()
+    margins = np.random.default_rng(1).uniform(0.0, 0.012, size=len(arm.body_names))
+
+    def closest(directory, record):
+        """The smallest signed distance of every pose, over the pairs this scene looks at."""
+        diagram = BuildEnv(meshcat=None, directives_file=os.path.join(directory, record["scene"]))
+        plant, graph = diagram.GetSubsystemByName("plant"), diagram.GetSubsystemByName("scene_graph")
+        context = diagram.CreateDefaultContext()
+        plant_context, graph_context = plant.GetMyContextFromRoot(context), graph.GetMyContextFromRoot(context)
+        picks, smallest = PlantSlotMap(plant, GetSpec(SOURCE)), []
+        for pose in poses:
+            plant.SetPositions(plant_context, pose[picks])
+            pairs = graph.get_query_output_port().Eval(graph_context).ComputeSignedDistancePairwiseClosestPoints(0.05)
+            smallest.append(min((p.distance for p in pairs), default=np.inf))
+        return np.array(smallest)
+
+    def check(directory):
+        plain = WriteScene(directory, "plain")
+        refused = closest(directory, plain) < plain["collision_bound"]
+        assert refused.sum() >= 30, f"only {refused.sum()} poses to tell the scenes apart"
+        for tag, kw in (("gripper", dict(tip_margin=0.006)), ("both", dict(tip_margin=0.005, body_margins=margins))):
+            record = WriteScene(directory, tag, **kw)
+            accepted = closest(directory, record) >= record["collision_bound"]
+            assert accepted.sum() >= 50, f"{tag}: only {accepted.sum()} poses accepted"
+            assert not (accepted & refused).any(), (tag, np.flatnonzero(accepted & refused)[:5])
+        print(f"PASS margins only ever forbid: of 600 poses the plain scene refuses {refused.sum()}, and no scene with "
+              f"margins accepts any of them")
 
     _in_scene_directory(check)
 
@@ -307,7 +351,7 @@ def test_make_data_end_to_end():
 if __name__ == "__main__":
     _tiers.run({"fast": [
         test_recording_agrees_with_the_exact_model, test_arcs_describe_the_stand_in,
-        test_drake_agrees_with_the_shape_layer, test_scene_margin_rules,
+        test_drake_agrees_with_the_shape_layer, test_scene_margin_rules, test_margins_only_ever_forbid,
         test_gripper_corners_enclose_the_gripper, test_adopting_a_fit_writes_solvable_scenes,
         test_workers_draw_different_data,
         test_make_data_end_to_end]})

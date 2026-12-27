@@ -65,7 +65,8 @@ def main():
     print(f"{bundle.directory}: {bundle.info['adopted_from']}, sha {bundle.sha[:8]}")
     for name, s in bundle.info["scenes"].items():
         line = (f"  {name}: clearance {1e3 * s['collision_bound']:.1f} mm, largest sphere margin "
-                f"{1e3 * max(s['body_margins']):.1f} mm, {s['mount_spheres']} mount spheres")
+                f"{1e3 * max(s['body_margins']):.1f} mm, {s['mount_spheres']} mount spheres, "
+                f"no margin on spheres {s['spheres_without_margin']}")
         if s.get("cut") and (s["cut"]["tip"] > 0 or s["cut"]["spheres"]):
             line += (f"; CUT: gripper asked {1e3 * s['asked']['tip']:.1f} mm, "
                      f"{s['cut']['spheres']} spheres over {1e3 * MAX_BODY_MARGIN:.0f} mm "
