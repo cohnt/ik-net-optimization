@@ -6,6 +6,9 @@
 #   bash cluster/engaging/submit.sh plumb                 GPU plumbing check + cache warm-up (1 GPU)
 #   bash cluster/engaging/submit.sh plumbcpu              the same without the GPU block, on mit_quicktest (CPU, 15 min)
 #   bash cluster/engaging/submit.sh bench <manifest>      a manifest of benchmark items, one array task per GPU
+#   FLOW_BUNDLE=.. FLOW_RUN=.. bash cluster/engaging/submit.sh flow    train one flow of a marker-based forward model on
+#                                                         one GPU (flow_job.sh lists the FLOW_* variables; AFTER=<job id>
+#                                                         queues the next leg of a run longer than the partition allows)
 #   bash cluster/engaging/submit.sh survey                read-only: GPU nodes per type, what is queued (mine)
 #
 # ============================ STANDING REMINDER ============================
@@ -77,7 +80,7 @@ record-sif)
     [ -n "$SHA" ] || die "build.DONE does not read 'OK <sha256>' (got: $(printf '%s' "$OUT" | head -c 200))"
     mkdir -p "$SDIR"; echo "$SHA" > "$SDIR/engaging-sif.sha256"
     echo "anchored image sha256 $SHA in $SDIR/engaging-sif.sha256"; exit 0 ;;
-build|plumb|plumbcpu|bench) ;;
+build|plumb|plumbcpu|bench|flow) ;;
 *) die "unknown subcommand '$KIND'" ;;
 esac
 
@@ -102,7 +105,7 @@ plumbcpu)
     ## No GPU: validates the image, the bind/home mounts, the staged tree inside the container and warms the caches.
     WALL=00:15:00; GPU_NAME=""; JOB=lik_plumbcpu; SB=(-p mit_quicktest -c 4 --mem=16G -t "$WALL"); NEEDIMG=1
     SCRIPT=plumb_job.sh; ARRAY=() ;;
-plumb|bench)
+plumb|bench|flow)
     case "$PARTITION" in
         mit_normal_gpu)  CAP=2; DEFWALL=06:00:00; REQ=() ;;
         mit_preemptable) CAP=4; DEFWALL=48:00:00; REQ=(--requeue) ;;
@@ -112,9 +115,9 @@ plumb|bench)
     ## exercise a real mit_preemptable preemption, whose signal/grace timing only a campaign task there shows).
     [ "${REQUEUE:-0}" != 1 ] || [ "$PARTITION" = mit_preemptable ] || REQ=(--requeue)
     WALL="${WALL:-$DEFWALL}"; NTASKS="${NTASKS:-$CAP}"
-    [ "$KIND" = plumb ] && NTASKS=1
+    [ "$KIND" = bench ] || NTASKS=1
     [ "$NTASKS" -le "$CAP" ] || die "NTASKS=$NTASKS exceeds $PARTITION's per-user GPU limit $CAP (one solve per GPU)"
-    if [ "$ANY_CPU" != 1 ]; then
+    if [ "$ANY_CPU" != 1 ] && [ "$KIND" != flow ]; then
         [ -n "$NODES" ] && [ -n "$CPU_MODEL" ] || die "pin the CPU: NODES=... and CPU_MODEL='...' (or ANY_CPU=1 for a smoke test, never a campaign)"
     fi
     CONSTRAINT=""; [ -z "$NODES" ] || CONSTRAINT=$(expand_nodes "$NODES") || exit 4
@@ -122,6 +125,14 @@ plumb|bench)
     [ -z "$CONSTRAINT" ] || SB+=(--constraint="$CONSTRAINT")
     NEEDIMG=1
     if [ "$KIND" = plumb ]; then JOB=lik_plumb; SCRIPT=plumb_job.sh; ARRAY=()
+    elif [ "$KIND" = flow ]; then
+        [ -n "${FLOW_BUNDLE:-}" ] && [ -n "${FLOW_RUN:-}" ] || die "flow needs FLOW_BUNDLE (a name under models/marker_fk) and FLOW_RUN"
+        JOB="lik_flow_$FLOW_RUN"; SCRIPT=flow_job.sh; ARRAY=()
+        eg_run "test -f ~/$CROOT/repo/models/marker_fk/$FLOW_BUNDLE/fk.npz" || die "$FLOW_BUNDLE's weights are not in the staged tree of $COMMIT"
+        ## Two jobs on one run would race its checkpoints; a leg that waits for the last one (AFTER) cannot.
+        LIVE=$(eg_run "squeue --me -h -n $JOB -o %i") || die "cannot read the queue"
+        if [ -n "${AFTER:-}" ]; then SB+=(--dependency="afterany:$AFTER")
+        elif [ -n "$LIVE" ]; then die "job $(echo $LIVE) already trains $FLOW_RUN; AFTER=<its last leg> queues another"; fi
     else
         MANIFEST="${2:?usage: submit.sh bench <manifest path relative to the repo, e.g. cluster/engaging/manifest_engaging_smoke.txt>}"
         [ -f "$EG_REPO/$MANIFEST" ] || die "no such local manifest: $MANIFEST"
@@ -145,6 +156,12 @@ ENV=(LIK_CROOT="$CROOT" EXPECT_MANIFEST_SHA="$EXPECT_MANIFEST_SHA" ITEM_TIMEOUT=
     ENV+=(EXPECT_SIF_SHA="$(cat "$SDIR/engaging-sif.sha256")"); }
 [ "$KIND" != bench ] || ENV+=(MANIFEST="$MANIFEST")
 [ "$KIND" != plumbcpu ] || ENV+=(PLUMB_CPU=1)
+if [ "$KIND" = flow ]; then
+    FLOW_SOURCE="${FLOW_SOURCE:-network}"; FLOW_BATCH="${FLOW_BATCH:-2048}"
+    for v in FLOW_BUNDLE FLOW_SOURCE FLOW_RUN FLOW_BATCH FLOW_ROWS FLOW_DATA FLOW_ARGS FLOW_STEP; do
+        [ -z "${!v:-}" ] || ENV+=("$v=${!v}")
+    done
+fi
 [ -z "${DRAKE_TARBALL:-}" ] || ENV+=(DRAKE_TARBALL="$DRAKE_TARBALL")
 ENVSTR=$(printf '%q ' "${ENV[@]}")
 

@@ -47,7 +47,7 @@ eg_run() { echo "eg_run $*" >> "$S/calls.log"; bash -c "$*"; }
 eg_rsync() { local a args=(); for a in "$@"; do [[ "$a" == "$EG_DEST":* ]] && a="$HOME/${a#*:}"; args+=("$a"); done
              echo "rsync ${args[*]}" >> "$S/calls.log"; rsync "${args[@]}"; }
 '''
-SBATCH_STUB = '#!/bin/bash\necho "sbatch $* | LIK_CROOT=${LIK_CROOT:-} MANIFEST=${MANIFEST:-} EXPECT_MANIFEST_SHA=${EXPECT_MANIFEST_SHA:-UNSET} EXPECT_SIF_SHA=${EXPECT_SIF_SHA:-UNSET} LIK_EXPECT_GPU=${LIK_EXPECT_GPU:-} LIK_EXPECT_CPU=${LIK_EXPECT_CPU:-} ITEM_TIMEOUT=${ITEM_TIMEOUT:-}" >> "$S/sbatch.log"\necho 4242\n'
+SBATCH_STUB = '#!/bin/bash\necho "sbatch $* | LIK_CROOT=${LIK_CROOT:-} MANIFEST=${MANIFEST:-} EXPECT_MANIFEST_SHA=${EXPECT_MANIFEST_SHA:-UNSET} EXPECT_SIF_SHA=${EXPECT_SIF_SHA:-UNSET} LIK_EXPECT_GPU=${LIK_EXPECT_GPU:-} LIK_EXPECT_CPU=${LIK_EXPECT_CPU:-} ITEM_TIMEOUT=${ITEM_TIMEOUT:-} FLOW=${FLOW_BUNDLE:-}/${FLOW_SOURCE:-}/${FLOW_RUN:-}/${FLOW_BATCH:-}/${FLOW_ARGS:-}" >> "$S/sbatch.log"\necho 4242\n'
 
 
 class Fx:
@@ -101,7 +101,7 @@ def t_syntax_and_pin():
         if f.endswith(".sh"):
             r = subprocess.run(["bash", "-n", os.path.join(REPO, "cluster", "engaging", f)], capture_output=True, text=True)
             check(r.returncode == 0, f"bash -n {f}", r.stderr)
-    for f in ("build_image_job.sh", "plumb_job.sh", "bench_job.sh"):
+    for f in ("build_image_job.sh", "plumb_job.sh", "bench_job.sh", "flow_job.sh"):
         t = open(os.path.join(REPO, "cluster", "engaging", f)).read()
         check('*) LIK_CROOT="$HOME/$LIK_CROOT" ;; esac' in t and t.index("LIK_CROOT=\"$HOME") < t.index("job_lib.sh\" ||"),
               f"{f} makes the (cluster-home-relative) LIK_CROOT absolute before sourcing job_lib.sh (first real submit died on this)")
@@ -199,6 +199,30 @@ def t_stage_and_submit():
         r = fx.script("submit.sh", "plumb", extra={"ANY_CPU": "1", "REQUEUE": "1"})
         log = open(sb).read()
         check("-p mit_normal_gpu" in log and "--requeue" in log, "REQUEUE=1 adds --requeue on mit_normal_gpu (manual requeue test)", log + r.stderr)
+        # ---- flow: one training on one GPU, any CPU; two jobs never race one run's checkpoints
+        sq = os.path.join(fx.root, "bin", "squeue")
+        open(sq, "w").write('#!/bin/bash\n[ -z "${SQ_LIVE:-}" ] || echo "$SQ_LIVE"\n')
+        os.chmod(sq, 0o755)
+        flow = {"FLOW_BUNDLE": "n1", "FLOW_RUN": "b1_n6", "GPU": "h200", "FLOW_ARGS": "--max_steps=9 --nb_nodes=6"}
+        os.remove(sb)
+        r = fx.script("submit.sh", "flow", extra=flow)
+        check(r.returncode == 4 and "weights are not in the staged tree" in r.stderr and not os.path.exists(sb),
+              "flow: a model whose weights were not staged is refused", r.stdout + r.stderr)
+        os.makedirs(croot + "/repo/models/marker_fk/n1")
+        open(croot + "/repo/models/marker_fk/n1/fk.npz", "w").write("weights")
+        r = fx.script("submit.sh", "flow", extra=flow)
+        log = open(sb).read()
+        check(r.returncode == 0 and "-p mit_normal_gpu -G h200:1" in log and "--array" not in log and "--dependency" not in log
+              and "-J lik_flow_b1_n6" in log and "flow_job.sh" in log and "FLOW=n1/network/b1_n6/2048/--max_steps=9 --nb_nodes=6" in log,
+              "flow: one GPU of the type asked for, no array, no CPU pin needed; the run's settings reach the job whole", log + r.stderr)
+        os.remove(sb)
+        r = fx.script("submit.sh", "flow", extra=dict(flow, SQ_LIVE="77"))
+        check(r.returncode == 4 and "job 77 already trains b1_n6" in r.stderr and not os.path.exists(sb),
+              "flow: a second job on a run that is still queued or running is refused", r.stderr)
+        r = fx.script("submit.sh", "flow", extra=dict(flow, SQ_LIVE="77", AFTER="77", PARTITION="mit_preemptable"))
+        log = open(sb).read()
+        check(r.returncode == 0 and "--dependency=afterany:77" in log and "--requeue" in log,
+              "flow: AFTER queues the next leg behind the last one", log + r.stderr)
         # ---- a tampered tree is STOP before any submit
         open(croot + "/repo/cluster/engaging/py_in_image.sh", "a").write("\necho owned\n")
         os.remove(sb)
@@ -273,7 +297,7 @@ def t_hardware_pin():
 
 
 STUBS = {
-    "apptainer": '#!/bin/bash\necho "apptainer $*" >> "$S/apptainer.log"\nif [ "$1" = build ]; then\n  args=("$@"); out="${args[$(( $# - 2 ))]}"; echo sif > "$out"\nfi\nexit 0\n',
+    "apptainer": '#!/bin/bash\necho "apptainer $*" >> "$S/apptainer.log"\n[ -z "${APT_OUT:-}" ] || echo "$APT_OUT"\nif [ "$1" = build ]; then\n  args=("$@"); out="${args[$(( $# - 2 ))]}"; echo sif > "$out"\nfi\nexit 0\n',
     "nvidia-smi": "#!/bin/bash\n[ \"$1\" = -L ] && echo 'GPU 0: NVIDIA L40S' || echo 'NVIDIA L40S'\n",
     "squeue": "#!/bin/bash\necho \"squeue $*\" >> \"$S/squeue.log\"\n[[ \"$*\" == *%L* ]] && echo \"${SQ_OUT-00:59:00}\"\nexit 0\n",
     "scontrol": "#!/bin/bash\necho scontrol \"$@\"\n",
@@ -340,6 +364,26 @@ def t_job_dryrun():
                       "dry run: the item ran through the worker and is .done")
                 own = open(os.path.join(croot, "state", "manifest_engaging_smoke", "eg_SMOKE_panda_mug_ipopt.claim", "owner")).read()
                 check(own.split()[2:] == ["900"], "dry run: the new claim carries job id 900 as field 3", own)
+        # flow_job.sh: dataset, training on one GPU with resume, export of the asked step, sentinel; a later start does nothing
+        fenv = dict(env, FLOW_BUNDLE="n1", FLOW_SOURCE="network", FLOW_RUN="b1_n6", FLOW_BATCH="2048", FLOW_STEP="9",
+                    FLOW_ARGS="--max_steps=9 --nb_nodes=6", APT_OUT="noise on import\nrobot_n1")
+        cmd, run_dir = f"bash {croot}/repo/cluster/engaging/flow_job.sh", os.path.join(croot, "results", "train", "b1_n6")
+        r = fx.sh(cmd, fenv, cwd=croot)
+        alog = open(os.path.join(fx.S, "apptainer.log")).read()
+        check(r.returncode == 0 and open(os.path.join(run_dir, "DONE")).read().startswith("OK "),
+              "dry run: flow_job.sh reaches its end and writes the run's sentinel", r.stdout[-600:] + r.stderr[-900:])
+        for want, why in ((f"build_flow_dataset.py --bundle {croot}/repo/models/marker_fk/n1 --source network --training-set-size 25000000", "draws the full dataset"),
+                          (f"train_ddp --robot_name=robot_n1 --run_dir={run_dir} --ckpt_path=auto --num_nodes=1 --gpus_per_node=1 --batch_size=2048 --disable_wandb --max_steps=9 --nb_nodes=6",
+                           "trains the named robot on one GPU, resuming from the run's own checkpoints"),
+                          (f"checkpoints/ikflow-checkpoint-step=9.ckpt {run_dir}/export/robot_n1__n6__step9.pkl --robot_name=robot_n1", "exports the asked step"),
+                          (f"convert_pkl_to_npz.py {run_dir}/export/robot_n1__n6__step9.pkl", "and converts it to npz")):
+            check(want in alog, "dry run: flow_job.sh " + why, alog[-1500:])
+        r = fx.sh(cmd, fenv, cwd=croot)
+        check(r.returncode == 0 and "already trained" in r.stdout and open(os.path.join(fx.S, "apptainer.log")).read() == alog,
+              "dry run: a leg that starts after the run is done does nothing", r.stdout[-400:] + r.stderr[-400:])
+        r = fx.sh(cmd, dict(fenv, FLOW_RUN="b2_n6", APT_OUT=""), cwd=croot)
+        check(r.returncode == 2 and "does not register" in r.stderr and not os.path.exists(os.path.join(croot, "results", "train", "b2_n6", "DONE")),
+              "dry run: a model that does not register stops the job before any training", r.stderr[-400:])
     finally:
         fx.close()
 
