@@ -5,9 +5,9 @@
 # the learning-rate schedule and the samples seen are the same. Nothing here is timed against another cluster.
 #
 # The dataset is drawn afresh at every start into the job's own /tmp: it is seeded, takes a minute or two on a GPU, and
-# stays off the shared disks. Checkpoints are kept under $LIK_CROOT/results/train/$FLOW_RUN, so a preempted, requeued
-# or resubmitted job goes on from last.ckpt (--ckpt_path=auto). Two jobs on one FLOW_RUN would race its checkpoints:
-# submit.sh refuses the second.
+# stays off the shared disks. Checkpoints (300 MB each) are kept on scratch, ~/orcd/scratch/lik-engaging/train/$FLOW_RUN,
+# so a preempted, requeued or resubmitted job goes on from last.ckpt (--ckpt_path=auto). Two jobs on one FLOW_RUN would
+# race its checkpoints: submit.sh refuses the second.
 #
 # Env (set by submit.sh): LIK_CROOT EXPECT_MANIFEST_SHA EXPECT_SIF_SHA LIK_EXPECT_GPU, and
 #   FLOW_BUNDLE  a name under models/marker_fk        FLOW_SOURCE  network | recording
@@ -20,7 +20,10 @@ eg_job_init
 : "${FLOW_BUNDLE:?}" "${FLOW_SOURCE:?}" "${FLOW_RUN:?}" "${FLOW_BATCH:?}"
 PY="$REPO/cluster/engaging/py_in_image.sh"
 BUNDLE="$REPO/models/marker_fk/$FLOW_BUNDLE"
-RUN_DIR="$LIK_CROOT/results/train/$FLOW_RUN"
+## Scratch is a symlink out of home, so the image needs its real path bound beside the tree's.
+SCRATCH="$(readlink -f "$HOME/orcd/scratch")"
+[ -d "$SCRATCH" ] || { echo "no scratch at ~/orcd/scratch" >&2; exit 2; }
+RUN_DIR="$SCRATCH/lik-engaging/train/$FLOW_RUN"; export LIK_BIND="$LIK_BIND,$SCRATCH"
 case "$FLOW_SOURCE" in
     network)   DRAW=(--training-set-size "${FLOW_ROWS:-25000000}") ;;
     recording) DRAW=(--data "$HOME/${FLOW_DATA:?FLOW_DATA unset}") ;;
