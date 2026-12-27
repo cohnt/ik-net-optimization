@@ -1,0 +1,189 @@
+"""The simulated stand-in for the real soft arm: the GVS push-rod arm, seen through motion capture.
+
+THE ONLY MODULE IN THIS PACKAGE THAT KNOWS WHAT THE ARM IS. The real arm is not built and may be a
+different kind entirely; this one was picked because the repo already simulates it from actuation to
+shape. It plays the real arm in three places and nowhere else: making the recordings, drawing the
+benchmark's targets, and checking what a solution would do on the arm afterwards. The forward network,
+the shape layer and the optimizer never touch the exact model, and JAX is imported only when a
+`Simulator` is built, so a solve does not need it.
+
+    Describe(layout)   the stand-in as an `ArmDescription`: "plates" (three markers on a plate at each
+                       segment end) or "plates_rings" (plus a ring of three on the body mid-segment)
+    Simulator(arm)     normalized actuation -> marker positions, end-effector pose, true sphere centres
+    WriteScene(...)    the Drake model and scene a bundle is solved in, with per-sphere margins
+
+Placeholders, not measurements of anything: markers 40 mm from the backbone on a plate and 5 mm proud of
+the body on a ring; plates and markers have no collision geometry.
+"""
+
+import math
+import os
+
+import numpy as np
+
+from src.gvs_arm.generate_scenes import _ARM_URI, RenderScene
+from src.gvs_arm.generate_sdf import RenderSdf
+from src.gvs_arm.params import GetSpec
+from src.marker_fk.layout import ArmDescription, MarkerGroup
+
+SOURCE = "gvs_pushrod9_o1"                 # the exact arm, its scene and its benchmark grid
+ROBOT = "gvs_pushrod9_o1_mfk"              # the same arm as its marker-based forward model sees it
+LAYOUTS = ("plates", "plates_rings")
+PLATE_RADIUS = 0.040
+RING_STANDOFF = 0.005
+AZIMUTHS = (0.0, 2.0 * math.pi / 3.0, 4.0 * math.pi / 3.0)
+#: The gripper's fingertip frame sits this far along the end-effector's z axis.
+FINGERTIP = 0.100
+
+
+def _group(name, arclength, radius):
+    return MarkerGroup(name, float(arclength),
+                       tuple((radius * math.cos(a), radius * math.sin(a), 0.0) for a in AZIMUTHS))
+
+
+def Describe(layout="plates") -> ArmDescription:
+    if layout not in LAYOUTS:
+        raise ValueError(f"unknown marker layout {layout!r}; expected one of {LAYOUTS}")
+    spec = GetSpec(SOURCE)
+    groups = []
+    for i in range(spec.num_segments):
+        middle, end = (i + 0.5) * spec.segment_length, (i + 1) * spec.segment_length
+        if layout == "plates_rings":
+            groups.append(_group(f"ring{i + 1}", middle, spec.radius_at(middle) + RING_STANDOFF))
+        last = i == spec.num_segments - 1
+        groups.append(_group("tip" if last else f"plate{i + 1}", spec.total_length if last else end,
+                             PLATE_RADIUS))
+    return ArmDescription(
+        name=ROBOT, num_inputs=spec.ninputs, length=spec.total_length, groups=tuple(groups),
+        body_names=spec.body_names(), body_arclengths=spec.body_arclengths(),
+        tip_frame_name=spec.tip_frame_name, tip_frame_pitch=math.pi / 2)
+
+
+def SelectMarkers(markers, recorded: ArmDescription, wanted: ArmDescription):
+    """The columns of `markers [N, M, 3]`, recorded with one layout, that another layout would see."""
+    start, columns = {}, 0
+    for g in recorded.groups:
+        start[g.name] = columns
+        columns += len(g.offsets)
+    by_name = {g.name: g for g in recorded.groups}
+    picks = []
+    for g in wanted.groups:
+        if by_name.get(g.name) != g:
+            raise ValueError(f"the recording has no marker group identical to {g.name!r}")
+        picks += range(start[g.name], start[g.name] + len(g.offsets))
+    return markers[:, picks]
+
+
+class Simulator:
+    """The exact model, batched: what motion capture would record, and the truth it would not.
+
+    `__call__(cfgs [B, n])` returns numpy arrays: `markers [B, M, 3]` (every group, base to tip),
+    `tip_position [B, 3]`, `tip_rotation [B, 3, 3]`, `centres [B, num_bodies, 3]` (the true collision
+    sphere centres) and `ok [B]` (equilibrium found and the arm not through itself).
+    """
+
+    def __init__(self, arm):
+        import jax
+        import jax.numpy as jnp
+        from src.gvs_arm.model import _R_TIP, GetModel
+
+        self.arm, self.model = arm, GetModel(GetSpec(SOURCE))
+        group_of, offsets = [], []
+        for g, group in enumerate(arm.groups):
+            group_of += [g] * len(group.offsets)
+            offsets += list(group.offsets)
+        group_of, offsets = jnp.asarray(group_of), jnp.asarray(offsets, dtype=jnp.float64)
+        count = len(arm.groups)
+        stations = jnp.asarray([g.arclength for g in arm.groups] + list(arm.body_arclengths))
+        model = self.model
+
+        def one(cfg):
+            backbone, converged, _ = model._solve(cfg)
+            frames = model.robot.forward_kinematics_abscissa_batched(backbone, stations)
+            positions = frames[:, :3, 3]
+            rotations = frames[:count, :3, :3] @ _R_TIP          # z along the backbone
+            markers = positions[group_of] + jnp.einsum("kab,kb->ka", rotations[group_of], offsets)
+            return markers, positions[count - 1], rotations[count - 1], positions[count:], converged
+
+        self._batch = jax.jit(jax.vmap(one))
+
+    def __call__(self, cfgs):
+        import jax.numpy as jnp
+        cfgs = np.asarray(cfgs, dtype=float)
+        markers, position, rotation, centres, converged = (
+            np.asarray(v) for v in self._batch(jnp.asarray(cfgs)))
+        ok = converged & ~self.model.CollidesFromCentres(centres)
+        return dict(markers=markers, tip_position=position, tip_rotation=rotation, centres=centres, ok=ok)
+
+
+class _Padded:
+    """The stand-in's spec with other sphere radii, for the existing SDF and scene generators."""
+
+    def __init__(self, spec, name, radii, mount_spheres):
+        self._spec, self.name, self._radii, self._mount = spec, name, tuple(radii), int(mount_spheres)
+
+    def __getattr__(self, attribute):
+        return getattr(self._spec, attribute)
+
+    def body_radii(self):
+        return self._radii
+
+    def sublinks_below_table(self):
+        return self._mount
+
+
+def _mount_spheres(spec, reach):
+    """How many spheres next to the base cannot keep `reach` clear of the mounting table.
+
+    The arm stands on the table, so its first spheres are part of the mount and are filtered against it.
+    A sphere at arc length s is lowest when the base bends hardest, by about `(k s)^2 / 6` of s; a margin
+    larger than what is left there would forbid bending the base at all, which says nothing about contact.
+    """
+    k = 4.0 / 3.0 * spec.design_curvature                 # two rods against one, the hardest bend
+    lowest = [s * (1.0 - (k * s) ** 2 / 6.0) for s in spec.body_arclengths()[:-1]]
+    return max(1, sum(height < r for height, r in zip(lowest[:spec.sublinks_per_segment], reach)))
+
+
+def WriteScene(directory, tag, body_margins=None, tip_margin=0.0, minimum_bound=1e-3):
+    """Write `arm_<tag>.sdf` and `scene_<tag>.yaml` into a bundle directory under the repo's `models/`.
+
+    `body_margins [num_bodies]` and `tip_margin` are distances (metres) to keep clear of everything:
+    each sphere its own, the gripper `tip_margin`. Drake has ONE clearance bound for all pairs, so the
+    bound carries the gripper's margin and a sphere that needs more grows by the difference. No sphere
+    ever shrinks: one that needs less keeps the gripper's margin. Without margins this is the exact arm's
+    own geometry. Returns the scene's record: its file, the `collision_bound` to solve it with, and how
+    many base spheres count as the mount.
+    """
+    from src.utils import RepoDir
+
+    spec = GetSpec(SOURCE)
+    physical = np.asarray(spec.body_radii())
+    margins = np.zeros_like(physical) if body_margins is None else np.asarray(body_margins, dtype=float)
+    if margins.shape != physical.shape or (margins < 0).any() or tip_margin < 0:
+        raise ValueError(f"need {physical.shape[0]} non-negative body margins and a non-negative tip margin")
+    bound = max(minimum_bound, float(tip_margin))
+    keep = np.maximum(margins, bound)
+    padded = tip_margin > 0 or margins.any()
+    mount = _mount_spheres(spec, physical + keep) if padded else spec.sublinks_below_table()
+    view = _Padded(spec, ROBOT, physical + (keep - bound), mount)
+
+    directory = os.path.abspath(directory)
+    relative = os.path.relpath(directory, RepoDir())
+    if not relative.startswith("models" + os.sep):
+        raise ValueError(f"{directory} is not under the repo's models/, where scenes look for the arm")
+    os.makedirs(directory, exist_ok=True)
+    sdf, scene = f"arm_{tag}.sdf", f"scene_{tag}.yaml"
+    source = "src/marker_fk/gvs_standin.py"
+    text = RenderSdf(view)
+    head = "GENERATED by src/gvs_arm/generate_sdf.py from src/gvs_arm/params.py."
+    assert text.count(head) == 1
+    with open(os.path.join(directory, sdf), "w") as f:
+        f.write(text.replace(head, f"GENERATED by {source} (WriteScene)."))
+    text = RenderScene(view)
+    uri, head = _ARM_URI.format(name=ROBOT), "GENERATED by src/gvs_arm/generate_scenes.py from src/gvs_arm/params.py."
+    assert text.count(uri) == 1 and text.count(head) == 1
+    with open(os.path.join(directory, scene), "w") as f:
+        f.write(text.replace(uri, f"package://combining_kinematics/{relative.replace(os.sep, '/')}/{sdf}")
+                .replace(head, f"GENERATED by {source} (WriteScene)."))
+    return dict(scene=scene, collision_bound=bound, mount_spheres=mount,
+                body_margins=[float(v) for v in margins], tip_margin=float(tip_margin))
