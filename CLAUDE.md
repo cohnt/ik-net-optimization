@@ -422,8 +422,8 @@ origin**; welding the gripper reorders Drake's bodies (read slots from the plant
 (`SoftArmRobot` shim). **Quote the standalone in-distribution pole screen, never the in-training one.**
 Do not build datasets for several robots concurrently. Chart ladder flat (no runaway population); the
 DOF ladder measures the baseline. **Learned FK** is closed for the paper
-on both soft arms (Thomas, 2026-09-30: it cannot change who wins; an expensive forward model keeps the
-comparison fair). **REOPENED 2026-12-27 for hardware feasibility only**, below. Tables `docs/soft-arm-ladders.md`; ops `cluster/SOFT_ARM_RUNBOOK.md`.
+(Thomas, 2026-09-30: it cannot change who wins; an expensive forward model keeps the comparison fair),
+**REOPENED 2026-12-27 for hardware feasibility only**, below. Tables `docs/soft-arm-ladders.md`; ops `cluster/SOFT_ARM_RUNBOOK.md`.
 
 **The GVS push-rod arm** — merged 2026-10-05, **outside the record** (Thomas: *"the GVS arm doesn't
 help our story"*). Nine rod forces; the forward map is **SoRoMoX's own static equilibrium** (the model,
@@ -431,8 +431,8 @@ not an oracle). IPOPT and SNOPT only. Learned 10 / tie 6 / loss 0. `GVS_ARM_XLA_
 `docs/gvs-arm.md`, tables `docs/gvs-arm-tables.md`, ops `cluster/GVS_ARM_RUNBOOK.md`.
 
 **Forward model from motion capture** (`src/marker_fk/`, branch `learned-fk`, `docs/learned-fk-feasibility.md`):
-can the optimization run on a real soft arm given only (actuation, Vicon marker) pairs? That arm is unbuilt and
-its type unknown; we take it as given. The GVS arm only stands in (`gvs_standin.py` holds everything GVS); the
+can the optimization run on a real soft arm given only (actuation, Vicon marker) pairs? That arm is unbuilt,
+of unknown type, and taken as given. The GVS arm only stands in (`gvs_standin.py` holds everything GVS); the
 optimizer never sees the exact model. `fk_surrogate.py` is superseded.
 
 **The screw-joint arm** (`screw7_p*`, `src/screw_arm/`) — **always "screw", never "helix"**. A
