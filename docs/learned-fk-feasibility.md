@@ -52,7 +52,9 @@ Written after an adversarial review of the design, so that results cannot shape 
   65% of the pose cells, so 95% of all cells is not a bar the network could be blamed for missing.)
 - **Margins are run at 0, 50% and 100%** of their measured size, reporting solved and held together: Drake has one
   clearance bound for all pairs, so the gripper's margin also applies between finger and mug, where only 9.5 mm
-  exists, and a failure could be the margin rule's rather than the network's.
+  exists, and a failure could be the margin rule's rather than the network's. A gripper margin of 9.5 mm or more is
+  refused outright (no grasp could satisfy it); if the network needs that much, the margin is cut to 6 mm for the runs
+  and the cut is reported.
 - **Errors are reported where the optimizer lands**, beside the uniform-test errors the margins come from, with the
   share of solutions at the actuation limits: an optimizer may prefer points where the network flatters itself.
 - **Repeatability is reported in fingertip millimetres**, for two kinds of error: independent jitter per input, and

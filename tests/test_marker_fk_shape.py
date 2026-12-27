@@ -6,6 +6,7 @@ layer has to reproduce them to round-off; how well arcs describe the simulated s
 
 Tiers (tests/_tiers.py): `fast` only, a few seconds on one CPU core.
 """
+import dataclasses
 import json
 import math
 import os
@@ -200,16 +201,37 @@ def test_bundle_round_trip_and_tamper_check():
         assert torch.equal(loaded.model()(U.double()), want)
         with open(os.path.join(path, "bundle.json")) as f:
             info = json.load(f)
-        info["weights_sha256"] = "0" * 64
-        with open(os.path.join(path, "bundle.json"), "w") as f:
-            json.dump(info, f)
-        try:
-            Bundle(path)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("a bundle whose weights do not match its manifest must be refused")
-    print("PASS bundle round trip is exact and a mismatched weights file is refused")
+        ## Everything that decides the output is covered: the hash itself, the arm, the architecture.
+        def moved(d):
+            d["arm"]["groups"][0]["offsets"][0][0] += 1e-6
+
+        for change in (lambda d: d.update(sha256="0" * 64), moved, lambda d: d["architecture"].update(depth=3)):
+            edited = json.loads(json.dumps(info))
+            change(edited)
+            with open(os.path.join(path, "bundle.json"), "w") as f:
+                json.dump(edited, f)
+            _refused(lambda: Bundle(path))
+    print("PASS bundle round trip is exact; changed weights hash, arm or architecture is refused")
+
+
+def _refused(action):
+    try:
+        action()
+    except ValueError:
+        return
+    raise AssertionError("should have been refused with a ValueError")
+
+
+def test_impossible_arms_are_refused():
+    arm = _arm()
+    line = ((-0.03, 0.0, 0.0), (0.0, 3e-6, 0.0), (0.03, 0.0, 0.0))
+    _refused(lambda: MarkerGroup("line", 0.2, line))
+    _refused(lambda: MarkerGroup("two", 0.2, PLATE[:2]))
+    _refused(lambda: MarkerGroup("tilted", 0.2, (*PLATE[:2], (0.0, -0.04, 0.01))))
+    for stations in ((-0.1,) + arm.body_arclengths[1:], arm.body_arclengths[:-2] + (0.9, 0.6)):
+        _refused(lambda s=stations: dataclasses.replace(arm, body_arclengths=s))
+    _refused(lambda: dataclasses.replace(arm, groups=arm.groups[::-1]))
+    print("PASS nearly collinear markers, bodies off the arm and misordered groups are refused")
 
 
 if __name__ == "__main__":
@@ -217,4 +239,4 @@ if __name__ == "__main__":
         test_arc_point_is_exact_up_to_most_of_a_turn, test_arc_derivatives_at_and_near_straight,
         test_shape_layer_reproduces_an_arm_made_of_arcs, test_quaternion_is_sound_at_half_turns,
         test_fit_rigid_recovers_the_end_effector, test_forward_model_derivatives_and_batching,
-        test_bundle_round_trip_and_tamper_check]})
+        test_bundle_round_trip_and_tamper_check, test_impossible_arms_are_refused]})

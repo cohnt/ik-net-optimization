@@ -20,6 +20,10 @@ from typing import Tuple
 import numpy as np
 
 
+#: How far (root sum of squares, metres) a group's markers must spread off their best common line.
+MIN_SPREAD = 0.005
+
+
 @dataclass(frozen=True)
 class MarkerGroup:
     name: str
@@ -33,8 +37,11 @@ class MarkerGroup:
         if np.ptp(points[:, 2]) > 1e-9:
             raise ValueError(f"{self.name}: a group's markers must lie in one cross-section "
                              f"(equal z in the group's frame)")
-        if np.linalg.matrix_rank(points[:, :2] - points[:, :2].mean(axis=0), tol=1e-6) < 2:
-            raise ValueError(f"{self.name}: collinear markers do not give an axis")
+        ## Nearly collinear markers define an axis on paper and a random one under millimetre noise.
+        spread = np.linalg.svd(points[:, :2] - points[:, :2].mean(axis=0), compute_uv=False)[1]
+        if spread < MIN_SPREAD:
+            raise ValueError(f"{self.name}: markers too close to one line to give an axis "
+                             f"({1e3 * spread:.2f} mm off it, need {1e3 * MIN_SPREAD:g})")
 
 
 @dataclass(frozen=True)
@@ -56,6 +63,8 @@ class ArmDescription:
             raise ValueError(f"{self.name}: the last group must sit at the tip")
         if len(self.body_names) != len(self.body_arclengths):
             raise ValueError(f"{self.name}: one arc length per body")
+        if not all(0.0 <= s <= self.length + 1e-9 for s in self.body_arclengths):
+            raise ValueError(f"{self.name}: every body must sit on the backbone, 0 to {self.length} m")
         if abs(self.body_arclengths[-1] - self.length) > 1e-9:
             raise ValueError(f"{self.name}: the last body is the tip and must sit at the tip")
 

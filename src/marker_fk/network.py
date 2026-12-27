@@ -6,8 +6,9 @@ layer behind it, so one call takes actuation to the Drake position vector every 
 
 A BUNDLE is one trained forward model as a directory: `fk.npz` (weights, never a pickle) and
 `bundle.json` (the arm description, the architecture, how it was fitted, its measured errors and the
-margins derived from them). `Bundle.sha` identifies the weights: a flow trained on a bundle's samples
-only makes sense with that same bundle.
+margins derived from them). `Bundle.sha` identifies the whole model -- weights, arm description and
+architecture, since all three decide its output: a flow trained on a bundle's samples only makes sense
+with that same bundle, and compiled solver steps are keyed on it.
 """
 
 import hashlib
@@ -74,6 +75,11 @@ class ForwardModel(torch.nn.Module):
         return self.shape(*self.network(u))
 
 
+def _identity(weights, arm, architecture):
+    text = json.dumps({"arm": arm, "architecture": architecture}, sort_keys=True)
+    return hashlib.sha256(weights + text.encode()).hexdigest()
+
+
 class Bundle:
     """A forward model on disk, loaded. `model(dtype, device)` gives a private frozen copy."""
 
@@ -83,9 +89,10 @@ class Bundle:
             self.info = json.load(f)
         weights = os.path.join(self.directory, WEIGHTS)
         with open(weights, "rb") as f:
-            self.sha = hashlib.sha256(f.read()).hexdigest()
-        if self.info["weights_sha256"] != self.sha:
-            raise ValueError(f"{weights} is not the file {MANIFEST} describes")
+            self.sha = _identity(f.read(), self.info["arm"], self.info["architecture"])
+        if self.info["sha256"] != self.sha:
+            raise ValueError(f"{self.directory}: the weights, arm description or architecture changed "
+                             f"after this bundle was written")
         self.arm = ArmDescription.from_dict(self.info["arm"])
         self._state = LoadStateDictNpz(weights)
 
@@ -110,10 +117,10 @@ def save_bundle(directory, network, arm, **info):
     weights = os.path.join(directory, WEIGHTS)
     with open(weights, "wb") as f:
         np.savez(f, **StateDictToNumpy(network.state_dict()))
+    description, architecture = arm.to_dict(), {"width": network.width, "depth": network.depth}
     with open(weights, "rb") as f:
-        sha = hashlib.sha256(f.read()).hexdigest()
-    manifest = dict(info, arm=arm.to_dict(), weights_sha256=sha,
-                    architecture={"width": network.width, "depth": network.depth})
+        sha = _identity(f.read(), description, architecture)
+    manifest = dict(info, arm=description, architecture=architecture, sha256=sha)
     with open(os.path.join(directory, MANIFEST), "w") as f:
         json.dump(manifest, f, indent=1, sort_keys=True)
     return Bundle(directory)

@@ -34,6 +34,19 @@ RING_STANDOFF = 0.005
 AZIMUTHS = (0.0, 2.0 * math.pi / 3.0, 4.0 * math.pi / 3.0)
 #: The gripper's fingertip frame sits this far along the end-effector's z axis.
 FINGERTIP = 0.100
+#: Corners of one box around the hand and one around both fingers, in the end-effector frame. A rigid
+#: motion moves some corner of a convex set the furthest, so a gripper margin is taken over these; 3-8%
+#: more than the exact geometry gives, never less.
+GRIPPER_CORNERS = tuple((x, y, z) for bx, by, zs in ((0.0730, 0.0250, (-0.0363, 0.0363)),
+                                                     (0.0901, 0.0189, (0.0230, 0.1866)))
+                        for x in (-bx, bx) for y in (-by, by) for z in zs)
+#: Clearance between either finger and a mug centred in the gripper: the most any grasp can keep
+#: (9.50 mm over 8000 random orientations).
+GRASP_CLEARANCE = 0.0095
+#: The clearance every solve keeps even without margins (`ProgramOptions.collision_bound`'s default).
+MINIMUM_BOUND = 1e-3
+#: Beyond this a margin next to the base would forbid postures the arm really reaches.
+MAX_BODY_MARGIN = 0.016
 
 
 def _group(name, arclength, radius):
@@ -148,15 +161,19 @@ def _mount_spheres(spec, reach):
     return max(1, count)
 
 
-def WriteScene(directory, tag, body_margins=None, tip_margin=0.0, minimum_bound=1e-3):
+def WriteScene(directory, tag, body_margins=None, tip_margin=0.0):
     """Write `arm_<tag>.sdf` and `scene_<tag>.yaml` into a bundle directory under the repo's `models/`.
 
     `body_margins [num_bodies]` and `tip_margin` are distances (metres) to keep clear of everything:
     each sphere its own, the gripper `tip_margin`. Drake has ONE clearance bound for all pairs, so the
     bound carries the gripper's margin and a sphere that needs more grows by the difference. No sphere
-    ever shrinks: one that needs less keeps the gripper's margin. Without margins this is the exact arm's
-    own geometry. Returns the scene's record: its file, the `collision_bound` to solve it with, and how
-    many base spheres count as the mount.
+    ever shrinks: one that needs less keeps the gripper's margin. Two parts of the arm keep the larger of
+    their margins apart, not the sum. Without margins this is the exact arm's own geometry.
+
+    That one bound also applies between the fingers and the mug they hold, so a gripper margin of
+    `GRASP_CLEARANCE` or more is refused: no grasp could satisfy it, and a benchmark would score that as
+    the solver failing. The caller decides what to ask for instead. Returns the scene's record: its file,
+    the `collision_bound` to solve it with, and how many base spheres count as the mount.
     """
     from src.utils import RepoDir
 
@@ -165,7 +182,13 @@ def WriteScene(directory, tag, body_margins=None, tip_margin=0.0, minimum_bound=
     margins = np.zeros_like(physical) if body_margins is None else np.asarray(body_margins, dtype=float)
     if margins.shape != physical.shape or (margins < 0).any() or tip_margin < 0:
         raise ValueError(f"need {physical.shape[0]} non-negative body margins and a non-negative tip margin")
-    bound = max(minimum_bound, float(tip_margin))
+    if tip_margin >= GRASP_CLEARANCE:
+        raise ValueError(f"a gripper margin of {1e3 * tip_margin:.1f} mm forbids every grasp: a centred mug "
+                         f"has {1e3 * GRASP_CLEARANCE:g} mm on each side")
+    if margins.max(initial=0.0) > MAX_BODY_MARGIN:
+        raise ValueError(f"a body margin of {1e3 * margins.max():.1f} mm is too large for the mount rule "
+                         f"(at most {1e3 * MAX_BODY_MARGIN:g})")
+    bound = max(MINIMUM_BOUND, float(tip_margin))
     keep = np.maximum(margins, bound)
     padded = tip_margin > 0 or margins.any()
     mount = _mount_spheres(spec, physical + keep) if padded else spec.sublinks_below_table()
