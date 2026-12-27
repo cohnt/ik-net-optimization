@@ -50,8 +50,16 @@ eg_rsync() { local a args=(); for a in "$@"; do [[ "$a" == "$EG_DEST":* ]] && a=
 SBATCH_STUB = '#!/bin/bash\necho "sbatch $* | LIK_CROOT=${LIK_CROOT:-} MANIFEST=${MANIFEST:-} EXPECT_MANIFEST_SHA=${EXPECT_MANIFEST_SHA:-UNSET} EXPECT_SIF_SHA=${EXPECT_SIF_SHA:-UNSET} LIK_EXPECT_GPU=${LIK_EXPECT_GPU:-} LIK_EXPECT_CPU=${LIK_EXPECT_CPU:-} ITEM_TIMEOUT=${ITEM_TIMEOUT:-} FLOW=${FLOW_BUNDLE:-}/${FLOW_SOURCE:-}/${FLOW_RUN:-}/${FLOW_BATCH:-}/${FLOW_ARGS:-}" >> "$S/sbatch.log"\necho 4242\n'
 
 
+#: Stands in for cluster/light_env.sh (its own checks are in test_csail_scripts.py): a python that logs what it is asked.
+LIGHT_STUB = '''light_env() {
+    mkdir -p "$1"; LIGHT_PY="$1/python"
+    printf '#!/bin/bash\\necho "python $*" >> "$S/python.log"\\n[ -z "${APT_OUT:-}" ] || echo "$APT_OUT"\\n' > "$LIGHT_PY"; chmod +x "$LIGHT_PY"
+}
+'''
+
+
 class Fx:
-    def __init__(self):
+    def __init__(self, files=()):
         self.root = tempfile.mkdtemp(prefix="engtest_")
         self.R = os.path.join(self.root, "repo")          # the scratch git repo (the "workstation")
         self.H = os.path.join(self.root, "home")          # the fake Engaging account
@@ -65,6 +73,8 @@ class Fx:
         os.makedirs(os.path.join(self.R, "models", "panda"))
         open(os.path.join(self.R, "models", "panda", "a.yaml"), "w").write("a: 1\n")
         open(os.path.join(self.R, ".gitignore"), "w").write("logs/\nresults/\n")
+        for path, text in dict(files).items():
+            open(os.path.join(self.R, path), "w").write(text)
         open(os.path.join(self.S, "skill.sh"), "w").write(SKILL_STUB)
         sb = os.path.join(self.root, "bin", "sbatch")
         open(sb, "w").write(SBATCH_STUB)
@@ -212,6 +222,7 @@ def t_stage_and_submit():
         open(croot + "/repo/models/marker_fk/n1/fk.npz", "w").write("weights")
         r = fx.script("submit.sh", "flow", extra=flow)
         log = open(sb).read()
+        check("EXPECT_SIF_SHA=UNSET" in log, "flow: needs no image", log)
         check(r.returncode == 0 and "-p mit_normal_gpu -G h200:1" in log and "--array" not in log and "--dependency" not in log
               and "-J lik_flow_b1_n6" in log and "flow_job.sh" in log and "FLOW=n1/network/b1_n6/2048/--max_steps=9 --nb_nodes=6" in log,
               "flow: one GPU of the type asked for, no array, no CPU pin needed; the run's settings reach the job whole", log + r.stderr)
@@ -308,7 +319,7 @@ def t_job_dryrun():
     """The orchestrator's rule: dry-run every job script against a fake Slurm environment before submitting it.
     Real cluster-relative paths under a scratch HOME, cwd = the submit dir, apptainer/nvidia-smi/squeue/scontrol
     stubbed, SLURM_* faked (including a restart count). Each script must reach its end with rc 0."""
-    fx = Fx()
+    fx = Fx({"cluster/light_env.sh": LIGHT_STUB})
     try:
         bin_ = os.path.join(fx.root, "bin")
         for k, v in STUBS.items():
@@ -372,7 +383,7 @@ def t_job_dryrun():
         check(r.returncode == 2 and "no scratch" in r.stderr, "dry run: flow_job.sh stops when there is no scratch disk", r.stderr[-300:])
         os.makedirs(os.path.join(fx.H, "orcd", "scratch"))
         r = fx.sh(cmd, fenv, cwd=croot)
-        alog = open(os.path.join(fx.S, "apptainer.log")).read()
+        alog = open(os.path.join(fx.S, "python.log")).read()
         check(r.returncode == 0 and open(os.path.join(run_dir, "DONE")).read().startswith("OK "),
               "dry run: flow_job.sh reaches its end and writes the run's sentinel", r.stdout[-600:] + r.stderr[-900:])
         for want, why in ((f"build_flow_dataset.py --bundle {croot}/repo/models/marker_fk/n1 --source network --training-set-size 25000000", "draws the full dataset"),
@@ -382,7 +393,7 @@ def t_job_dryrun():
                           (f"convert_pkl_to_npz.py {run_dir}/export/robot_n1__n6__step9.pkl", "and converts it to npz")):
             check(want in alog, "dry run: flow_job.sh " + why, alog[-1500:])
         r = fx.sh(cmd, fenv, cwd=croot)
-        check(r.returncode == 0 and "already trained" in r.stdout and open(os.path.join(fx.S, "apptainer.log")).read() == alog,
+        check(r.returncode == 0 and "already trained" in r.stdout and open(os.path.join(fx.S, "python.log")).read() == alog,
               "dry run: a leg that starts after the run is done does nothing", r.stdout[-400:] + r.stderr[-400:])
         r = fx.sh(cmd, dict(fenv, FLOW_RUN="b2_n6", APT_OUT=""), cwd=croot)
         check(r.returncode == 2 and "does not register" in r.stderr and not os.path.exists(run_dir.replace("b1_n6", "b2_n6") + "/DONE"),

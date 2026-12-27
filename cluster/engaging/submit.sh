@@ -127,7 +127,7 @@ plumb|bench|flow)
     if [ "$KIND" = plumb ]; then JOB=lik_plumb; SCRIPT=plumb_job.sh; ARRAY=()
     elif [ "$KIND" = flow ]; then
         [ -n "${FLOW_BUNDLE:-}" ] && [ -n "${FLOW_RUN:-}" ] || die "flow needs FLOW_BUNDLE (a name under models/marker_fk) and FLOW_RUN"
-        JOB="lik_flow_$FLOW_RUN"; SCRIPT=flow_job.sh; ARRAY=()
+        JOB="lik_flow_$FLOW_RUN"; SCRIPT=flow_job.sh; ARRAY=(); NEEDIMG=0     # its own environment, no image
         eg_run "test -f ~/$CROOT/repo/models/marker_fk/$FLOW_BUNDLE/fk.npz" || die "$FLOW_BUNDLE's weights are not in the staged tree of $COMMIT"
         ## Two jobs on one run would race its checkpoints; a leg that waits for the last one (AFTER) cannot.
         LIVE=$(eg_run "squeue --me -h -n $JOB -o %i") || die "cannot read the queue"
