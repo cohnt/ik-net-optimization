@@ -72,7 +72,7 @@ sidecar, `cluster/marker_fk_flow_data_job.sh`. Never run on a GPU or on the clus
    SuperCloud goes down the evening of Jan 11.
 4. End-effector space against actuation space on the same machine type and PROCS (rerun the actuation rows beside it: the
    LFKA seconds are from a CPU node), then the verdict in the document.
-5. At the end: `~/learned-ik-lfkc` and the worktree `../learned-ik-lfk-flow` (branch `learned-fk-flow`, merged) can go; deleting
+5. At the end: `~/learned-ik-lfkc` can go; deleting
    cluster files needs Tommy's OK.
 
 ## Waiting on Tommy
