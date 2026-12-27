@@ -14,8 +14,7 @@ at most we might influence where markers go. The output is a set of conditions t
 3. Do solutions computed on the network hold up on the simulated arm, and how repeatable must it be?
 4. Can the flow train on the recorded pairs, or does it need samples from the forward network?
 
-Proposed bar: with a perfectly repeatable arm and a sample count worth recording, at least 95% of solutions
-reach the target on the simulated arm without contact; then the repeatability at which that stops holding.
+The bar is defined under "What counts as success".
 
 ## Setup
 
@@ -34,6 +33,34 @@ afterwards. The optimizer never sees it, and only `src/marker_fk/gvs_standin.py`
 Tommy's decisions so far: this stand-in as it is; plates at segment ends, not final; he picks the sample count
 from the error curve; the flow is trained both ways (network samples, recorded pairs) and compared. He also
 decides whether flows are trained at all, after the joint-space runs on the network.
+
+## What counts as success (fixed 2026-12-27, before any network was fitted)
+
+Written after an adversarial review of the design, so that results cannot shape the definitions.
+
+- **Headline: solved on the network AND holds on the simulated arm, as a share of ALL cells of a row (480)**, never
+  of the solved ones: margins remove the tight targets first, so a share of solved cells would look good while
+  targets are lost. Beside it: the same share over targets, and the exact model's result on the same cells.
+- **Holds, grasp:** with the returned actuation applied to the exact arm in its own scene, nothing touches
+  (minimum signed distance above zero over every pair, mug included), and the fingertip frame is within 10 mm of
+  the mug's axis and within the solver's own height range plus 10 mm.
+- **Holds, pose:** nothing touches, and the end-effector is within 10 mm and 5 degrees of the target.
+- Both are also shown as a curve over the tolerance. 10 mm is 1.25% of this arm's length; real soft arms repeat to
+  0.3-1%, so a tighter bar would judge the arm rather than the method.
+- **Feasible** means: with a perfectly repeatable arm and a sample count worth recording, at least 95% as many cells
+  hold as the exact model solves with the same solver, start and arm. (Joint space on the exact model solves only
+  65% of the pose cells, so 95% of all cells is not a bar the network could be blamed for missing.)
+- **Margins are run at 0, 50% and 100%** of their measured size, reporting solved and held together: Drake has one
+  clearance bound for all pairs, so the gripper's margin also applies between finger and mug, where only 9.5 mm
+  exists, and a failure could be the margin rule's rather than the network's.
+- **Errors are reported where the optimizer lands**, beside the uniform-test errors the margins come from, with the
+  share of solutions at the actuation limits: an optimizer may prefer points where the network flatters itself.
+- **Repeatability is reported in fingertip millimetres**, for two kinds of error: independent jitter per input, and
+  one common gain error on all inputs. If the threshold differs between them, millimetres alone do not transfer.
+
+Comparisons that will look meaningful and are not: seconds across machines; margin-scene rows against the exact
+model's (different geometry); and flow A against flow B as "network samples against recorded pairs", since they also
+differ in data volume, label noise and stopping rule.
 
 ## Measured while planning (2026-12-27)
 
@@ -89,9 +116,24 @@ What this fixes for the study:
 - TRUNC notes that randomly sampling cable lengths gives ill-defined shapes (slack cables), so a real recording
   may not be able to cover the actuation box uniformly as this study does.
 
-## Not covered
+## What this stand-in makes too easy
 
-Gravity, load, creep, hysteresis beyond the force-error sweep, occluded markers, collisions of the plates and
-markers themselves. The margins use the simulator's true body shape, which end-plate markers alone cannot
-reveal on a real arm. Correcting with Vicon feedback after a command lands would change the method; it is
-Tommy's call and not planned.
+A positive result here is about a smooth, repeatable, unloaded arm. Known ways a real one is harder:
+
+- **Its segments do not influence each other.** Gravity is off and each rod acts only within its own segment, so the
+  shape is three independent bends joined end to end. On a real arm load and tendons couple them, and the shape
+  between plates departs further from an arc. With gravity on, this arm as specified could not stand (its rubber
+  buckles under its own weight at about 0.24 m of length, against 0.8 m), so a loaded variant needs a stiffer one.
+- **Jitter averages out in training; hysteresis, creep and drift do not.** A day-long recording of an arm that slowly
+  changes teaches the network an arm that no longer exists. That shows up as a fingertip offset at run time, which is
+  what the repeatability sweep's millimetres measure, but it is not simulated as such.
+- **Markers are placed perfectly.** On the real arm the gripper's mounting relative to its markers must be calibrated,
+  and targets and obstacles must be located by the same motion-capture system; half a degree between two frames is
+  7 mm at the tip.
+- **Plates and markers do not collide with anything.** The placeholder 40 mm plates would stick out 5 mm past the arm's
+  collision spheres at the first plate and 12 mm at the second.
+- **Margins use the simulator's true body shape**, which end-plate markers cannot reveal. On the real arm they would
+  need a one-off session with extra markers.
+
+Also not covered: occluded markers, and correcting with Vicon feedback after a command lands (it would change the
+method; Tommy's call, not planned).
