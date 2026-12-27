@@ -221,6 +221,47 @@ def test_workers_draw_different_data():
     print("PASS workers and splits draw different actuations; a force error moves the arm, not the record")
 
 
+def test_adopting_a_fit_writes_solvable_scenes():
+    from scripts.marker_fk.adopt import TIP_CAP, adopt
+    from src.marker_fk.network import ForwardNetwork, save_bundle
+    from src.utils import BuildEnv
+    arm = Describe("plates")
+    bodies = len(arm.body_names)
+
+    def check(root):
+        network = ForwardNetwork(arm.num_inputs, arm.num_body_markers, 8, 2)
+        fine = dict(body=[1e-4 * j for j in range(bodies)], tip=0.004)
+        poor = dict(body=[1e-3 * j for j in range(bodies)], tip=0.117)
+        for name, margins in (("fine", fine), ("poor", poor)):
+            fit = save_bundle(os.path.join(root, "fit_" + name), network, arm, margins=margins)
+            bundle = adopt(fit.directory, name, root=root)
+            scenes = bundle.info["scenes"]
+            assert bundle.sha == fit.sha and set(scenes) == {"plain", "margin50", "margin100"}
+            for record in scenes.values():
+                BuildEnv(meshcat=None, directives_file=os.path.join(bundle.directory, record["scene"]))
+            assert scenes["plain"]["collision_bound"] == 1e-3
+            if name == "fine":
+                assert scenes["margin50"]["tip_margin"] == 0.002 and scenes["margin100"]["tip_margin"] == 0.004
+                assert not any(scenes[f"margin{l}"]["cut"][k] for l in (50, 100) for k in ("tip", "spheres"))
+            else:
+                full = scenes["margin100"]
+                assert full["tip_margin"] == TIP_CAP and abs(full["cut"]["tip"] - 0.111) < 1e-12
+                assert full["cut"]["spheres"] == sum(m > 0.016 for m in poor["body"]) == 20
+                assert max(full["body_margins"]) == 0.016 and full["asked"]["tip"] == 0.117
+        other = ForwardNetwork(arm.num_inputs, arm.num_body_markers, 8, 2)
+        fit = save_bundle(os.path.join(root, "fit_other"), other, arm, margins=fine)
+        try:
+            adopt(fit.directory, "fine", root=root)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("another model must not replace an adopted one under its name")
+
+    _in_scene_directory(check)
+    print("PASS an adopted fit has plain, 50% and 100% margin scenes that build; impossible margins are cut "
+          "and the cut is recorded")
+
+
 def test_make_data_end_to_end():
     script = os.path.join(REPO, "scripts", "marker_fk", "make_data.py")
     with tempfile.TemporaryDirectory() as root:
@@ -266,5 +307,6 @@ if __name__ == "__main__":
     _tiers.run({"fast": [
         test_recording_agrees_with_the_exact_model, test_arcs_describe_the_stand_in,
         test_drake_agrees_with_the_shape_layer, test_scene_margin_rules,
-        test_gripper_corners_enclose_the_gripper, test_workers_draw_different_data,
+        test_gripper_corners_enclose_the_gripper, test_adopting_a_fit_writes_solvable_scenes,
+        test_workers_draw_different_data,
         test_make_data_end_to_end]})
