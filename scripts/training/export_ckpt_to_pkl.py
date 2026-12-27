@@ -28,6 +28,7 @@ import torch
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 
 from src.flow_loading import ARCH_FIELDS, LoadFlowSolver, SidecarPath, WriteArch  # noqa: E402
+from src.marker_fk.register import BundleRobots  # noqa: E402
 from src.weights_io import SaveStateDictNpz  # noqa: E402
 
 
@@ -80,6 +81,9 @@ def export(ckpt_path: str, out_path: str, robot_name: str = None, fmt: str = "pk
              or getattr(hp, "robot_name", None))
     assert robot, ("cannot determine robot_name from the checkpoint -- pass --robot_name")
     arch["robot_name"] = robot
+    ## A forward-model bundle's robot: the flow is only good with that model (src/marker_fk_program.py).
+    if robot in BundleRobots():
+        arch["bundle_sha"] = BundleRobots()[robot].bundle_sha
 
     missing = [k for k in ARCH_FIELDS if k not in arch]
     assert not missing, f"checkpoint hyper_parameters are missing {missing}"
