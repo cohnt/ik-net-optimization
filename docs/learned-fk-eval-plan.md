@@ -1,14 +1,16 @@
 # Evaluation of the two spaces on the learned forward network: the plan
 
-Written 2026-12-27, 16:45, before any end-effector-space (EE) solve on a learned forward network. Definitions of "solved",
+Written 2026-12-27, 16:45, and revised at 16:55 after a critic's review, both before any end-effector-space (EE) solve on a
+learned forward network. Definitions of "solved",
 "holds" and "works" are in `docs/learned-fk-feasibility.md`, "What counts as success"; they do not change here. Tommy,
 16:26: *"Run smokes first, then settings searches, finally the full runs. Fixed base only for these experiments."*
 
 ## Questions
 
 1. Does EE space with the learned forward network and a learned flow **work**: do at least 95% of all cells hold on the
-   simulated arm, on grasp and on pose? Below that it does not work, whatever it beats.
-2. How does it compare with actuation space on the same forward network?
+   simulated arm, on grasp and on pose, **in one and the same configuration**? Below that it does not work, whatever it beats.
+2. How does it compare with actuation space on the same forward network? Answered from the **shared** start, where both spaces
+   begin at the same actuation; the native start is reported beside it.
 3. Is a flow trained on the 9,000 recorded pairs enough, or does it need samples of the forward network?
 4. How much must the arm repeat for that to survive?
 
@@ -24,9 +26,19 @@ Written 2026-12-27, 16:45, before any end-effector-space (EE) solve on a learned
 - Timed runs: SuperCloud V100 nodes, one solve per GPU, compiled, CUDA graphs on for the flow. Every pair that is compared
   runs on that node type. (LFKA's and LFKB's seconds are CPU-node seconds and stand beside nothing.)
 
+**The headline row** is named before any seed-1 run: one solver, one margin level and one flow, picked on tuning cells; both
+tasks must pass in it, from the shared start, which a robot can always build (it is wherever the arm is). Every other row is
+secondary and is still printed. Its verdict carries the interval over targets: 456 of 480 on 60 targets is not a sharp 95%.
+
+**An assumption to state with every EE grasp row.** A grasp's native start conditions the flow on the pose of the
+configuration the target was generated from: a gripper pose, orientation included, known to be reachable (accepted for the
+record, 2026-10-09). A robot sees a mug, not such a pose. IPOPT from the shared start does not use it; AL-SVGD's swarm does
+from either start, since 63 of its 64 particles are native draws. What it is worth is not known; measuring it needs a start that
+draws the orientation instead, which is a new rule and Tommy's to allow. Pose targets carry no such information.
+
 ## E1. Smokes
 
-Flow B as soon as it is exported, later flow A: 2 targets x 2 starts for each of IPOPT / AL-SVGD x grasp / pose x native / shared
+On tuning targets (seed 2). Flow B as soon as it is exported, and flow A's newest checkpoint: 2 targets x 2 starts for each of IPOPT / AL-SVGD x grasp / pose x native / shared
 start, full margins, then `check_on_arm.py` and `report_on_arm.py` on the result, beside actuation space on the same cells.
 Passing means: no exception; the flow named by its sidecar is the bundle's; the shared start is reproduced (`start_q_error` at
 the record's level, 1e-6); both spaces report the same scene fingerprint and target grid; the returned point re-evaluated
@@ -34,22 +46,31 @@ independently in float64 satisfies every row the program claims; the arm check r
 
 ## E2. Settings search, on other targets
 
-**Tuning cells never enter a reported number**: seed 2 (its own targets and starts), 20 targets x 4 starts = 80 cells per setting
-and task; finalists on seed 3 as well (another 80). Reported runs use seed 1.
+**Tuning cells never enter a reported number.** Ranking on seed 2, confirmation on seed 3 (each its own targets and starts),
+40 targets x 4 starts = 160 cells per setting and task; reported runs use seed 1. From the shared start. With flow A: its newest
+checkpoint when the search starts, its final one for the confirmation.
 
-Searched, for each method (space x solver) separately and with the same number of settings tried:
+Searched for each method (space x solver), with equally many settings in both spaces, one change at a time:
 
-- **Margins** (both spaces, both solvers): none, half, full.
-- **AL-SVGD** (both spaces), one change at a time from the pin: step size 0.1 / 1.0 (pin 0.3), particles 32 / 128 (64),
-  Levenberg damping 1 / 100 (10).
-- **IPOPT in EE space**, one change at a time: correction penalty 1 / 100 (10); start-latent trust region off. In actuation space there
-  is no counterpart, so it gets its record settings; IPOPT's own options stay at their defaults (that axis is closed).
+| | end-effector space | actuation space |
+| --- | --- | --- |
+| margins | none, half, **full** | none, half, **full** |
+| AL-SVGD | step size 0.1 / **0.3** / 1.0; particles 32 / **64** / 128; damping 1 / **10** / 100 | the same |
+| IPOPT | correction penalty 1 / **10** / 100 | centring weight 1e-4 / 1e-2 / **1** |
 
-**Rule, fixed now.** Score: share of all cells that hold with no contact, zero execution error. A setting replaces the
-default only if it is at least as good on both tasks and better on their sum by an exact McNemar test over the pooled
-tuning cells (p < 0.05, both seeds); ties go to the default. One setting per method for both tasks, never per task.
-Margins: the level with the best score summed over the four methods, one level for all (rows at different margins are
-different problems and are never compared).
+Bold is the default: the record's settings, and full margins, which is what the margins were defined for. IPOPT's own options
+stay closed. The two spaces have always weighted the shared centring cost differently (1e-4 in EE space, 1 in actuation
+space), so actuation space gets EE space's weight as one of its settings.
+
+**Rule, fixed now.** Score: share of all cells that hold with no contact, zero execution error, both tasks summed. Seed 2 only
+ranks. For each method the best non-default setting, if it beats the default there, is run once on seed 3 beside the default,
+and replaces it only if it wins there by an exact McNemar test (p < 0.05, tasks pooled) and neither task is worse. One setting per
+method for both tasks. Margins: the same rule on the four methods' sum, one level for all, since rows at different margins are
+different problems. At this size only large effects can show (12 cells gained against 4 lost gives p = 0.08): **the search guards
+against a bad setting, it does not tune finely**, and most defaults should survive it.
+
+Flow B's own training is a separate search, on held-out likelihood alone (`cluster/marker_fk_flows_recorded.txt`): the 25M-sample
+recipe overfits 9,000 pairs within 1,000 steps. If flow B still fails, the statement is "these recipes were not enough".
 
 ## E3. Full runs
 
@@ -57,13 +78,20 @@ Seed 1, 60 targets x 8 starts, 480 cells per row. {flow A, flow B, actuation spa
 from both starts (actuation space's two coincide), at the chosen margins and with none. Every returned command is applied to
 the arm: exactly, then with rod errors of 0.1 to 1% and common gain errors of 0.25 to 2%, 8 draws each.
 
+Runs whose solver settings differ by the search's outcome may be compared; the settings are printed beside the comparison. Any
+other difference still stops the report.
+
 Reported per row, all of them printed: solved; holds at allowed overlaps 0 / 2 / 5 / 10 / 20 mm by position tolerance; the same under
 execution error; what touches what; interval over targets (bootstrap); iterations (IPOPT only), cost on cells both spaces
-solve, seconds. EE against actuation space on the same cells: exact McNemar on "holds" with no contact and at 5 mm.
-Clock-stopped cells are counted per row; a row with 24 or more is flagged. No threshold on contact depth is picked for
+solve on the network, median seconds of solved cells, and in EE space how much the correction does. EE against actuation space on the
+same cells: exact McNemar on "holds" with no contact and at 5 mm, and, because the 8 starts of a target are not independent, the
+difference with an interval over targets. Also at matched time: actuation space restarts from its own recorded starts for as long
+as the EE solve took, and answers with the first solution it finds on the network. A row with 24 or more clock-stopped cells is
+flagged. No threshold on contact depth is picked for
 Tommy (*"Let's see what we get and decide then"*).
 
 ## Known limits, stated with the result
 
-One recording, one forward network, one training run per flow; the arm is a stand-in (no gravity, independent segments,
+One recording, one forward network, one training run per flow; margin levels were already seen on seed 1 in actuation space, on
+other networks (LFKA); the arm is a stand-in (no gravity, independent segments,
 perfect marker placement); margins use the simulator's true body shape; the contact depth is of rigid shapes.
