@@ -24,7 +24,7 @@ import _tiers  # noqa: E402
 import fit as fitting  # noqa: E402
 from src.marker_fk.gvs_standin import GRIPPER_CORNERS, Describe  # noqa: E402
 from src.marker_fk.layout import fit_rigid  # noqa: E402
-from src.marker_fk.network import Bundle  # noqa: E402
+from src.marker_fk.network import Bundle, MakeNetwork  # noqa: E402
 
 torch.set_default_device("cpu")
 SCRIPTS = os.path.join(REPO, "scripts", "marker_fk")
@@ -234,6 +234,63 @@ def test_rerun_is_a_no_op_and_changed_arguments_are_refused():
     print("PASS a rerun does nothing; changed arguments or recording are refused, a missing meta.json stops")
 
 
+def test_chained_network():
+    """Fed the true steps from plate to plate it is the arm, and a fit of it goes through the same pipeline."""
+    arm, recorded = Describe("plates"), Describe("plates_rings")
+    data = _recording(50, 3)
+    truth = [torch.tensor(v) for v in (
+        data["tip_position"], data["tip_rotation"],
+        fitting.SelectMarkers(data["markers"], recorded, arm)[:, :arm.num_body_markers])]
+    network = MakeNetwork(arm, 8, 2, "chain").double()
+    network.set_output_units(*truth)
+    steps, turns = network.steps_of(*truth)
+    raw = np.concatenate([(steps - network.step_mean.numpy()) / float(network.step_scale),
+                          np.concatenate([turns[..., 0], turns[..., 1]], axis=-1) - network.six_mean.numpy()], axis=-1)
+
+    class TrueSteps(torch.nn.Module):
+        def forward(self, u):
+            return torch.tensor(raw.reshape(len(u), -1))
+    network.net = TrueSteps()
+    outputs = network(torch.zeros(50, arm.num_inputs, dtype=torch.float64))
+    worst = max(float((a - b).abs().max()) for a, b in zip(outputs, truth))
+    assert worst < 1e-8, worst
+    assert abs(float(((steps - steps.mean(axis=0)) / float(network.step_scale)).std()) - 1) < 1e-3
+
+    out = os.path.join(_ROOT.name, "chain")
+    done = _run("fit.py", "--data", DATA, "--out", out, *TINY, "--structure", "chain")
+    assert done.returncode == 0, done.stderr
+    print(done.stdout, end="")
+    chain, plain = Bundle(out), Bundle(os.path.join(FITS, "first"))
+    assert chain.info["architecture"] == dict(width=32, depth=2, structure="chain")
+    assert plain.info["architecture"] == dict(width=32, depth=2)
+    ## Same rows, same units: on this arm, whose segments are independent, chaining must help.
+    assert chain.info["fit"]["val_loss"] < plain.info["fit"]["val_loss"]
+    args = fitting.parse(["--data", DATA, "--out", out, *TINY])
+    u, position, _, _ = (np.asarray(a[fitting.split_rows(args)[0]], dtype=float)
+                         for a in fitting.load_recording(args, arm, recorded))
+    with torch.no_grad():
+        p = chain.model().network(torch.tensor(u))[0].numpy()
+    assert math.isclose(np.median(1e3 * np.linalg.norm(p - position, axis=-1)),
+                        chain.info["held_out"]["ee_mm"]["q50"], rel_tol=1e-9)
+
+    ## A fit made before the option existed names no structure: it is a plain one.
+    manifest = os.path.join(plain.directory, "bundle.json")
+    with open(manifest) as f:
+        original = f.read()
+    info = json.loads(original)
+    del info["fit"]["args"]["structure"]
+    with open(manifest, "w") as f:
+        json.dump(info, f)
+    again = _run("fit.py", "--data", DATA, "--out", plain.directory, *TINY)
+    other = _run("fit.py", "--data", DATA, "--out", plain.directory, *TINY, "--structure", "chain")
+    with open(manifest, "w") as f:
+        f.write(original)
+    assert again.returncode == 0 and "nothing to do" in again.stdout, again.stderr
+    assert other.returncode != 0 and "structure" in other.stderr, other.stderr
+    print(f"PASS the chain composes to the arm within {worst:.0e} m; its fit saves, loads and beats the plain one's "
+          f"validation loss, {chain.info['fit']['val_loss']:.3g} against {plain.info['fit']['val_loss']:.3g}")
+
+
 def test_run_fits_and_report():
     listing = os.path.join(_ROOT.name, "list.txt")
     with open(listing, "w") as f:
@@ -304,7 +361,16 @@ def test_report_merges_repeats_and_recipes_show_no_test_error():
     (group,) = json.loads(dumped.stdout)
     assert [(r["width"], r["baseline"]) for r in group] == [(64, False), (512, True)]
     assert math.isclose(group[1]["val_loss"], 0.03) and group[1]["val_loss_range"] == [0.02, 0.04]
-    assert set(group[0]) == {"layout", "marker_noise_mm", "force_error", "n", *fitting.RECIPE, "baseline",
+    ## The two structures are separate curves, never one row or one comparison of recipes.
+    both = os.path.join(_ROOT.name, "structures")
+    _fake_bundle(both, "plain_k0", 10.0, 0.02, 0)
+    _fake_bundle(both, "chain_k0", 5.0, 0.01, 0, structure="chain")
+    rows = json.loads(_run("report_fits.py", both, "--json").stdout)
+    assert [(r["structure"], r["fingertip_mm_median"]) for r in rows] == [("chain", 5.0), ("plain", 10.0)]
+    assert "chain network, plates" in _run("report_fits.py", both).stdout
+    assert "nothing to compare" in _run("report_fits.py", both, "--recipes").stdout
+
+    assert set(group[0]) == {"structure", "layout", "marker_noise_mm", "force_error", "n", *fitting.RECIPE, "baseline",
                              "repeats", "subsets", "val_loss", "val_loss_range", "train_loss",
                              "best_step"}
     print("PASS repeats merge into one row with their median and range; test errors of an unchosen recipe "
@@ -314,5 +380,5 @@ def test_report_merges_repeats_and_recipes_show_no_test_error():
 if __name__ == "__main__":
     _tiers.run({"fast": [
         test_the_recording_read_is_the_one_asked_for, test_fit_bundle_and_margins,
-        test_rerun_is_a_no_op_and_changed_arguments_are_refused, test_run_fits_and_report,
+        test_rerun_is_a_no_op_and_changed_arguments_are_refused, test_chained_network, test_run_fits_and_report,
         test_report_merges_repeats_and_recipes_show_no_test_error]})

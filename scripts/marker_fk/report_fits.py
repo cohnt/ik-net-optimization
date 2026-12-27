@@ -17,9 +17,9 @@ import numpy as np
 
 sys.path.append(os.path.dirname(os.path.realpath(__file__)))
 
-from fit import RECIPE  # noqa: E402
+from fit import ADDED, RECIPE  # noqa: E402
 
-CONDITION = ("layout", "marker_noise_mm", "force_error")
+CONDITION = ("structure", "layout", "marker_noise_mm", "force_error")
 SETTINGS = tuple(RECIPE)
 LEGEND = """\
 Errors and margins are of the NETWORK against the nominal arm, measured on simulator truth that a real
@@ -52,7 +52,7 @@ def grouped(root, keys):
     for path in sorted(glob.glob(os.path.join(root, "*", "bundle.json"))):
         with open(path) as f:
             info = json.load(f)
-        args = info["fit"]["args"]
+        args = dict(ADDED, **info["fit"]["args"])
         groups.setdefault(tuple(args[k] for k in keys), []).append(info)
     if not groups:
         raise SystemExit(f"no */bundle.json under {root}")
@@ -78,7 +78,8 @@ def rows(root, every=False):
 
 
 def condition_line(r):
-    return f"{r['layout']}, marker noise {r['marker_noise_mm']:g} mm, force error {r['force_error']:g}%"
+    return (f"{r['structure']} network, {r['layout']}, marker noise {r['marker_noise_mm']:g} mm, "
+            f"force error {r['force_error']:g}%")
 
 
 def settings_text(r):

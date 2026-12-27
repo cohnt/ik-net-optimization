@@ -37,7 +37,7 @@ from src.flow_loading import LEGACY_GVS_ARCH  # noqa: E402
 from src.generic_program import ProgramOptions  # noqa: E402
 from src.gvs_arm.params import GetSpec, PRIMARY  # noqa: E402
 from src.marker_fk import gvs_standin  # noqa: E402
-from src.marker_fk.network import Bundle, ForwardNetwork, save_bundle  # noqa: E402
+from src.marker_fk.network import Bundle, MakeNetwork, save_bundle  # noqa: E402
 from src.utils import BuildEnv, HiddenPrints, Mug, RepoDir  # noqa: E402
 
 torch.set_default_device("cpu")                # jrl.config moves the default at import
@@ -66,7 +66,7 @@ class _BundleRobot(Robot):
         return self._kinematics.forward_kinematics(x)
 
 
-def _make_bundle(six_mean=None):
+def _make_bundle(six_mean=None, structure="plain"):
     arm = gvs_standin.Describe("plates")
     if "samples" not in _CACHE:
         ## Small actuations, so the mean shape is a nearly straight arm rather than a folded one.
@@ -75,7 +75,7 @@ def _make_bundle(six_mean=None):
     samples = _CACHE["samples"]
     tensor = lambda key: torch.tensor(samples[key][samples["ok"]], dtype=torch.float32)
     torch.manual_seed(0)
-    network = ForwardNetwork(arm.num_inputs, arm.num_body_markers, width=32, depth=2)
+    network = MakeNetwork(arm, width=32, depth=2, structure=structure)
     network.set_output_units(tensor("tip_position"), tensor("tip_rotation"),
                              tensor("markers")[:, :arm.num_body_markers])
     with torch.no_grad():                      # keep the random part small beside those offsets
@@ -96,6 +96,12 @@ def _bundle():
     if "bundle" not in _CACHE:
         _CACHE["bundle"] = _make_bundle()
     return _CACHE["bundle"]
+
+
+def _chain_bundle():
+    if "chain" not in _CACHE:
+        _CACHE["chain"] = _make_bundle(structure="chain")
+    return _CACHE["chain"]
 
 
 def _solver(bundle):
@@ -198,6 +204,7 @@ def test_gradients_at_random_actuations():
         for seed in (1, 2):
             cfg = np.random.default_rng(seed).uniform(-0.9, 0.9, size=SPEC.ninputs)
             _check_gradients(cls, _bundle(), cfg, f"{label}, seed {seed}")
+    _check_gradients(mfk.MarkerFkIKProgramNumerical, _chain_bundle(), cfg, "joint space, chained network")
 
 
 def _half_turn_search(bundle, draws=200_000):
@@ -242,8 +249,9 @@ def test_flow_frame_offset_is_identity():
 
 def test_batched_program_matches_drake():
     from src.svgd.batched_program import BatchedProgram
-    for cls in (mfk.MarkerFkIKProgramNumerical, mfk.MarkerFkMugProgramNumerical):
-        program = _program(cls)
+    for cls, bundle in ((mfk.MarkerFkIKProgramNumerical, _bundle()), (mfk.MarkerFkMugProgramNumerical, _bundle()),
+                        (mfk.MarkerFkIKProgramNumerical, _chain_bundle())):
+        program = _program(cls, bundle)
         with HiddenPrints():
             program.create_prog()
             batched = BatchedProgram.from_program(program, device="cpu")
@@ -253,8 +261,9 @@ def test_batched_program_matches_drake():
         drake = np.stack([program.prog.EvalBinding(program.all_constraints, x) for x in X])
         worst = float(np.abs(rows - drake).max())
         assert worst < 1e-9, worst
-        assert batched._config_map_key[0] == program.spec.name and _bundle().sha[:8] in program.spec.name
-        print(f"PASS {cls.__name__}: BatchedProgram's rows match Drake's to {worst:.1e}")
+        assert batched._config_map_key[0] == program.spec.name and bundle.sha[:8] in program.spec.name
+        structure = bundle.info["architecture"].get("structure", "plain")
+        print(f"PASS {cls.__name__}, {structure} network: BatchedProgram's rows match Drake's to {worst:.1e}")
 
 
 def test_no_exact_model_in_a_solve():
@@ -406,13 +415,22 @@ def test_driver_round_trip_mug_both_arms():
     _round_trip("mug", "learned,numerical")
 
 
+def test_driver_compiles_without_a_flow():
+    """`--compile` as the cluster's work lists pass it; in actuation space there is no flow to compile."""
+    path, run = _drive(_grid_arguments("pose") + ["--arms", "numerical", "--fk", "marker", "--compile", "--bundle",
+                                                 _bundle().directory], f"test_mfk_{os.getpid()}_compiled")
+    records = run["records"]["numerical"]
+    assert run["metadata"]["compiled"] and len(records) == 2 and not any("error" in r for r in records), records
+    print("PASS the driver compiles the forward network and solves with no flow present")
+
+
 def test_compiled_jacobian_matches_eager():
-    bundle = _bundle()
     cfg = torch.tensor(np.random.default_rng(6).uniform(-1, 1, size=SPEC.ninputs))
-    eager, compiled = mfk.ForwardJacobianGen(bundle), mfk.ForwardJacobianGen(bundle, compile_it=True)
-    for a, b in zip(eager(cfg), compiled(cfg)):
-        assert (a - b).abs().max() < 1e-12
-    assert mfk.ForwardJacobianGen(bundle, compile_it=True) is compiled
+    for bundle in (_bundle(), _chain_bundle()):
+        eager, compiled = mfk.ForwardJacobianGen(bundle), mfk.ForwardJacobianGen(bundle, compile_it=True)
+        for a, b in zip(eager(cfg), compiled(cfg)):
+            assert (a - b).abs().max() < 1e-12
+        assert mfk.ForwardJacobianGen(bundle, compile_it=True) is compiled
     print("PASS the compiled forward Jacobian matches the eager one and is built once per bundle")
 
 
@@ -420,7 +438,8 @@ GROUPS = {
     "fast": [test_all_four_build, test_flow_frame_offset_is_identity, test_gradients_at_random_actuations,
              test_gradients_near_a_half_turn, test_batched_program_matches_drake,
              test_no_exact_model_in_a_solve, test_driver_round_trip_pose],
-    "slow": [test_driver_round_trip_mug_both_arms, test_compiled_jacobian_matches_eager],
+    "slow": [test_driver_round_trip_mug_both_arms, test_driver_compiles_without_a_flow,
+             test_compiled_jacobian_matches_eager],
 }
 
 

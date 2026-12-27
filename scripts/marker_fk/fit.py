@@ -26,7 +26,7 @@ sys.path.append(REPO)
 from src.marker_fk.gvs_standin import (FINGERTIP, GRIPPER_CORNERS, LAYOUTS, Describe,  # noqa: E402
                                        SelectMarkers)
 from src.marker_fk.layout import fit_rigid  # noqa: E402
-from src.marker_fk.network import MANIFEST, WEIGHTS, ForwardNetwork, save_bundle  # noqa: E402
+from src.marker_fk.network import MANIFEST, STRUCTURES, WEIGHTS, MakeNetwork, save_bundle  # noqa: E402
 from src.marker_fk.shape import ShapeLayer  # noqa: E402
 
 RECORDED = "plates_rings"                  # the layout every recording holds
@@ -36,6 +36,8 @@ CHUNK = 5000
 QUANTILES = (("q50", 0.5), ("q90", 0.9), ("q95", 0.95), ("q99", 0.99))
 #: The curve's training settings, the baseline every other recipe is compared with.
 RECIPE = dict(width=512, depth=4, steps=60000, batch=4096, lr=1e-3, weight_decay=1e-6, seed=0)
+#: Arguments added after the first fits, with what those fits did.
+ADDED = dict(structure="plain")
 
 
 def parse(argv=None):
@@ -47,6 +49,8 @@ def parse(argv=None):
     ap.add_argument("--marker-noise-mm", type=float, default=0.0)
     ap.add_argument("--force-error", type=float, default=0.0, help="percent; selects train_fe<p>.npz")
     ap.add_argument("--subset", type=int, default=0, help="train on rows [K N, (K+1) N): repeat K")
+    ap.add_argument("--structure", choices=STRUCTURES, default=ADDED["structure"],
+                    help="plain: every output in the base frame; chain: each plate relative to the one below it")
     for name, value in RECIPE.items():
         ap.add_argument("--" + name.replace("_", "-"), type=type(value), default=value)
     ap.add_argument("--device", default="cuda")
@@ -130,7 +134,7 @@ def train(args, arm, recording, device):
     batch = min(args.batch, n_train)
 
     torch.manual_seed(repeat_seed(args, 2))
-    network = ForwardNetwork(arm.num_inputs, arm.num_body_markers, args.width, args.depth)
+    network = MakeNetwork(arm, args.width, args.depth, args.structure)
     network.to(device=device, dtype=torch.float32)
     network.set_output_units(*fit[1:])
     optimizer = torch.optim.AdamW(network.parameters(), lr=args.lr, weight_decay=args.weight_decay)
@@ -192,7 +196,7 @@ def measure(args, arm, recorded, recording, network, device):
         test = {k: np.asarray(data[k], dtype=float)
                 for k in ("actuation", "markers", "tip_position", "tip_rotation", "centres")}
     markers = SelectMarkers(test["markers"], recorded, arm)[:, :arm.num_body_markers]
-    exact = ForwardNetwork(arm.num_inputs, arm.num_body_markers, args.width, args.depth)
+    exact = MakeNetwork(arm, args.width, args.depth, args.structure)
     exact.load_state_dict(network.state_dict())
     exact.to(device=device, dtype=torch.float64).eval()
     shape = ShapeLayer(arm).to(device=device, dtype=torch.float64)
@@ -256,7 +260,7 @@ def main(argv=None):
     if os.path.exists(manifest):
         with open(manifest) as f:
             done = json.load(f)["fit"]
-        done = dict({k: v for k, v in done["args"].items() if k != "out"},
+        done = dict(ADDED, **{k: v for k, v in done["args"].items() if k != "out"},
                     meta_sha256=done.get("meta_sha256"))
         differ = sorted(k for k in set(done) | set(identity) if done.get(k) != identity.get(k))
         if differ:
@@ -282,7 +286,7 @@ def main(argv=None):
         for file in (WEIGHTS, MANIFEST):
             os.replace(os.path.join(staging, file), os.path.join(args.out, file))
 
-    print(f"{args.out}: {args.layout}, N={args.n} ({record['n_train']}/{record['n_val']}), subset "
+    print(f"{args.out}: {args.structure}, {args.layout}, N={args.n} ({record['n_train']}/{record['n_val']}), subset "
           f"{args.subset}, marker noise {args.marker_noise_mm:g} mm, force error {args.force_error:g}%")
     print(f"  best step {record['best_step']}, loss train {record['train_loss']:.3g} / val "
           f"{record['val_loss']:.3g}, {fit['seconds']:.0f} s on {name}")
