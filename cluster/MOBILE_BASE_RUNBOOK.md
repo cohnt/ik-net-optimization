@@ -238,3 +238,6 @@ check before calling any loss. The verdict "harder" is defined in `docs/notes-mo
   rebuild is the verified cache. Copy it back to the laptop afterwards.
 - **Where:** SC xeon-g6-volta, <= 4 nodes, PROCS=2, MPS=0 (the native rows' layout), OBSTP first,
   then FULLBP.
+- **FULLBP ran** 2026-12-24 02:31 to 12-27 03:51 (6577540-43, ~3 d each; chained 6577544-47 found
+  nothing and exited in seconds), 880/880, no overrun kills; collected `--stage FULLBP` 2026-12-27
+  (180 rows). Tables: `docs/mobile-base-full-tables-paired.md`; notes: docs/notes-mobile-base.md.

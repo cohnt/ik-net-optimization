@@ -451,3 +451,31 @@ into the tracked `data/target_grid_digests.json`. The fast-tier test is
   * Job 6416369 claimed nothing after its first 5 min: `run_items` claims only with
     ITEM_TIMEOUT + 300 s of wall left, and ITEM_TIMEOUT was 13800 on a 4 h wall. Size
     ITEM_TIMEOUT to the longest item. The 108 unread items ran as 6416867.
+
+## The full matrix and its paired-start twin (FULLB / FULLBP, 2026-12-27)
+
+Tables: `docs/mobile-base-full-tables.md` (native: FULLB with the 96 guarded learned AL-SVGD re-runs
+substituted via `report_mobile.py --override`) and `docs/mobile-base-full-tables-paired.md`
+(`--paired-prefix mb_FULLBP_`). 60 rows each: 5 robots x mug/pose x none/obst64/r120 x facing/uniform.
+
+* **FULLBP** (Tommy 2026-12-21, "launch"): FULLB's 880 learned items with `--start paired --arms
+  learned`, main 6157067, SuperCloud volta 6577540-43 (2026-12-24 02:31 to 12-27 03:51, ~3 d each,
+  PROCS=2, MPS=0); the chained 6577544-47 found nothing left and exited in seconds. 880/880, no
+  overrun kills. Collected and condensed 2026-12-27 (`--stage FULLBP`, 180 rows; trash entry
+  `_condensed-20261227-103803`, 1.50 GB). Joint space is read from FULLB (its protocols coincide).
+* **P (learned + AL-SVGD) barely moves with the start**: 480/480 on 29 rows paired v 28 native; per
+  row up 11, down 8, same 41, no drop above 3 cells. Total 25164 v 25008 cells (rigid arms 22901 v
+  22860). C tracks P (tie on 47 rows paired, no verdict on 13).
+* **A (learned + IPOPT) is start-sensitive**, as on the obstacle tables: 15644 v 18744 cells, the
+  drops ~200 cells on rigid facing grasp rows (Panda mug obst64 facing 417 -> 195).
+* **Verdicts, P against each (paired; native in brackets)**:
+  - v A: P 36 + 12 in aggregate, no verdict 12, A none (35 + 12, none 12, A 1 in aggregate).
+  - v B: P 7 + 21 in aggregate, tie 19, no verdict 6, B 1 + 6 in aggregate (5 + 21, 20, 6, 1 + 7).
+  - v J: P 48, no verdict 4, J 8 in aggregate (47, 5, 8).
+* **P's losses are on the soft PCS arm, with two exceptions**: soft PCS P is clock-bound (uniform
+  rows 0-1 of 480, every cell at the clock, under both starts), so B and J win those rows in
+  aggregate. Outside it: Panda pose r120 facing loses to B unflagged under both starts (paired
+  0 v 8, p = 0.0078; native 0 v 6, p = 0.031); and native screw pose r120 facing, where P (426,
+  54 clock stops) loses to C and B in aggregate, recovers paired (468, 12 stops; no loss).
+* No decisions taken here (results-matrix rule, Tommy 2026-12-03); these are the paired-start
+  mobile rows he asked for "at some point" (2026-12-09).

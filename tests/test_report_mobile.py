@@ -75,7 +75,54 @@ def checks():
           v(recs(20, 64, 50.0, itcap=40), fast_ok) == "no verdict")
 
 
-GROUPS = {"fast": [checks]}
+def _write(root, tag, robot_dir, meta, records):
+    import json
+    d = os.path.join(root, "results", robot_dir, "benchmark", tag)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "summary.json"), "w") as fh:
+        json.dump({"metadata": meta, "records": records}, fh)
+
+
+def checks_paired():
+    """--paired-prefix: learned from the paired twins, joint space from the native runs."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as root:
+        base = dict(mobile_base=True, robot="iiwa14", task="mug", scene_mode="mobile",
+                    base_start="uniform", grid_hash="g1", scene_fingerprint="s1")
+        for solver in ("svgd", "ipopt"):
+            _write(root, f"mb_FULLB_iiwa_mug_none_uniform_{solver}", "iiwa",
+                   dict(base, solver=solver, start="native"),
+                   {"learned": recs(10, 16, 1.0), "numerical": recs(5, 16, 1.0)})
+            _write(root, f"mb_FULLBP_iiwa_mug_none_uniform_{solver}", "iiwa",
+                   dict(base, solver=solver, start="paired"), {"learned": recs(14, 16, 1.0)})
+        native = rm.load(root, "mb_FULLB_")
+        key = ("iiwa14", "mug", "none", "uniform")
+        check("native: prefix mb_FULLB_ does not pick up the mb_FULLBP_ twins",
+              sum(r["feasible"] for r in native[key][("learned", "svgd", "")][0]) == 10)
+        rows = rm.load(root, "mb_FULLBP_", arms=("learned",), start="paired")
+        rows = rm.load(root, "mb_FULLB_", arms=("numerical",), rows=rows)
+        check("paired: learned columns read from the twins",
+              sum(r["feasible"] for r in rows[key][("learned", "svgd", "")][0]) == 14)
+        check("paired: joint space read from the native runs",
+              sum(r["feasible"] for r in rows[key][("numerical", "ipopt", "")][0]) == 5)
+        check("paired: no duplicate learned combination", len(rows[key]) == 4, sorted(rows[key]))
+        try:
+            rm.load(root, "mb_FULLB_", arms=("learned",), start="paired")
+            refused = False
+        except SystemExit:
+            refused = True
+        check("paired: a run whose start is not paired is refused", refused)
+        _write(root, "mb_FULLG_iiwa_mug_none_uniform_svgd", "iiwa",
+               dict(base, solver="svgd", start="native"), {"learned": recs(16, 16, 1.0)})
+        import subprocess
+        out = subprocess.run([sys.executable, os.path.join(os.path.dirname(rm.__file__), "report_mobile.py"),
+                              "--root", root, "--prefix", "mb_FULLB_", "--override", "mb_FULLG_",
+                              "--n-perm", "2"], capture_output=True, text=True).stdout
+        check("override: the guarded run replaces the base learned run",
+              "# override: 1 learned runs from mb_FULLG_" in out and "P  L+SVGD     16/16" in out, out)
+
+
+GROUPS = {"fast": [checks, checks_paired]}
 
 
 def main():

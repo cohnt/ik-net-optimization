@@ -9,6 +9,19 @@ marginally, by hand, from docs/svgd-2x2-tables.md.
 
     python scripts/report_mobile.py --prefix mb_PILOT_
     python scripts/report_mobile.py --prefix mb_FULLB_      # option B: levels none / obst64 / r120, the C arm
+    python scripts/report_mobile.py --prefix mb_FULLB_ --paired-prefix mb_FULLBP_   # paired start
+
+`--paired-prefix` reads the learned combinations (P, C, A) from the paired-start twins under that
+prefix (every run must record `start = paired`) and the joint-space combinations (B, J) from the
+`--prefix` runs, whose learned records are then ignored: joint space's two start protocols coincide,
+so its native runs ARE its paired runs. The grid_hash / scene_fingerprint check still spans all
+five, so a twin built on another grid refuses its row.
+
+`--override PFX` (repeatable, native only) replaces learned combinations with the runs under PFX,
+whole runs at a time: FULLB's 96 learned AL-SVGD rows re-run on the guarded FCL path (FULLG,
+FULLGC, FULLGD; cluster/MOBILE_BASE_RUNBOOK.md) are read this way, the rest stay FULLB's:
+
+    python scripts/report_mobile.py --prefix mb_FULLB_ --override mb_FULLG_ --override mb_FULLGC_ --override mb_FULLGD_
 
 Rows are (robot, task, level, base rule); the level is `none`, `obst<n>` (per-target spheres) or the
 pillar rung (`r120`), read from the run's metadata. The C arm (learned + AL-SVGD with
@@ -70,8 +83,10 @@ def variant_of(m):
     return "C" if (m.get("overrides") or {}).get("svgd_runaway_check") in ("step", "step_fused") else ""
 
 
-def load(root, prefix):
-    rows = {}
+def load(root, prefix, arms=None, start=None, rows=None):
+    """{(robot, task, level, rule): {combo: (records, grid_hash, scene_fingerprint)}} from the runs
+    under `prefix`; only `arms` if given; `start` if given must be every run's recorded start."""
+    rows = {} if rows is None else rows
     for f in sorted(glob.glob(os.path.join(root, "results", "*", "benchmark", f"{prefix}*",
                                            "summary.json"))):
         if "_shard" in f:
@@ -81,8 +96,12 @@ def load(root, prefix):
         m = s["metadata"]
         if not m.get("mobile_base"):
             continue
+        if start is not None and m.get("start") != start:
+            raise SystemExit(f"refused: {f} has start {m.get('start')!r}, expected {start!r}")
         key = (m.get("robot"), m["task"], level_of(m), m["base_start"])
         for arm, recs in s["records"].items():
+            if arms is not None and arm not in arms:
+                continue
             for r in recs:
                 r.setdefault("target", r.get("target_index"))
                 r.setdefault("guess", r.get("guess_index"))
@@ -145,11 +164,33 @@ def verdict_text(P, X, name, a, b, p):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefix", required=True)
+    ap.add_argument("--override", action="append", default=[],
+                    help="native only: learned runs under this prefix replace the --prefix ones")
+    ap.add_argument("--paired-prefix", default=None,
+                    help="learned combinations from these paired-start twins, joint space from --prefix")
     ap.add_argument("--root", default=".")
     ap.add_argument("--cap", type=float, default=180.0)
     ap.add_argument("--n-perm", type=int, default=200)
     args = ap.parse_args()
-    rows = load(args.root, args.prefix)
+    if args.paired_prefix and args.override:
+        raise SystemExit("--override is for native tables; the paired twins are already guarded")
+    if args.paired_prefix:
+        rows = load(args.root, args.paired_prefix, arms=("learned",), start="paired")
+        rows = load(args.root, args.prefix, arms=("numerical",), rows=rows)
+        print(f"# paired start: learned from {args.paired_prefix}*, joint space from {args.prefix}*")
+    else:
+        rows = load(args.root, args.prefix)
+        for pfx in args.override:
+            n = 0
+            for key, combos in load(args.root, pfx, arms=("learned",)).items():
+                if key not in rows:
+                    raise SystemExit(f"refused: override {pfx} has a row {key} the base lacks")
+                for combo, v in combos.items():
+                    if combo not in rows[key]:
+                        raise SystemExit(f"refused: override {pfx} {key} {combo} replaces nothing")
+                    rows[key][combo] = v
+                    n += 1
+            print(f"# override: {n} learned runs from {pfx}*")
     rng = np.random.default_rng(0)
     for key in sorted(rows, key=lambda k: tuple(str(x) for x in k)):
         runs = rows[key]
