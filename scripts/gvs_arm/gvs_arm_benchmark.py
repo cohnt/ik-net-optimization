@@ -228,8 +228,9 @@ def main():
         diagram = BuildEnv(meshcat=meshcat, directives_file=yaml_file)
         sampler_cls = GvsArmMugProgram if args.task == "mug" else GvsArmIKProgram
         if marker:
-            ## The exact arm only draws and places targets: its FK for the frame check, no flow.
-            sampler = sampler_cls(diagram, options=replace(base_options, flow_logdet_weight=0.0),
+            ## The exact arm only draws and places targets: its FK for the frame check, no flow to compile.
+            sampler = sampler_cls(diagram, options=replace(base_options, flow_logdet_weight=0.0,
+                                                           compile_flow_jacobian=False, flow_cuda_graph=False),
                                   rung=args.rung, model=NoChart(get_robot(args.rung)))
         else:
             sampler = sampler_cls(diagram, options=base_options, rung=args.rung,
