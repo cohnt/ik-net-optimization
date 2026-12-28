@@ -51,6 +51,8 @@ Two rows have 316, and the tie rules, which had no order among themselves, point
 readings were open, and this one was chosen after seeing these numbers**, though before any reported run: the level first, because it
 is one for all methods and stays at full unless another wins its confirmation (E2), which one cell in 320 cannot do. At full margins
 flow B is ahead by one cell. That is chance and says nothing about which flow is better; flow A's rows stand beside it.
+(Added at 00:20, when the last tuning runs were in: over the four methods at default settings, full margins hold the most, 1,165 of 1,280
+cells against 1,159 at half and 1,154 with none, so no other level goes to seed 3 and full stays.)
 
 **An assumption to state with every EE grasp row.** A grasp's native start conditions the flow on the pose of the
 configuration the target was generated from: a gripper pose, orientation included, known to be reachable (accepted for the
