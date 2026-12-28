@@ -145,19 +145,22 @@ like these (exact 95% interval, 60 targets).
 
 Stages LFKM1, LFKM3, LFKM10 and LFKM30 (plan, E4): the headline setting (AL-SVGD, full margins, shared start), with network, margins and flow all learned from one recording of that size;
 three disjoint recordings a count, one number each. Share of 480 cells that hold on the arm with no contact when it repeats perfectly; then how large the typical (median) landing error
-may be while 95% still hold, over both tasks and all recordings. (-: still running at 10:30.)
+may be while 95% still hold, over both tasks and all recordings.
 
 | recorded poses | recording time, 4-12 s a pose | grasps | poses | grasps, knowing only the mug's position | 95% hold up to: each rod errs on its own | all rods err together |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1,000 | 1-3 h | 86.2, 87.7, - | -, -, - | -, -, - | never | never |
+| 1,000 | 1-3 h | 86.2, 87.7, 81.5 | 78.8, 80.6, 82.7 | 80.6, 83.8, 84.0 | never | never |
 | 3,000 | 3-10 h | 98.3, 98.8, 99.0 | 98.8, 98.3, 95.8 | 98.5, 98.5, 96.5 | 2.5-3.1 mm | 1.7-2.4 mm |
 | 10,000 | 11-33 h | 100, 100, 100 | 100, 100, 100 | 100, 100, 99.8 | 4.0-4.5 mm | 3.0-3.4 mm |
-| 30,000 | 33-100 h | 100, 100, 100 | 100, 100, - | -, -, - | 4.1-4.5 mm | 3.1-3.5 mm |
+| 30,000 | 33-100 h | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 4.1-4.5 mm | 3.1-3.5 mm |
 
-- **1,000 poses are not enough**: every grasp is solved on the network, and one in eight touches or misses on the arm (92-93% hold with contact up to 5 mm).
+- **1,000 poses are not enough**: nearly everything is solved on the network, and one grasp in seven and one pose in five touch or miss on the arm. The margins such a rough network asks for
+  also put one of the 60 pose targets out of reach.
 - **3,000 pass with each recording**, once narrowly (95.8% of poses), and leave little for an arm that does not land where it should.
 - **10,000 hold everything and allow 1 to 1.5 mm more landing error.**
-- **30,000 add nothing that shows here.** From 10,000 on the arm's repeatability is the limit, not the network.
+- **30,000 add nothing on top of margins.** From 10,000 on the arm's repeatability is the limit, not the network.
+- **Margins matter more the less was recorded.** Without them, on recording 0: 58, 76, 89 and 97% of grasps hold with no contact at 1,000, 3,000, 10,000 and 30,000 poses, against 86, 98, 100 and
+  100% with them. Poses hardly need them (80, 98, 99.6 and 100% against 79, 99, 100 and 100%).
 
 ### How far off the arm may land
 
