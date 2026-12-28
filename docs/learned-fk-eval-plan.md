@@ -31,6 +31,12 @@ learned forward network. Definitions of "solved",
 tasks must pass in it, from the shared start, which a robot can always build (it is wherever the arm is). Every other row is
 secondary and is still printed. Its verdict carries the interval over targets: 456 of 480 on 60 targets is not a sharp 95%.
 
+How it is picked, completed at 20:25 before any tuning run of the new flow B or of the control had started: the solver, margin level
+and flow with the most cells holding on seed 2 (no contact, no execution error, grasp and pose summed, shared start, default
+settings unless the search replaced them). A tie between flows goes to flow A, between margin levels to the fuller one, since
+margins are what guards an arm that does not repeat; between solvers to the one with fewer clock stops. The control is never the
+headline; it is printed right under it.
+
 **An assumption to state with every EE grasp row.** A grasp's native start conditions the flow on the pose of the
 configuration the target was generated from: a gripper pose, orientation included, known to be reachable (accepted for the
 record, 2026-10-09). A robot sees a mug, not such a pose. That pose enters twice: in the start (IPOPT's native start, and 63 of
@@ -102,6 +108,10 @@ Actuation space at other sample counts (stage LFKNC, seed 1) was submitted at 17
 are opened only after.
 
 ## E3. Full runs
+
+In two stages: LFKE, everything that does not need flow A (actuation space, flow B, the control with flow B), and LFKEA, flow A's rows and
+the control with flow A, from its final checkpoint. Both at full margins and with none whatever the search says about
+margins, because they trade cells against sturdiness and that choice is Tommy's.
 
 Seed 1, 60 targets x 8 starts, 480 cells per row. {flow A, flow B, actuation space} x {IPOPT, AL-SVGD} x {grasp, pose}, EE space
 from both starts (actuation space's two coincide), at the chosen margins and with none. Every returned command is applied to
