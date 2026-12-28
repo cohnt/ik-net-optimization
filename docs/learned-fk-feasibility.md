@@ -1,7 +1,7 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 10:30: the evaluation at 10,000 recorded poses is done, and its headline setting holds on three
-recordings; at 1,000, 3,000 and 30,000 poses the main rows are in and the rest is running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
+Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 14:55: the evaluation with settled recordings of 1,000 to 30,000 poses is
+done; the solves on recordings made in motion are running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
 
@@ -182,6 +182,48 @@ exact command would put it (headline row; 8 draws per cell and error size, 15,00
 - **That is half the scatter these recordings are simulated with** (0.5% force error, 7.6 mm typically). An arm that repeats no better at run time than that does not pass,
   although a network can be learned from it: averaging over a recording removes scatter, a single execution does not.
 - On grasps the margins buy this: without them 3.8 mm leaves 70.7% with no contact (97.6% with 5 mm allowed). Poses do as well without (98.5%).
+
+### Recording while the arm moves
+
+Tommy, 2026-12-28: instead of stopping at every pose, a random walk through the box of actuations, recorded all along, and the same with extra motions along the boundary; *"Assume the data are accurate, and
+then assess the time needed to collect that data in terms of the settling time of the arm to achieve that accuracy."* Plan, E6; `report_motion.py`.
+
+- **walk**: hit-and-run, a random direction and then a uniformly random point of the chord. **Walk and faces**: half of the path runs along the box's faces of every dimension, one rod held at its limit half of
+  that time, two a quarter, three an eighth, and so on, while the others go on walking. A path is measured in units of actuation (one rod's whole range is 2); one unit moves the fingertip about 450 mm.
+- Exact data here (no noise, no force error), so these rows do not compare with the sections above; settled poses were fitted again with exact data as the baseline.
+
+**Accuracy of the network by amount**, fingertip error, typical / worst 1%, mm, median of three recordings (30,000: one):
+
+| settled poses, or units of path | settled | walk | walk and faces |
+| --- | --- | --- | --- |
+| 300 | 11 / 61 (one) | 5.7 / 46 | 6.7 / 45 |
+| 1,000 | 1.7 / 14 | 1.4 / 14 | 1.4 / 8.7 |
+| 3,000 | 0.53 / 3.8 | 0.59 / 5.6 | 0.52 / 2.9 |
+| 10,000 | 0.32 / 1.6 | 0.33 / 3.9 | 0.30 / 1.2 |
+| 30,000 | 0.21 / 1.4 | 0.24 / 2.3 | 0.20 / 0.9 |
+
+- **The motions along the faces are worth their time**: at equal total length they cut the worst 1% by a third to two thirds from 1,000 on. The plain walk keeps away from the limits (its samples lie nearer the
+  middle of the box than uniform poses do), and that is where its large errors are.
+- **A unit of path with the faces is worth about 1.5 settled poses, a unit of the plain walk 0.3 to 1.** That is geometry: in nine dimensions a path of N units covers the box about as well as N poses.
+
+**How long it takes depends on what is known about the arm's lag.** The arm is taken to follow its command with one lag; after one settling time a step is within 2%. The first recording of 10,000, by an arm
+that moves so fast that the fingertip trails its command by so much, and settled poses recorded before they are quite reached:
+
+| recorded | settling times | learned from the command as sent | from the command corrected with a lag a fifth too short | with the exact lag |
+| --- | --- | --- | --- | --- |
+| settled, one settling time each | 10,000 | 18 / 45 | | |
+| settled, half a settling time each | 5,000 | 104 / 248 | | |
+| walk and faces, trailing by 13 mm | 85,000 | 5.8 / 17 | | |
+| walk and faces, by 43 mm | 26,000 | 14 / 40 | 3.3 / 11 | |
+| walk and faces, by 130 mm | 8,500 | 27 / 81 | 9.0 / 26 | |
+| walk and faces, by 430 mm | 2,600 | 201 / 590 | 41 / 128 | 0.40 / 2.1 |
+
+- **Uncorrected, a moving recording is the slower one**: 2.5 times as long for a network of 15 / 40 mm, and more the better it has to be. While waiting at a pose the error dies off exponentially; in motion it only
+  falls in proportion to the speed. That the walk passes in every direction does not help much: the network's typical error is a fifth to a half of what the lag does to the samples, its worst 1% about
+  as large.
+- **With the lag known exactly it is far faster**: the network is as good as from exact data at the highest speed tried, in a quarter of the time of 10,000 poses at one settling time each.
+- **With the lag known to a fifth**, the error left in the samples (9, 26 and 86 mm) comes back about one to one as the network's worst 1%. So the first thing to measure on the real arm is how its shape follows a command in time.
+  An arm that creeps, or swings, has no single lag; that is not covered.
 
 ### The forward network: accuracy by number of recorded poses
 
