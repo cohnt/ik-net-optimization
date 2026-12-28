@@ -259,6 +259,11 @@ def test_dataset_from_the_recording():
     assert directory == os.path.join(root, _names(bundle)[1])
     samples, poses, samples_te, poses_te = _read_dataset(directory)
     assert samples.shape == (270, 9) and samples_te.shape == (30, 9) and poses.shape == (270, 7)
+    ## Named by the directory that holds it among others, the same recording is found by its own name.
+    several = _temporary()
+    os.symlink(data, os.path.join(several, os.path.basename(bundle.info["fit"]["args"]["data"])))
+    among = _read_dataset(_build([*arguments[:-1], several])[0])
+    assert all(torch.equal(a, b) for a, b in zip(among, (samples, poses, samples_te, poses_te)))
     args = fit.parse(["--data", data, "--out", "x", "--n", "300", "--layout", "plates",
                       "--marker-noise-mm", "0.3", "--force-error", "0.5"])
     u, position, rotation, _ = fit.load_recording(args, bundle.arm, gvs_standin.Describe(fit.RECORDED))

@@ -50,6 +50,10 @@ def recording_rows(bundle, data):
     fit = bundle.info.get("fit")
     if not fit:
         raise SystemExit(f"{bundle.directory}: bundle.json does not say how it was fitted")
+    ## `data` may also hold several recordings, each under the name it had when the network was fitted (the walks, one kind each).
+    inside = os.path.join(data, os.path.basename(fit["args"]["data"].rstrip("/")))
+    if not os.path.exists(os.path.join(data, "meta.json")) and os.path.exists(os.path.join(inside, "meta.json")):
+        data = inside
     with open(os.path.join(data, "meta.json"), "rb") as f:
         meta_sha = hashlib.sha256(f.read()).hexdigest()
     if meta_sha != fit["meta_sha256"]:
@@ -102,7 +106,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--bundle", required=True)
     ap.add_argument("--source", choices=("network", "recording"), required=True)
-    ap.add_argument("--data", help="with --source recording: where the fit's recording is now")
+    ap.add_argument("--data", help="with --source recording: where the fit's recording is now, or the directory of several")
     ap.add_argument("--training-set-size", type=int, help=f"network only; default {TRAINING_SET_SIZE:,}")
     ap.add_argument("--test-set-size", type=int, help=f"network only; default {TEST_SET_SIZE:,}")
     ap.add_argument("--seed", type=int, default=0, help="network only")

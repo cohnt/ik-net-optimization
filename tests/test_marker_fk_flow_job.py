@@ -75,7 +75,7 @@ def run(folder, **env):
     scratch = tempfile.mkdtemp(dir=folder + "/tmp")             # each job has its own
     done = subprocess.run(["bash", "cluster/marker_fk_flow_scan_job.sh"], cwd=repo, capture_output=True, text=True, timeout=60, env=dict(
         os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", LEARNED_IK_ROOT=folder, TMPDIR=scratch, CALLS=calls, CUDA_VISIBLE_DEVICES="0,1",
-        BUNDLE="a", LIST="recipes.txt", DATA="/recordings", EXPORT="1", REPEATS="b,c", **env))
+        **dict(dict(BUNDLE="a", LIST="recipes.txt", DATA="/recordings", EXPORT="1", REPEATS="b,c"), **env)))
     with open(calls) as f:
         return done.returncode, done.stdout + done.stderr, f.read().splitlines()
 
@@ -101,6 +101,18 @@ def test_the_winner_is_repeated_and_exported():
         assert "have robot_a_rec wide" in output and os.listdir(f"{folder}/results/train/robot_a_rec_wide/checkpoints") != []
     print("PASS the best recipe on the first recording is trained on the others, with three times the steps; each one's best checkpoint is "
           "exported and alone kept; a second run trains nothing again")
+
+
+def test_a_single_recipe_trains_everywhere_at_once():
+    with tempfile.TemporaryDirectory() as folder:
+        run(folder, EXPORT="0")                                 # lays out the tree
+        with open(folder + "/repo/one.txt", "w") as f:
+            f.write("".join(line for line in RECIPES.splitlines(True) if line.startswith("narrow")))
+        code, output, calls = run(folder, LIST="one.txt")
+        assert code == 0 and "\n3 flows, " in "\n" + output and "RANKED 1 of 1 recipes" in output, output
+        assert "have robot_b_rec narrow" in output and "have robot_c_rec narrow" in output and output.count("REPEAT ") == 2, output
+        assert sum("ikflow_entry.py" in c for c in calls) == 2              # `a` had it from the first run
+    print("PASS one recipe is trained on every recording side by side, and each still gets its own best checkpoint")
 
 
 def test_a_broken_step_fails_the_job():
@@ -156,4 +168,4 @@ def test_flows_are_copied_between_trees():
 
 
 if __name__ == "__main__":
-    _tiers.run({"fast": [test_the_winner_is_repeated_and_exported, test_a_broken_step_fails_the_job, test_flows_are_copied_between_trees]})
+    _tiers.run({"fast": [test_the_winner_is_repeated_and_exported, test_a_single_recipe_trains_everywhere_at_once, test_a_broken_step_fails_the_job, test_flows_are_copied_between_trees]})

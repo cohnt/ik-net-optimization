@@ -15,8 +15,8 @@
 # STEPS: a whole number that multiplies every step count of the list (more recorded pairs overfit later). A run trained here
 # keeps its best checkpoint only: a wide network's twenty take 6 GB.
 # REPEATS: bundles fitted to other recordings of the same size, comma-separated. Each gets the winning recipe alone, and its
-# checkpoint is chosen on its own held-out pairs.
-# DATA: the recordings, to build a bundle's pairs from where the dataset cache (DATASETS, default this tree) lacks them.
+# checkpoint is chosen on its own held-out pairs. With a single recipe there is nothing to win: all bundles train at once.
+# DATA: the recording, or a directory of several, to build a bundle's pairs from where the dataset cache (DATASETS, default this tree) lacks them.
 # EXPORT=1: each bundle's best checkpoint becomes models/<robot>/<robot>__n6__stepbest.npz here (its sidecar has the step), so
 # that run lists can name it beforehand. The job fails unless every bundle got one.
 source /etc/profile
@@ -98,6 +98,9 @@ export_best() {     # <bundle> <name> <step>
 awk -v by="$STEPS" '!/^[[:space:]]*(#|$)/ { for (i = 2; i <= NF; i++) if ($i ~ /^--(max_steps|checkpoint_every|eval_every)=/) { split($i, a, "="); $i = a[1] "=" a[2] * by } print }' \
     "$LIST" > "$TMPDIR/recipes.txt"
 sed "s/^/$BUNDLE /" "$TMPDIR/recipes.txt" > "$TMPDIR/scan.txt"
+if [ "$(wc -l < "$TMPDIR/recipes.txt")" -eq 1 ]; then
+    for B in ${REPEATED[@]+"${REPEATED[@]}"}; do sed "s/^/$B /" "$TMPDIR/recipes.txt"; done >> "$TMPDIR/scan.txt"
+fi
 train < "$TMPDIR/scan.txt"
 
 echo "held-out loss, best checkpoint of each:"
