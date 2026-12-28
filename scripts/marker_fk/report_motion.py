@@ -9,7 +9,11 @@ one with the lowest validation loss on recording 0, which a real recording has t
 Every sample is to be right within e millimetres at the fingertip:
 - settled poses: after a step of D the error is D exp(-t / tau), so a pose takes tau ln(D / e); the command itself is taken to jump;
 - in motion: the shape trails the command by speed times tau, so the speed may be e / tau and a path of S millimetres takes S tau / e.
-Nothing is corrected for the lag, and that its error changes sign with the direction of travel is not counted either.
+Nothing is corrected for the lag, and that its error changes sign with the direction of travel is not counted either: this is what it takes for every SAMPLE to be right.
+
+**Speed.** What the network needs is less, and is measured: recordings by an arm that trails its command by a path length of `lag` (`lag<l>_<kind>_L<length>_<input>_k<k>`), and settled
+poses recorded `wait` settling times after each jump (`wait<w>_settled_n<N>_<input>_k<k>`), learned from the command (`actuation`) or from the command passed through a lag that is judged
+right or a fifth too short (`corrected_1`, `corrected_0.8`). At constant speed a path of L takes L / (lag ln 50) settling times.
 """
 import argparse
 import glob
@@ -22,6 +26,8 @@ import numpy as np
 SETTLED_WITHIN = 0.02
 TAUS = np.log(1.0 / SETTLED_WITHIN)                             # lags in one settling time
 NAME = re.compile(r"(?:recipe_)?(settled|walk|faces)_[Ln](\d+)_wd([\d.e-]+)_k(\d+)$")
+LAGGING = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)_[Ln](\d+)_(actuation|corrected_[\d.]+)_k(\d+)$")
+LEARNED_FROM = {"actuation": "the command", "corrected_1": "the command, lag known", "corrected_0.8": "the command, lag a fifth too short"}
 ERRORS_MM = (0.3, 1.0, 3.0, 6.0)
 
 
@@ -62,6 +68,27 @@ def equal_size(curve, error):
     return None
 
 
+def recording_time(how, value, size):
+    """Settling times to record a path of length `size` with a lag of `value`, or `size` poses waiting `value` settling times at each."""
+    return size * value if how == "wait" else size / (value * TAUS)
+
+
+def speed_table(directory):
+    """Accuracy and recording time of the recordings by a lagging arm, fastest last."""
+    rows = []
+    for path in glob.glob(os.path.join(directory, "*", "bundle.json")):
+        match = LAGGING.match(os.path.basename(os.path.dirname(path)))
+        if match:
+            how, value, kind, size, learned, recording = match.groups()
+            with open(path) as f:
+                tip = json.load(f)["errors"]["fingertip_mm"]
+            time = recording_time(how, float(value), int(size))
+            rows.append(((("settled", "walk", "faces").index(kind), -time, list(LEARNED_FROM).index(learned)),
+                         [kind, f"{int(size):,}", f"waits {value} settling times" if how == "wait" else f"trails by {value}", LEARNED_FROM[learned],
+                          f"{tip['q50']:.2f}", f"{tip['q99']:.1f}", f"{tip['max']:.0f}", f"{time:,.0f}"]))
+    return [line for _, line in sorted(rows)]
+
+
 def markdown(header, lines):
     return "\n".join("| " + " | ".join(str(v) for v in line) + " |" for line in [header, ["---"] * len(header)] + lines)
 
@@ -85,6 +112,10 @@ def main(argv=None):
     print("**Forward network by what was recorded: settled poses, or path length in the box of actuations (one rod's range is 2). Exact data; one number per recording**\n")
     print(markdown(["recorded", "poses / path length", "weight decay", "recordings", "fingertip, mm: typical", "worst 1%", "single worst", "rotation, deg: worst 1%",
                     "body, mm: worst 1%"], lines))
+    slow = speed_table(args.fits)
+    if slow:
+        print("\n**An arm that lags: accuracy of the network, and settling times to record it**\n")
+        print(markdown(["recorded", "poses / path length", "the arm", "learned from", "fingertip, mm: typical", "worst 1%", "single worst", "settling times"], slow))
     if not (args.walks and args.settled):
         return
     with np.load(args.settled) as d:

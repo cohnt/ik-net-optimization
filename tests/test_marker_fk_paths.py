@@ -116,6 +116,10 @@ def test_settling_times():
     assert abs((command - shape) - 2.0) < 0.01 and abs(r.settling_times_moving(command, 2.0) - 20000 * dt) < 1e-9
     assert abs(r.equal_size([(1000, 10.0), (10000, 1.0)], 10 ** 0.5) - 1000 * 10 ** 0.5) < 1e-6 and r.equal_size([(1000, 10.0), (10000, 1.0)], 0.5) is None
     assert r.NAME.match("recipe_walk_L3000_wd1e-6_k0").groups() == ("walk", "3000", "1e-6", "0") and r.NAME.match("chain_n1000_m0_f0_k0") is None
+    assert r.LAGGING.match("lag0.3_faces_L10000_corrected_0.8_k0").groups() == ("lag", "0.3", "faces", "10000", "corrected_0.8", "0")
+    assert r.LAGGING.match("wait0.25_settled_n10000_actuation_k0").groups()[:4] == ("wait", "0.25", "settled", "10000")
+    ## A path of 10 at a speed that leaves the arm 0.1 behind takes 100 lags.
+    assert abs(r.recording_time("lag", 0.1, 10) - 100 * lag) < 1e-12 and r.recording_time("wait", 0.25, 8) == 2.0
     print("PASS recording times: waiting at a pose and trailing in motion, both checked against the lag they come from")
 
 
