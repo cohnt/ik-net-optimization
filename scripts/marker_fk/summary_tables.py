@@ -8,7 +8,7 @@ solver restarted within a solve's time, and the pose targets that the margins ru
 a dash. Shares are of all cells of a row. The 8 starts of a target are not independent, so every comparison is also counted by target.
 
 `--by-recording` takes runs on several forward networks (E4) and prints one line per configuration, number of recorded poses and
-recording, with whether the configuration works with every recording of that size.
+recording, with whether the configuration works with every recording of that size, and what of it survives an arm that lands elsewhere.
 """
 import argparse
 import json
@@ -18,7 +18,7 @@ import sys
 from scipy.stats import beta
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
-from scripts.marker_fk.report_on_arm import (CRITERIA_MM, OVERLAP_MM, against_criterion, check_one_problem, compare,  # noqa: E402
+from scripts.marker_fk.report_on_arm import (CRITERIA_MM, OVERLAP_MM, SHIFT_BINS_MM, against_criterion, check_one_problem, compare,  # noqa: E402
                                              held_at, load_run, matched_comparison, row_of)
 from scripts.marker_fk.rank_settings import DEFAULTS, setting_of  # noqa: E402
 from scripts.report_statusquo import mcnemar  # noqa: E402
@@ -139,12 +139,16 @@ def main_table(table):
     return markdown(["solver", "margins", "space", "start"] + BOTH_TASKS, [names(key) + both_tasks(tasks) for key, tasks in table.items()])
 
 
-def recording_table(rows):
-    """One line per configuration, number of recorded poses and recording."""
-    by_network = {}
+def by_network(rows):
+    """`{(recorded poses, recording): by_configuration of its rows}`."""
+    found = {}
     for row in rows:
-        by_network.setdefault(recording(row), []).append(row)
-    tables = {network: by_configuration(mine) for network, mine in by_network.items()}
+        found.setdefault(recording(row), []).append(row)
+    return {network: by_configuration(mine) for network, mine in found.items()}
+
+
+def recording_table(tables):
+    """One line per configuration, number of recorded poses and recording (`by_network`)."""
     lines, verdicts = [], []
     for key in sorted({key for table in tables.values() for key in table}, key=order):
         for count in sorted({count for count, _ in tables}):
@@ -160,6 +164,27 @@ def recording_table(rows):
                 ", so this count is not enough." if works < len(whole) else "." if len(whole) >= RECORDINGS
                 else f"; {RECORDINGS} are needed for a verdict."))
     return markdown(["solver", "margins", "space", "start", "recorded poses", "recording"] + BOTH_TASKS, lines) + "\n\n" + "\n".join(verdicts)
+
+
+def landing_table(tables, task, kind):
+    """The same lines for one task, when commands are executed with an error of this kind: the share of all cells that holds at two error
+    sizes, no contact / contact up to 5 mm, and of the cells that hold without error the share of draws that still do, by how far
+    the error moved the fingertip (no contact)."""
+    sizes = ERRORS[kind][1][1:3]
+    rows = [(key, network, table[key][task]) for network, table in tables.items() for key in table if task in table[key]]
+    level = lambda row, name: next((v for v in row["execution"][kind]["levels"] if f"{v['percent']:g}" == name), None)  # noqa: E731
+    shown = lambda curve: f"{percent(curve['0']['10'])} / {percent(curve['5']['10'])}"  # noqa: E731
+    typical = []
+    for name in sizes:
+        shifts = sorted(v["shift_q50"] for v in (level(row, name) for _, _, row in rows) if v and v["shift_q50"] is not None)
+        typical.append(f"typically {shifts[len(shifts) // 2]:.1f} mm off" if shifts else "-")
+    bins = [f"{low:g}-{high:g} mm" if high < float("inf") else f"over {low:g} mm" for low, high in zip(SHIFT_BINS_MM, SHIFT_BINS_MM[1:])]
+    lines = [names(key) + [f"{count:,}", which + 1]
+             + [shown(row["curve"])] + [shown(level(row, name)["curve"]) if level(row, name) else "-" for name in sizes]
+             + ["-" if value is None else f"{100 * value:.0f}" for _, value in row["execution"][kind]["by_shift"]]
+             for key, (count, which), row in sorted(rows, key=lambda r: (order(r[0]), r[1]))]
+    return markdown(["solver", "margins", "space", "start", "recorded poses", "recording", "executed exactly"]
+                    + typical + bins, lines)
 
 
 def error_table(table, task, kind):
@@ -316,7 +341,13 @@ def main(argv=None):
     seeds = sorted({str(row["seed"]) for row, _ in pairs})
     print(f"{len(pairs)} runs, seed {', '.join(seeds)}, {pairs[0][0]['targets']} targets x {pairs[0][0]['guesses']} starts\n")
     if args.by_recording:
-        print("**By number of recorded poses and recording, % of all cells**\n\n" + recording_table([row for row, _ in pairs]) + "\n\n" + NOTES)
+        tables = by_network([row for row, _ in pairs])
+        print("**By number of recorded poses and recording, % of all cells**\n\n" + recording_table(tables) + "\n\n" + NOTES)
+        for task, name in TASKS.items():
+            if any(task in tasks for table in tables.values() for tasks in table.values()):
+                for kind, (what, _) in ERRORS.items():
+                    print(f"\n**{name.capitalize()}, commands executed with {what}: holding, % of all cells, no contact / up to 5 mm; then, of the cells that "
+                          "hold when executed exactly, % of draws that still hold by how far off the fingertip lands**\n\n" + landing_table(tables, task, kind))
         return
     networks = sorted({row["bundle"] for row, _ in pairs})
     if len(networks) > 1:

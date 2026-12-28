@@ -493,9 +493,18 @@ def test_table_by_recording():
                 summary_tables.main([*flags, *paths])
             return out.getvalue().splitlines()
         lines = printed(runs, "--by-recording")
-        rows = [[c.strip() for c in line.split("|")[1:-1]] for line in lines if line.startswith("| AL-SVGD | full | end-effector, flow B | shared (")]
+        first = lines[:next(i for i, line in enumerate(lines) if "commands executed with" in line)]
+        rows = [[c.strip() for c in line.split("|")[1:-1]] for line in first if line.startswith("| AL-SVGD | full | end-effector, flow B | shared (")]
         assert [(r[4], r[5], r[7].split()[0], r[11].split()[0], r[-1]) for r in rows] == [
             ("1,000", "1", "75.0", "-", "no"), ("10,000", "1", "100.0", "100.0", "yes"), ("10,000", "2", "100.0", "75.0", "no")], rows
+        ## An arm that lands 2 mm off: the same lines again, one table per task; every shifted draw of a grasp still holds, none lands anywhere else.
+        at = [i for i, line in enumerate(lines) if "commands executed with one common error" in line]
+        assert len(at) == 2 and lines[at[0]].startswith("**Grasp") and lines[at[1]].startswith("**Pose")
+        landing = [[c.strip() for c in line.split("|")[1:-1]] for line in lines[at[0] + 4:at[0] + 7]]          # under the title, a blank, the header and its rule
+        assert [(r[4], r[5], r[6], r[7]) for r in landing] == [
+            ("1,000", "1", "75.0 / 75.0", "75.0 / 75.0"), ("10,000", "1", "100.0 / 100.0", "100.0 / 100.0"), ("10,000", "2", "100.0 / 100.0", "100.0 / 100.0")], landing
+        assert all(r[9:] == ["-", "-", "100", "-", "-", "-", "-", "-"] for r in landing) and "typically 2.0 mm off" in lines[at[0] + 2], (landing, lines[at[0] + 2])
+        assert len([line for line in lines if "commands executed with an independent error" in line]) == 2      # its error sizes are not in these runs
         ## Two recordings may refute a count, never confirm it: that takes all three, each with both tasks.
         verdict = lambda lines: [line.split("both tasks with ")[1] for line in lines if "poses: at least 95%" in line]  # noqa: E731
         assert verdict(lines) == ["1 of 2 recordings, so this count is not enough."], lines
