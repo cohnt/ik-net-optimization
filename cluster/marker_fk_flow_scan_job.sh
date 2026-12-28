@@ -80,7 +80,10 @@ pick() {    # <bundle> <name>: `<held-out loss> <step>` of the run's best checkp
     best=$(sed -n 's/^best: step \([0-9]*\), held-out NLL \(.*\)/\2 \1/p' "$dir/pick.txt")
     [ -n "$best" ] || { echo "$1 $2: no best checkpoint, see $dir/pick.txt" >&2; return 1; }
     if [ -f "$TMPDIR/trained.$run" ]; then
-        [ "$(sed -n 's/^ *\([0-9][0-9]*\)  .*/\1/p' "$dir/pick.txt" | tail -n 1)" != "${best##* }" ] || echo "NOTE: $1 $2 is best at its last step" >&2
+        ## At either end the real optimum may lie outside what was saved: the list's steps do not suit this recording, and neither does its ranking.
+        sed -n 's/^ *\([0-9][0-9]*\)  .*/\1/p' "$dir/pick.txt" > "$TMPDIR/steps.txt"
+        [ "$(head -n 1 "$TMPDIR/steps.txt")" != "${best##* }" ] || echo "NOTE: $1 $2 is best at its first checkpoint" >&2
+        [ "$(tail -n 1 "$TMPDIR/steps.txt")" != "${best##* }" ] || echo "NOTE: $1 $2 is best at its last step" >&2
         cp "$dir/pick.txt" "$dir/pick_all_steps.txt"
         find "$dir/checkpoints" -name '*.ckpt' ! -name "ikflow-checkpoint-step=${best##* }.ckpt" -delete
     fi

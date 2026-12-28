@@ -93,11 +93,11 @@ def test_the_winner_is_repeated_and_exported():
             with open(f"{folder}/repo/models/{robot}/{robot}__n6__stepbest.npz") as f:
                 assert f.read().endswith(f"{robot}_wide/checkpoints/ikflow-checkpoint-step=60.ckpt")
             assert os.listdir(f"{folder}/results/train/{robot}_wide/checkpoints") == ["ikflow-checkpoint-step=60.ckpt"]
-        assert "best at its last step" not in output
+        assert "NOTE" not in output, output
 
         code, output, calls = run(folder, STEPS="3")            # again: nothing is trained twice, nothing kept is lost
         assert code == 0 and [c for c in calls if "ikflow_entry.py" in c and "crash" not in c] == [], output
-        assert "best at its last step" not in output, output
+        assert "NOTE" not in output, output
         assert "have robot_a_rec wide" in output and os.listdir(f"{folder}/results/train/robot_a_rec_wide/checkpoints") != []
     print("PASS the best recipe on the first recording is trained on the others, with three times the steps; each one's best checkpoint is "
           "exported and alone kept; a second run trains nothing again")
@@ -106,7 +106,10 @@ def test_the_winner_is_repeated_and_exported():
 def test_a_broken_step_fails_the_job():
     with tempfile.TemporaryDirectory() as folder:
         code, output, _ = run(folder, BEST_NUMBER="-1")                # not a failure, but the steps were too few
-        assert code == 0 and "NOTE: a wide is best at its last step" in output, output
+        assert code == 0 and "NOTE: a wide is best at its last step" in output and "first checkpoint" not in output, output
+    with tempfile.TemporaryDirectory() as folder:
+        code, output, _ = run(folder, BEST_NUMBER="0")                 # or the checkpoints too far apart
+        assert code == 0 and "NOTE: a wide is best at its first checkpoint" in output and "last step" not in output, output
     with tempfile.TemporaryDirectory() as folder:
         code, output, _ = run(folder, EXPORT_BREAKS="1")
         assert code != 0 and "the export of a failed" in output, output

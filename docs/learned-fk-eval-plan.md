@@ -189,6 +189,10 @@ recording, since its forward network and its flow both come from it, and the flo
   winner. The checkpoint is chosen on each recording's own held-out pairs. At 30,000 poses every recipe runs three times as long. At 10,000,
   recording 0 keeps the flow it has (step 1,400). At 1,000 poses a batch is an epoch and training stops after 5,000 of them, so the four narrowest
   recipes get 5,000 steps, not the 8,000 or 12,000 they ask for. The four jobs go on if a recipe crashes: their logs are read before their flows count.
+  **Changed for 1,000 poses at 08:45, before any solve at that count:** all 14 recipes were best at the first checkpoint they had saved, the winner at step 100
+  (held-out loss -5.2; +3.5 at step 200), so the ranking compared where the first checkpoints lay. The same recipes are ranked again with ten times as many
+  checkpoints (`marker_fk_flows_recorded_dense.txt`), and those flows are used. At 3,000 poses the winner's best step is its fourth or fifth checkpoint, at 10,000 its
+  thirteenth to fifteenth: no change there.
 - **Rows** (seed 1, 480 cells, the reported targets): the headline's setting, AL-SVGD at full margins from the shared start, on grasp and pose,
   and the control that knows only the mug's position, for every recording (stages LFKM1, LFKM3, LFKM10, LFKM30). On recording 0 also: no margins; IPOPT
   from both starts (LFKMI); actuation space under AL-SVGD (LFKMQ; under IPOPT it exists, LFKNC and LFKNP); flow A's recipe at 3,000 and 30,000 (LFKMA).
