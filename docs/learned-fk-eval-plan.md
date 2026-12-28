@@ -194,7 +194,7 @@ recording, since its forward network and its flow both come from it, and the flo
   of the three recordings**. If one fails, the count is not enough, whatever the other two do. For 10,000 poses this is a test the headline row can
   still fail. Nothing is picked: the table is for Tommy's choice of a count.
 
-## E5. Margins that nobody has to measure (added at 03:58 on Dec 28 after the critic's review of E3, before any of these runs)
+## E5. Margins that nobody has to measure (added at 03:56 on Dec 28 after the critic's review of E3, before any of these runs)
 
 Full margins are the network's 99% errors against the simulator's **true** shape. End-plate markers would not show that on a real arm, so the
 headline uses knowledge a real arm does not have. On grasps it is little: the gripper's 6 mm is the cap, not a measurement, the same clearance holds for every
