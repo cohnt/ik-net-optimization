@@ -442,6 +442,50 @@ def test_summary_tables():
     print("PASS the side-by-side tables: configurations, both tasks, flow against flow, the control, targets the margins rule out")
 
 
+def test_table_by_recording():
+    """One setting on two recordings of 10,000 poses and one of 1,000: it works with the first two or not, never by an average."""
+    import contextlib
+    import io
+    grid = [(t, g) for t in range(2) for g in range(2)]
+    pose = lambda bad=(): {k: pose_cell(pose_draw(), solved=k not in bad) for k in grid}  # noqa: E731
+    grasp = lambda bad=(): {k: (k not in bad, entry(draw(), *[[draw(shift=2.0)]] * 4)) for k in grid}  # noqa: E731
+    timed = lambda arm, t, g: dict(wall_time=2.0, cost=1.0)  # noqa: E731
+
+    def sha(name):
+        with open(os.path.join(summary_tables.REPO, "models", "marker_fk", name, "bundle.json")) as f:
+            return json.load(f)["sha256"]
+
+    with tempfile.TemporaryDirectory() as scratch:
+        def write(name, bundle, cells, **more):
+            task = name.split("_")[0]
+            return write_marker(os.path.join(scratch, name), dict(grasp="mug", pose="pose")[task], f"h-{task}", 2, 2, {"learned": cells},
+                                solver="svgd", start="paired", extra=timed, bundle=bundle, checkpoint=f"{bundle}_rec__n6__stepbest.npz", seed=1,
+                                **dict(dict(bundle_sha=sha(bundle), bundle_scene=dict(grasp="margin100", pose="body100")[task]), **more))
+        runs = [write("grasp_1", "chain10k", grasp()), write("pose_1", "chain10k", pose()),
+                write("grasp_2", "chain10k_r1", grasp()), write("pose_2", "chain10k_r1", pose([(0, 0)])), write("grasp_few", "chain1k", grasp([(1, 1)]))]
+
+        def printed(paths, *flags):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                summary_tables.main([*flags, *paths])
+            return out.getvalue().splitlines()
+        lines = printed(runs, "--by-recording")
+        rows = [[c.strip() for c in line.split("|")[1:-1]] for line in lines if line.startswith("| AL-SVGD | full | end-effector, flow B | shared |")]
+        assert [(r[4], r[5], r[7].split()[0], r[11].split()[0], r[-1]) for r in rows] == [
+            ("1,000", "1", "75.0", "-", "no"), ("10,000", "1", "100.0", "100.0", "yes"), ("10,000", "2", "100.0", "75.0", "no")], rows
+        assert lines[-1].endswith("10,000 poses: at least 95% of all cells hold on both tasks with 1 of 2 recordings, so this count is not enough."), lines
+        assert printed(runs[:2] + [write("grasp_3", "chain10k_r2", grasp()), write("pose_3", "chain10k_r2", pose())], "--by-recording")[-1].endswith(
+            "with 2 of 2 recordings.")
+        for paths, flags, reason in ((runs, [], "several forward networks"), (runs[:2] + [write("grasp_4", "chain10k", grasp())], ["--by-recording"], "two runs"),
+                                     ([write("grasp_5", "chain10k", grasp(), bundle_sha=sha("chain1k"))], ["--by-recording"], "another network now")):
+            try:
+                printed(paths, *flags)
+            except SystemExit as error:
+                assert reason in str(error), error
+            else:
+                raise AssertionError(f"accepted: {reason}")
+    print("PASS the table by recording: every recording printed, a count works only if each of its recordings does; mixed networks are refused elsewhere")
+
+
 def test_check_filed_by_a_collection():
     """cluster/condense_staging.py files a run's `on_arm.json` under results/_solver_logs/<robot>/<tag>/."""
     with tempfile.TemporaryDirectory() as scratch:
@@ -726,7 +770,7 @@ def test_end_to_end():
           "a changed bundle is refused")
 
 
-GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_tuned_settings, test_summary_tables, test_check_filed_by_a_collection,
+GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_tuned_settings, test_summary_tables, test_table_by_recording, test_check_filed_by_a_collection,
                    test_two_criteria, test_clock_flag, test_correction, test_restarts, test_time_matched,
                    test_pair_kinds, test_refusals, test_end_to_end]}
 

@@ -5,8 +5,12 @@
 Every number is report_on_arm.py's. This puts the rows beside each other and adds what needs several of them: whether one
 configuration works on both tasks, one flow against the other, the control against the record's start, and the pose targets that
 the margins rule out. Every run given is printed; a missing one is a dash. Shares are of all cells of a row.
+
+`--by-recording` takes runs on several forward networks (E4) and prints one line per configuration, number of recorded poses and
+recording, with whether the configuration works with every recording of that size.
 """
 import argparse
+import json
 import os
 import sys
 
@@ -14,6 +18,8 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"
 from scripts.marker_fk.report_on_arm import (CRITERIA_MM, against_criterion, check_one_problem, compare,  # noqa: E402
                                              load_run, row_of)
 from scripts.marker_fk.rank_settings import setting_of  # noqa: E402
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"))
 
 LEVEL = {"plain": "none", "margin50": "half", "body50": "half", "margin100": "full", "body100": "full"}
 SOLVER = {"svgd": "AL-SVGD", "ipopt": "IPOPT"}
@@ -49,6 +55,15 @@ def by_configuration(rows):
     return {key: found[key] for key in sorted(found, key=order)}
 
 
+def recording(row):
+    """`(recorded poses, which recording)` a run's forward network was fitted to, from its adopted model."""
+    with open(os.path.join(REPO, "models", "marker_fk", row["bundle"], "bundle.json")) as f:
+        info = json.load(f)
+    if info["sha256"][:8] != row["bundle_sha"]:
+        raise SystemExit(f"{row['path']}: {row['bundle']} is another network now")
+    return info["fit"]["args"]["n"], info["fit"]["args"].get("subset", 0)
+
+
 def markdown(header, lines):
     return "\n".join("| " + " | ".join(str(v) for v in line) + " |" for line in [header, ["---"] * len(header)] + lines)
 
@@ -62,26 +77,48 @@ def names(key):
     return [SOLVER[solver], level, "; ".join(v for v in (space, control and "knows only the mug's position", changed) if v), start]
 
 
+BOTH_TASKS = [f"{name}: {what}" for name in TASKS.values()
+              for what in ("solved", "holds, no contact (95% interval)", "holds, up to 5 mm", "median, cells stopped")] + ["works on both"]
+
+
+def both_tasks(tasks):
+    """One configuration on both tasks, the columns `BOTH_TASKS`."""
+    line = []
+    for task in TASKS:
+        row = tasks.get(task)
+        if row is None:
+            line += ["-"] * 4
+            continue
+        low, high = row["holds_ci"]
+        line += [f"{percent(row['solved_share'])}", f"{percent(row['holds_share'])} ({100 * low:.0f}-{100 * high:.0f})",
+                 percent(row["curve"]["5"]["10"]),
+                 f"{row['solving']['wall_s']:.1f} s, {row['stopped']}" if row["solving"]["wall_s"] is not None else f"-, {row['stopped']}"]
+    works = [row["works"] for row in tasks.values()]
+    return line + ["yes" if len(works) == len(TASKS) and all(works) else "no" if not all(works) else "one task only"]
+
+
 def main_table(table):
     """Holding by configuration, both tasks side by side."""
-    lines = []
-    for key, tasks in table.items():
-        line = names(key)
-        for task in TASKS:
-            row = tasks.get(task)
-            if row is None:
-                line += ["-"] * 4
-                continue
-            low, high = row["holds_ci"]
-            line += [f"{percent(row['solved_share'])}", f"{percent(row['holds_share'])} ({100 * low:.0f}-{100 * high:.0f})",
-                     percent(row["curve"]["5"]["10"]),
-                     f"{row['solving']['wall_s']:.1f} s, {row['stopped']}" if row["solving"]["wall_s"] is not None else f"-, {row['stopped']}"]
-        works = [row["works"] for row in tasks.values()]
-        lines.append(line + ["yes" if len(works) == len(TASKS) and all(works) else "no" if not all(works) else "one task only"])
-    return markdown(["solver", "margins", "space", "start"]
-                    + [f"{name}: {what}" for name in TASKS.values()
-                       for what in ("solved", "holds, no contact (95% interval)", "holds, up to 5 mm", "median, cells stopped")]
-                    + ["works on both"], lines)
+    return markdown(["solver", "margins", "space", "start"] + BOTH_TASKS, [names(key) + both_tasks(tasks) for key, tasks in table.items()])
+
+
+def recording_table(rows):
+    """One line per configuration, number of recorded poses and recording."""
+    by_network = {}
+    for row in rows:
+        by_network.setdefault(recording(row), []).append(row)
+    tables = {network: by_configuration(mine) for network, mine in by_network.items()}
+    lines, verdicts = [], []
+    for key in sorted({key for table in tables.values() for key in table}, key=order):
+        for count in sorted({count for count, _ in tables}):
+            mine = {which: tables[count, which][key] for n, which in sorted(tables) if n == count and key in tables[count, which]}
+            each = [names(key) + [f"{count:,}", which + 1] + both_tasks(tasks) for which, tasks in mine.items()]
+            lines += each
+            if len(mine) > 1 and all(len(tasks) == len(TASKS) for tasks in mine.values()):
+                works = sum(line[-1] == "yes" for line in each)
+                verdicts.append(f"- {', '.join(names(key))}, {count:,} poses: at least 95% of all cells hold on both tasks with {works} of "
+                                f"{len(mine)} recordings" + ("." if works == len(mine) else ", so this count is not enough."))
+    return markdown(["solver", "margins", "space", "start", "recorded poses", "recording"] + BOTH_TASKS, lines) + "\n\n" + "\n".join(verdicts)
 
 
 def error_table(table, task):
@@ -156,16 +193,24 @@ def ruled_out(pairs):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("runs", nargs="+", help="--fk marker run directories of one seed, after check_on_arm.py")
-    runs = [load_run(path) for path in p.parse_args(argv).runs]
+    p.add_argument("--by-recording", action="store_true", help="runs on several forward networks: by recorded poses and recording")
+    args = p.parse_args(argv)
+    runs = [load_run(path) for path in args.runs]
     check_one_problem(runs)
     pairs = [(row_of(run, arm), run) for run in runs for arm in run["records"]]
     for i, (row, _) in enumerate(pairs):
         row["id"] = f"r{i + 1}"
         if row["recorded"] < row["cells"]:
             raise SystemExit(f"{row['path']}: {row['recorded']} of {row['cells']} cells")
-    table = by_configuration([row for row, _ in pairs])
     seeds = sorted({str(row["seed"]) for row, _ in pairs})
     print(f"{len(pairs)} runs, seed {', '.join(seeds)}, {pairs[0][0]['targets']} targets x {pairs[0][0]['guesses']} starts\n")
+    if args.by_recording:
+        print("**By number of recorded poses and recording, % of all cells**\n\n" + recording_table([row for row, _ in pairs]))
+        return
+    networks = sorted({row["bundle"] for row, _ in pairs})
+    if len(networks) > 1:
+        raise SystemExit(f"runs on several forward networks, {', '.join(networks)}: --by-recording")
+    table = by_configuration([row for row, _ in pairs])
     print("**Solved and holding, % of all cells**\n\n" + main_table(table))
     for task, name in TASKS.items():
         if any(task in tasks for tasks in table.values()):
