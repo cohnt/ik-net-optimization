@@ -210,6 +210,9 @@ clearance and from no error of any network. Rows: the headline's setting on gras
 **Reading.** If at least 95% of all cells hold on both tasks, the method does not need the measured margins at that count. If not, the full-margin result
 is reported as resting on them.
 
+**Result at 10,000 poses (06:45): 480 of 480 grasps, 480 of 480 poses, and 480 of 480 grasps of the control hold with no contact**, as with the measured
+margins, and the same shares hold under every execution error (within 0.5 points). The headline does not need the measured margins there. The other counts follow.
+
 **Also changed in the report after that review:** comparisons are counted by target as well (the lead of end-effector over actuation space on AL-SVGD's
 poses, p = 0.001 by cell, is 3 targets, p = 0.25); the interval of a row in which every cell holds is the exact one over targets (94-100, not 100-100);
 AL-SVGD's "shared" start is labelled as what it is, one particle of 64; both kinds of execution error, every contact depth, iterations and cost are printed; and

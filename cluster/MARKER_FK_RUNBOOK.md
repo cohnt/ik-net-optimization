@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-28 03:50
+## State, 2026-12-28 06:50
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -57,11 +57,13 @@ were stopped early because they could not win (plan, E2); their partial cells ar
 | 6655541, 6655542 (to about 05:00); check 6655545 | lfkg | **LFKE: the full runs that need no flow A** (24 rows, 22 done) |
 | 6656629 (to about 05:00); check 6656631 | lfkh | LFKEQ: actuation space under AL-SVGD, four full rows at the default |
 | 6656959, 6656968 done | lfkg, lfkh | the two end-effector confirmations on seed 3, LFKTF and LFKTFS: neither setting adopted, the search is closed |
-| 6658104, check 6658105 | lfkf | E5: LFKU, the headline with a fixed 6 mm margin that measures nothing (3 rows). LFKUN, the same at the other counts, needs their flows: copy `..._rec__n6__stepbest.*` from `lfkc`'s `repo/models/` into `lfkf`'s, then submit |
-| 6656970 (since 04:03), 6656971, 6656972 (queued, to about 07:15); check 6656973 | lfkg | **LFKEA: flow A's 20 rows** |
-| 6657966, 6657967, 6657968, 6657969 (queued) | lfkc | E4: flows on the recorded pairs at 10,000, 3,000, 1,000 and 30,000 poses, three recordings each; exported as `..._rec__n6__stepbest` |
-| 6657971, 6657972, 6657973, 6657976 (wait for those); checks 6657981 to 6657984 | lfkc | E4: LFKM10, LFKM3, LFKM1, LFKM30, the headline on every recording |
-| 6657977, 6657978; 6657979, 6657980; checks 6657985, 6657986 | lfkc | E4: LFKMQ, actuation AL-SVGD, and LFKMI, end-effector IPOPT, at the other counts. To about 13:00; first to give up if someone needs the nodes |
+| 6658104, 6658105 done | lfkf | E5: LFKU, the headline with a fixed 6 mm margin that measures nothing: 480 of 480 on all three rows |
+| 6656970 (since 04:03), 6656971, 6656972 (to about 08:10); check 6656973 | lfkg | **LFKEA: flow A's 20 rows**, 14 done; the IPOPT rows from the shared start and of the control run |
+| 6657966 done; 6657967 (since 06:41), 6657968, 6657969 | lfkc | E4: flows on the recorded pairs at 10,000, 3,000, 1,000 and 30,000 poses, three recordings each, exported as `..._rec__n6__stepbest` |
+| 6659204 done; 6659205, 6659206, 6659207 | lfkh | copies of those flows from `lfkc` into `lfkh`, each after its flow job (`marker_fk_copy_flows_job.sh`) |
+| 6659209, 6659212, 6659214, 6659216; checks 6659210, 6659213, 6659215, 6659217 | lfkh | E4: LFKM10, LFKM3, LFKM1, LFKM30, the headline on every recording, each after its copy |
+| 6659219, check 6659221 | lfkh | E5: LFKUN, the fixed 6 mm margin at the other counts |
+| 6659222, 6659223, check 6659224; 6657977, 6657978, check 6657985 | lfkh; lfkc | E4: LFKMI, end-effector IPOPT, and LFKMQ, actuation AL-SVGD, at the other counts; first to give up if someone needs the nodes |
 | CSAIL 3772563, 3772564 | roots/11db7bb89cf9 | flow A's recipe for `chain3k` and `chain30k`, one RTX 3090 each, about 17 steps/s, done about 10:00; checkpoints in `learned-ik/train/chain{3,30}k_n6` |
 
 Trees on SuperCloud, each with a clone in `results/_stage/`: `lfk` (recordings, fits, flow A), `lfkc`, `lfkf`, `lfkt`, `lfkg`, `lfkh` (evaluation). Exclude
@@ -73,7 +75,8 @@ queue"*. Resubmitted from a new clone (`results/_stage/lfkcs2`, commit 11db7bb) 
 **The connection dropped on Dec 28 between 06:06 and 06:16; the jobs run on without it. Fetching their flows needs Tommy to log in; ask, never do it.**
 Watch with `results/_watch/csail_flow.sh <job> <run> <log stem>`; that also keeps the login alive. Copy back only `export/*.npz` and `.arch.json`.
 
-**Traps met today.** `sbatch` reads options only before the script (`SUBMIT_CMD="sbatch -p xeon-p8 -N 1 -n 1 -c 48 -t 02:00:00 -J <name>
+**Traps met today.** `submit_bench.sh` read `--checkpoint` out of a list's comment header too, so the first LFKM10 died at 06:41 waiting for a file named
+"recorded" (fixed, with a test; everything that had it was cancelled and resubmitted from `lfkh`). `sbatch` reads options only before the script (`SUBMIT_CMD="sbatch -p xeon-p8 -N 1 -n 1 -c 48 -t 02:00:00 -J <name>
 -o <name>.log-%j"`). A worker claims nothing once its 8 h allowance no longer fits in the job: `WALL=12:00:00` claims for 4 h only, so full runs get
 `ITEM_TIMEOUT=57600 WALL=36:00:00` (a failing cell costs 180 s; an AL-SVGD row in actuation space may pass 8 h). Staging is refused while a job of the
 tree runs (`stage.sh` says NOT STAGED); nodes given up are gone for 20-40 min, so queue the next work before the last ends; a rerun into a
