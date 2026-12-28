@@ -1,7 +1,7 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 08:25: the evaluation at 10,000 recorded poses is done but for two control rows and holds on
-three recordings; the same at 1,000, 3,000 and 30,000 poses is running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
+Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 09:20: the evaluation at 10,000 recorded poses is done and holds on three recordings; the
+same at 1,000, 3,000 and 30,000 poses is running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
 
@@ -117,22 +117,24 @@ How to read it. *Margins* are each sphere's measured 99% error, and on grasps 6 
 under AL-SVGD that is one of the 64 particles, the others are draws of the flow. *Native*: the flow's own start. 480 of 480 means 94-100% over targets
 like these (exact 95% interval, 60 targets).
 
-- **End-effector space works** (95% of all cells on both tasks in one configuration): with AL-SVGD from either start and with IPOPT from the native
-  one, with either flow. IPOPT from the shared start does not (19 to 36 of its 480 cells run out the clock).
+- **End-effector space works under AL-SVGD** (95% of all cells on both tasks in one configuration), from either start and with either flow. Under IPOPT it does
+  from the native start only, which on grasps begins at a gripper pose known to be good (see "Knowing only where the mug is"); from the shared start 19 to 36 of
+  its 480 cells run out the clock.
 - **It works with each of three recordings.** The whole chain again on two more, disjoint recordings of 10,000 poses (own network, own flow, own margins; stage LFKM10,
   headline setting): 480 of 480 grasps and 480 of 480 poses hold with no contact on both, and 480 and 479 grasps when only the mug's position is known.
 - **Actuation space does not from a single start**: AL-SVGD falls short on grasps, IPOPT on poses. Its failures are quick under IPOPT (0.7 s on
   poses), so restarts help: within the time end-effector AL-SVGD takes it reaches 97.5% of grasps and 85-91% of poses; with three of its eight starts
   per target it would reach practically every grasp and 96% of poses. Without margins and with 2 mm of contact allowed, its AL-SVGD passes on both (99.2 / 97.9).
 - **The recording alone is enough for the flow** (question 4). At this count the flow trained on the 9,000 recorded pairs, about ten minutes on one V100, is
-  as good as the one trained on 25 million samples of the network (ten hours on two): with margins no difference beyond chance on any row. Without
+  as good as the one trained on 25 million samples of the network (ten hours on two). With margins they differ beyond chance only under IPOPT when just the mug's
+  position is known, and there the small flow is better (95.0 against 89.4% native, 92.9 against 88.1% shared; p = 0.002 and 0.009 by target). Without
   margins one of eight comparisons favours the large flow (AL-SVGD's grasps from the native start, 94.2 against 87.3% with no contact; 21 targets better, 9 worse, p = 0.04).
 - **Margins remove the contact; how large they are matters little.** Without them end-effector AL-SVGD's grasps touch in 6-13% of cells, nearly always by less than
   2 mm (99.4% hold with 2 mm allowed). **A fixed 6 mm that measures nothing does as well as the measured margins**: 480 of 480 on grasps, on poses and on the row
   below. A real arm could use that; it could not measure the others with end-plate markers.
-- **Knowing only where the mug is suffices, for AL-SVGD.** The record's grasp start uses the gripper pose the target was generated from, which a robot
+- **Knowing only where the mug is suffices for AL-SVGD, not for IPOPT.** The record's grasp start uses the gripper pose the target was generated from, which a robot
   does not have. Without it AL-SVGD still holds 480 of 480 from either start with either flow, at about twice the cost (1.07 against 0.55) and up to 0.5 s more.
-  IPOPT falls to 95.0% (native) and 92.9% (shared) with the recording's flow.
+  IPOPT's native start falls from 100% to 95.0% with the recording's flow and to 89.4% with the large one, below what actuation space reaches (96.5%).
 - **Time and cost.** Median seconds on a V100, grasp / pose: end-effector AL-SVGD 1.8 / 1.0-1.5, IPOPT native 0.5-1.3 / 0.35; actuation AL-SVGD 2.8 / 1.6 (52 and 10
   cells out of time), IPOPT 0.85 / 0.36. Cost on cells both solve: under AL-SVGD level (0.55 against 0.64 on grasps, 0.78-0.89 against 0.76 on poses), under
   IPOPT end-effector space is dearer (0.6-0.8 against 0.29, 0.8-1.0 against 0.71).
