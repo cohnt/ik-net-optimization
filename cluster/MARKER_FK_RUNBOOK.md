@@ -25,43 +25,43 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-27 21:50
+## State, 2026-12-27 23:40
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
 Fixed base only for these experiments."* Critic reviews at every stage. The 4 SuperCloud GPU nodes *"remain yours to use"*.
+**Tonight, until he says otherwise in the morning: next to nothing on the laptop** (23:13, through the orchestrator).
 **The plan is `docs/learned-fk-eval-plan.md`** (rules fixed before any result); results go into `docs/learned-fk-feasibility.md`.
 
 **Networks and flows**
 - `chain10k` (sha b26607bc; chained, width 512, weight decay 0.3, 10,000 poses; fingertip 2.2 / 7.8 / 20 mm): what the evaluation runs on.
   `chain1k` (7fc3cfc6), `chain3k` (9070d9dd), `chain30k` (31a083ed, weight decay 0.1): the same recipe at other sample counts,
   recording 0, for the side-by-side table.
-- Flow A, 25M samples of `chain10k`: job 6652600 (tree `lfk`, 1 volta node), 15.7 steps/s, **done about 02:30 on Dec 28**. A checkpoint
-  every 20,000 steps; step 60,000 is exported in `lfkc`, `lfkf`, `lfkt` (npz sha 101158b6).
-- Flow B, the 9,000 recorded pairs, the standard recipe stopped at **step 1,400** (best held-out loss of 14 recipes; wider is better even
-  with so little data): `..._rec__n6__step1400` (npz sha d4149a97), exported in `lfkf` and `lfkt`.
+- Flow A, 25M samples of `chain10k`: job 6652600 (tree `lfk`, 1 volta node), 15.7 steps/s, **done about 02:30 on Dec 28**. Step 60,000 is
+  exported in `lfkc`, `lfkf`, `lfkt` (npz sha 101158b6). **Never restage `lfk` before the last step is exported**: the export re-checks the tree.
+- Flow B, the 9,000 recorded pairs, stopped at **step 1,400** (best held-out loss of 14 recipes): `..._rec__n6__step1400` (npz sha d4149a97),
+  exported in `lfkf`, `lfkt` and `lfkg`.
 
-**Done**: E1 smoke; the control's smoke (LFKSC: 16 of 16 cells solve and hold; against LFKSM on the same cells only the start's gripper pose
-differs, the latents and the shared start are identical); LFKTC, LFKTPC. **Margins changed at 19:00** (plan): on poses they apply to the
-arm's body only (`body50`, `body100`), since a gripper margin makes 7 of 40 tuning and 6 of 60 reported pose targets impossible; ten
-LFKT items and one LFKTB item were withdrawn (their `.claim` folders say so) and replaced by LFKTP / LFKTPC.
+**Done**: both smokes; the end-effector half of the search. **The headline row is named** (plan, 23:30): AL-SVGD, full margins, flow B. In
+actuation space AL-SVGD's default is not its best setting: damping 100 holds 159 and step size 1.0 holds 157 of 160 grasps, the default 137. Three settings
+were stopped early because they could not win (plan, E2); their partial cells are in `results/_watch/partial/`.
 
 | job | tree | what |
 | --- | --- | --- |
-| 6652600 | lfk | flow A's training. **Never restage `lfk` before it has exported**: the export re-checks the tree |
-| 6653087, 6653089, then 6654635; checks 6653093, 6654636 | lfkc | LFKT: settings search, seed 2, flow A at step 60,000 (6654635: two items the first jobs left) |
-| 6653752, 6653753; check 6653757 | lfkt | LFKTP: the pose half of the search in the body-only scenes, 15 runs, end-effector space first |
-| 6653148; check 6653153 | lfkf | LFKTB: flow B at default settings, and the control with flow A, both on seed 2 |
-| done, checked | lfkf, lfkt | LFKNC, LFKNP: actuation space, IPOPT, at four sample counts, seed 1. **Do not open before the headline row is named** (E3) |
+| 6652600 | lfk | flow A's training |
+| 6655541, 6655542; check 6655545 | lfkg | **LFKE: the full runs that need no flow A** (24 rows: flow B, its control, actuation space under IPOPT) |
+| 6653753; check 6653757 | lfkt | LFKTP: actuation AL-SVGD on poses: 128 particles, damping 100, and the default at half margins |
+| 6654635; check 6654636 | lfkc | LFKT: actuation AL-SVGD at default settings: poses without margins, grasps at half margins |
+| 6653148; check 6653153 | lfkf | LFKTB: what is left is the control with flow A on seed 2 |
+| CSAIL 3772563, 3772564 | roots/11db7bb89cf9 | flow A's recipe for `chain3k` and `chain30k`, one RTX 3090 each, checkpoints in `learned-ik/train/chain{3,30}k_n6` |
 
-Trees on SuperCloud, each with a clone in `results/_stage/`: `lfk` (recordings, fits, flow A), `lfkc`, `lfkf` and `lfkt` (evaluation). Exclude
+Trees on SuperCloud, each with a clone in `results/_stage/`: `lfk` (recordings, fits, flow A), `lfkc`, `lfkf`, `lfkt`, `lfkg` (evaluation). Exclude
 volta node d-8-2-2: it dropped the shared filesystem at 16:59 and killed the first flow scan.
 
-**Flows for `chain3k` and `chain30k`** (flow A's recipe on one GPU). Engaging: over 2,300 jobs queued ahead; all mine cancelled. CSAIL: 3771734 and
-3771735 both failed on `improbablex001` at 21:24. The first stopped at the staged-code check over one unreadable manifest line; the second,
-same node, minute and tree, passed that check on all 1,097 files, then found a corrupt pack in a fresh git download. One flipped
-character in that line reproduces the first log exactly, so the node damages data; but it is a STOP, so **nothing goes back to CSAIL
-before Tommy says so**, and then with `EXCLUDE_NODES=improbablex001,improbablex002`. Otherwise they train on SuperCloud after the full runs.
+**CSAIL.** At 21:24 two jobs failed on `improbablex001`: one at the staged-code check over a single unreadable manifest line, the other on a corrupt
+download after passing that check on the same tree. Tommy, 23:27: *"This doesn't seem like a problem. Freshly copy the code from git and re
+queue"*. Resubmitted from a new clone (`results/_stage/lfkcs2`, commit 11db7bb) with `EXCLUDE_NODES=improbablex001,improbablex002,improbablex003,improbablex004`.
+Watch with `results/_watch/csail_flow.sh <job> <run> <log stem>`; that also keeps the login alive. Copy back only `export/*.npz` and `.arch.json`.
 
 **Traps met today.** `sbatch` reads options only before the script (`SUBMIT_CMD="sbatch -p xeon-p8 -N 1 -n 1 -c 48 -t 02:00:00 -J <name>
 -o <name>.log-%j"`). A worker claims nothing once its 8 h allowance no longer fits in the job: `WALL=12:00:00` claims for 4 h only, so full runs get
@@ -77,18 +77,19 @@ Helpers in `results/_watch/` (gitignored): `stage.sh` (`TREE=lfkc EXTRA="models/
 
 ## Next, in order
 
-1. **Name the headline row** in the plan (its rule is there) from the end-effector rows of LFKT, LFKTP and LFKTB; commit; only then submit any
-   seed-1 row of end-effector space and open LFKNC / LFKNP. Rank all settings with `scripts/marker_fk/rank_settings.py` on LFKT, LFKTC, LFKTP, LFKTPC, LFKTB.
-2. **Full runs**, seed 1, 480 cells, volta, PROCS=2: LFKE (28 runs, all that needs no flow A; about 33 GPU-hours) in `lfkf`, then LFKEA (20 runs, about
-   18 GPU-hours) from flow A's final step 620,000, exported first; LFKTF (4 runs, seed 3) confirms the one setting that beat its default. A winner
-   there means its rows are run again with it.
-3. Critic on the results before they are reported. Verdict in the document, options side by side, nothing picked. Merging is Tommy's.
-4. End-effector space at 3,000 and 30,000 poses, once their flows exist.
-5. The full fast suite on the last commit (tree `lfkt`, weights in `results/_watch/lfkt_extra.txt`).
+1. **Seed-3 confirmations** (plan, E2). Actuation AL-SVGD first, as soon as LFKTP has damping 100's poses: default beside the better of damping 100 and step
+   size 1.0, grasp in `margin100` and pose in `body100`, 40x4. Then its four full rows (`margin100`/`body100` and `plain`), once, with the setting that is
+   left (`gen_marker_fk_manifest.py ... --confirmed --variants NAME=VALUE`). End-effector IPOPT with correction penalty 100 is list LFKTF; end-effector AL-SVGD
+   with damping 100 and actuation IPOPT with centring 0.01 (CPU nodes) still need lists. The two end-effector ones need flow A's last step.
+2. **When flow A ends** (about 02:30): export step 620,000 into `lfkg`, submit LFKEA (20 rows, about 18 GPU-hours) there, and LFKTF.
+3. Early on-arm checks while rows finish: the same check job with `STAGE=LFKE`; it skips what is checked.
+4. Critic on the results before they are reported. Verdict in the document, options side by side, nothing picked. Merging is Tommy's.
+5. End-effector space at 3,000 and 30,000 poses, once their flows exist.
+6. The full fast suite on the last commit, as a cluster job (tree `lfkt`, weights in `results/_watch/lfkt_extra.txt`: 2.5 GB, a quarter of an hour to copy, so
+   never into a tree the evaluation waits for).
 
 ## Waiting on Tommy
 
-- **Whether to send the two trainings back to CSAIL** without the faulty nodes (above). Nothing else waits on it.
 - **The sample count is not picked** (17:00: *"10000 has not been picked. Nothing is being picked yet"*): 10,000 is a working value.
   Show him the options. Tuned: 1,000 poses 8.4 / 36 mm (typical / worst 1%), 3,000
   4.5 / 18, 10,000 2.2 / 7.8, 30,000 1.4 / 4.9.
