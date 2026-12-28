@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-28 16:10
+## State, 2026-12-28 16:50
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -54,7 +54,7 @@ were stopped early because they could not win (plan, E2); their partial cells ar
 poses (`exact`); *"train everything all the way through and do eval for both options, for varying amounts of data"* (12:37). Plan: E6. Table: `scripts/marker_fk/report_motion.py --fits
 results/marker_fk/fits_motion --walks results/marker_fk/walks --settled results/marker_fk/data/test.npz`; the solves with `summary_tables.py --by-recording` on `sc_LFKW* sc_LFKX*`.
 
-**Next, approved by Tommy at 16:08** (*"Yes, delete the old folder and build the image and run on the idle A100s"*), in this order: (1) delete `/data/locomotion/scratch/tcohn/learned-ik` on CSAIL (19 GB; the
+**Next, approved by Tommy at 16:47** (*"Yes, delete the old folder and build the image and run on the idle A100s"*), in this order: (1) delete `/data/locomotion/scratch/tcohn/learned-ik` on CSAIL (19 GB; the
 two flows, logs and metrics are copied back and verified: `models/gvs_pushrod9_o1_mfk_{9070d9dd,31a083ed}`, `results/marker_fk/csail_train`); a bulk delete is a `tig-cpu` job, not the login node. (2) From
 a fresh staging clone: `cluster/csail/stage.sh`, `build_image.sh submit | status | record` (`-A csail -p tig-cpu`, up to 25 GB for a while on a disk that is 99% full: keep it small, check `df`). (3)
 `submit_check.sh`, then `GPU=a100 submit.sh <list> <image>`: `sitzmann-a100-1` had seven idle A100s at 16:00. Give CSAIL whole stages (LFKX1, LFKX3, LFKX10, LFKW10), never one stage on two clusters; first
