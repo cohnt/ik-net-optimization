@@ -503,7 +503,11 @@ def test_table_by_recording():
         landing = [[c.strip() for c in line.split("|")[1:-1]] for line in lines[at[0] + 4:at[0] + 7]]          # under the title, a blank, the header and its rule
         assert [(r[4], r[5], r[6], r[7]) for r in landing] == [
             ("1,000", "1", "75.0 / 75.0", "75.0 / 75.0"), ("10,000", "1", "100.0 / 100.0", "100.0 / 100.0"), ("10,000", "2", "100.0 / 100.0", "100.0 / 100.0")], landing
-        assert all(r[9:] == ["-", "-", "100", "-", "-", "-", "-", "-"] for r in landing) and "typically 2.0 mm off" in lines[at[0] + 2], (landing, lines[at[0] + 2])
+        assert all(r[10:] == ["-", "-", "100", "-", "-", "-", "-", "-"] for r in landing) and "typically 2.0 mm off" in lines[at[0] + 2], (landing, lines[at[0] + 2])
+        assert [r[9] for r in landing] == ["fails / fails", "over 2.0 / over 2.0", "over 2.0 / over 2.0"], landing
+        at_95 = lambda *shares: summary_tables.tolerated(dict(curve={"0": {"10": shares[0]}}, execution=dict(gain=dict(levels=[  # noqa: E731
+            dict(shift_q50=2.0 * (i + 1), curve={"0": {"10": v}}) for i, v in enumerate(shares[1:])]))), "gain", 0.0)
+        assert (at_95(1.0, 0.97, 0.93, 0.5), at_95(0.96, 0.92), at_95(0.95, 0.95, 0.95), at_95(0.949, 1.0)) == ("3.0", "0.5", "over 4.0", "fails")
         assert len([line for line in lines if "commands executed with an independent error" in line]) == 2      # its error sizes are not in these runs
         ## Two recordings may refute a count, never confirm it: that takes all three, each with both tasks.
         verdict = lambda lines: [line.split("both tasks with ")[1] for line in lines if "poses: at least 95%" in line]  # noqa: E731

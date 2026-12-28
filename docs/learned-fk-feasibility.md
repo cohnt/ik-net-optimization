@@ -1,7 +1,7 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
 Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 09:20: the evaluation at 10,000 recorded poses is done, and its headline setting holds on three
-recordings; the same at 1,000, 3,000 and 30,000 poses is running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
+recordings; at 1,000, 3,000 and 30,000 poses the main rows are in and the rest is running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
 
@@ -141,6 +141,24 @@ like these (exact 95% interval, 60 targets).
   IPOPT 0.85 / 0.36. Cost on cells both solve: under AL-SVGD 0.55-0.58 against actuation space's 0.64 on grasps, 0.77-0.89 against 0.76 on poses; under IPOPT 0.59-0.81
   against 0.29 and 0.83-1.04 against 0.71. As in the record, the centring term has weight 1e-4 in end-effector space and 1 in actuation space, which favours the latter here.
 
+### How many recorded poses
+
+Stages LFKM1, LFKM3, LFKM10 and LFKM30 (plan, E4): the headline setting (AL-SVGD, full margins, shared start), with network, margins and flow all learned from one recording of that size;
+three disjoint recordings a count, one number each. Share of 480 cells that hold on the arm with no contact when it repeats perfectly; then how large the typical (median) landing error
+may be while 95% still hold, over both tasks and all recordings. (-: still running at 10:40.)
+
+| recorded poses | recording time, 4-12 s a pose | grasps | poses | grasps, knowing only the mug's position | 95% hold up to: each rod errs on its own | all rods err together |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1,000 | 1-3 h | 86.2, 87.7, - | -, -, - | -, -, - | never | never |
+| 3,000 | 3-10 h | 98.3, 98.8, 99.0 | 98.8, 98.3, 95.8 | 98.5, 98.5, 96.5 | 2.5-3.1 mm | 1.7-2.4 mm |
+| 10,000 | 11-33 h | 100, 100, 100 | 100, 100, 100 | 100, 100, 99.8 | 4.0-4.5 mm | 3.0-3.4 mm |
+| 30,000 | 33-100 h | 100, 100, 100 | 100, 100, - | -, -, - | 4.1-4.5 mm | 3.1-3.5 mm |
+
+- **1,000 poses are not enough**: every grasp is solved on the network, and one in eight touches or misses on the arm (92-93% hold with contact up to 5 mm).
+- **3,000 pass with each recording**, once narrowly (95.8% of poses), and leave little for an arm that does not land where it should.
+- **10,000 hold everything and allow about 1.5 mm more landing error.**
+- **30,000 add nothing that shows here.** From 10,000 on the arm's repeatability is the limit, not the network.
+
 ### How far off the arm may land
 
 Of the cells that hold when the command is executed exactly: the share that still hold with no contact when the fingertip lands this far from where the
@@ -155,8 +173,9 @@ exact command would put it (headline row; 8 draws per cell and error size, 15,00
 
 - **Within 5 mm of its usual place practically everything still holds; past 10 mm (1.25% of this arm's length) little does.** On this arm the two kinds of error agree up to 10 mm, so
   a requirement can be stated in millimetres at the fingertip. (On poses 10 mm is also the tolerance itself.) The two other recordings give the same shares, within 4 points.
-- **To keep 95% of all cells, the typical (median) landing error may be about 4 mm, 0.5% of the arm's length.** At 3.8 mm 96.6% of grasps and 98.6% of poses hold with no contact, at
-  7.6 mm 74.9 and 77.8% (with contact up to 5 mm: 99.4 and 99.6%, then 85.2 and 79.3%).
+- **To keep 95% of all cells, the typical (median) landing error may be 3 to 4 mm, 0.4-0.5% of the arm's length**: 4.0-4.5 mm when each rod errs on its own, 3.0-3.4 when all err
+  together (their large errors are larger), over both tasks and three recordings. With independent errors 96.6% of grasps and 98.6% of poses hold at 3.8 mm with no contact, 74.9 and
+  77.8% at 7.6 mm (with contact up to 5 mm: 99.4 and 99.6%, then 85.2 and 79.3%).
 - **That is half the scatter these recordings are simulated with** (0.5% force error, 7.6 mm typically). An arm that repeats no better at run time than that does not pass,
   although a network can be learned from it: averaging over a recording removes scatter, a single execution does not.
 - On grasps the margins buy this: without them 3.8 mm leaves 70.7% with no contact (97.6% with 5 mm allowed). Poses do as well without (98.5%).

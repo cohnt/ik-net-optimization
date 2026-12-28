@@ -18,7 +18,7 @@ import sys
 from scipy.stats import beta
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
-from scripts.marker_fk.report_on_arm import (CRITERIA_MM, OVERLAP_MM, SHIFT_BINS_MM, against_criterion, check_one_problem, compare,  # noqa: E402
+from scripts.marker_fk.report_on_arm import (BAR, CRITERIA_MM, OVERLAP_MM, SHIFT_BINS_MM, against_criterion, check_one_problem, compare,  # noqa: E402
                                              held_at, load_run, matched_comparison, row_of)
 from scripts.marker_fk.rank_settings import DEFAULTS, setting_of  # noqa: E402
 from scripts.report_statusquo import mcnemar  # noqa: E402
@@ -166,6 +166,20 @@ def recording_table(tables):
     return markdown(["solver", "margins", "space", "start", "recorded poses", "recording"] + BOTH_TASKS, lines) + "\n\n" + "\n".join(verdicts)
 
 
+def tolerated(row, kind, overlap):
+    """How large the typical (median) landing error may be while at least 95% of all cells still hold, by straight lines between the
+    error sizes that were run; "fails" if fewer hold without any error."""
+    curve = lambda v: v["curve"][f"{overlap:g}"]["10"]  # noqa: E731
+    points = [(0.0, curve(row))] + [(v["shift_q50"], curve(v)) for v in row["execution"][kind]["levels"] if v["shift_q50"] is not None]
+    bar = BAR[0] / BAR[1]
+    if points[0][1] < bar:
+        return "fails"
+    for (x, high), (further, low) in zip(points, points[1:]):
+        if low < bar:
+            return f"{x + (high - bar) / (high - low) * (further - x):.1f}"
+    return f"over {points[-1][0]:.1f}"
+
+
 def landing_table(tables, task, kind):
     """The same lines for one task, when commands are executed with an error of this kind: the share of all cells that holds at two error
     sizes, no contact / contact up to 5 mm, and of the cells that hold without error the share of draws that still do, by how far
@@ -181,10 +195,11 @@ def landing_table(tables, task, kind):
     bins = [f"{low:g}-{high:g} mm" if high < float("inf") else f"over {low:g} mm" for low, high in zip(SHIFT_BINS_MM, SHIFT_BINS_MM[1:])]
     lines = [names(key) + [f"{count:,}", which + 1]
              + [shown(row["curve"])] + [shown(level(row, name)["curve"]) if level(row, name) else "-" for name in sizes]
+             + [" / ".join(tolerated(row, kind, overlap) for overlap in CRITERIA_MM)]
              + ["-" if value is None else f"{100 * value:.0f}" for _, value in row["execution"][kind]["by_shift"]]
              for key, (count, which), row in sorted(rows, key=lambda r: (order(r[0]), r[1]))]
     return markdown(["solver", "margins", "space", "start", "recorded poses", "recording", "executed exactly"]
-                    + typical + bins, lines)
+                    + typical + ["95% hold up to a typical error of, mm"] + bins, lines)
 
 
 def error_table(table, task, kind):
