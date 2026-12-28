@@ -46,7 +46,7 @@ def check(cond, msg, detail=""):
 
 STUBS = {
     "sbatch": r'''#!/bin/bash
-echo "sbatch $* | LIK_ROOT=${LIK_ROOT:-} EXPECT_MANIFEST_SHA=${EXPECT_MANIFEST_SHA:-UNSET} IMAGE_SHA256=${IMAGE_SHA256:-} EXPECT_GPU=${EXPECT_GPU:-} PROCS=${PROCS:-} MANIFEST=${MANIFEST:-} FLOW=${FLOW_BUNDLE:-}/${FLOW_SOURCE:-}/${FLOW_RUN:-}/${FLOW_BATCH:-}/${FLOW_STEP:-}/${FLOW_ARGS:-}" >> $S/sbatch.log
+echo "sbatch $* | LIK_ROOT=${LIK_ROOT:-} EXPECT_MANIFEST_SHA=${EXPECT_MANIFEST_SHA:-UNSET} IMAGE_SHA256=${IMAGE_SHA256:-} EXPECT_GPU=${EXPECT_GPU:-} PROCS=${PROCS:-} MANIFEST=${MANIFEST:-} TMPD=${APPTAINER_TMPDIR:-} FLOW=${FLOW_BUNDLE:-}/${FLOW_SOURCE:-}/${FLOW_RUN:-}/${FLOW_BATCH:-}/${FLOW_STEP:-}/${FLOW_ARGS:-}" >> $S/sbatch.log
 echo 4242
 ''',
     "squeue": r'''#!/bin/bash
@@ -595,6 +595,29 @@ def t_dry_runs():
         fx.close()
 
 
+def t_build_submit():
+    """build_image.sh submit: tig-cpu by default; with LOCAL_NODE the same job on that shared GPU node's own disk, preemptible."""
+    fx = Fx()
+    try:
+        staged(fx)
+        sb = lambda: "\n".join(fx.log("sbatch.log"))  # noqa: E731
+        r = fx.script("build_image.sh", "submit")
+        expect("a build is submitted to tig-cpu", r, 0, "submitted lik_build_")
+        check("-p tig-cpu -q tig-main" in sb() and "--mem=26G" in sb() and "TMPD= " in sb() and "--requeue" not in sb(),
+              "it is not preemptible and picks its own work folder", sb())
+        fx.clear("sbatch.log")
+        r = fx.script("build_image.sh", "submit", LOCAL_NODE="some-a100-1", LOCAL_PART="csail-shared-a100")
+        expect("a build on a node's own disk is submitted", r, 0, "submitted lik_build_")
+        check(all(w in sb() for w in ("-p csail-shared-a100", "--requeue", "--nodelist=some-a100-1", "TMPD=/tmp/lik_build_")) and "--gpus" not in sb(),
+              "it is preemptible, on that node's /tmp, and asks for no GPU", sb())
+        fx.clear("sbatch.log")
+        expect("a node without its partition is refused", fx.script("build_image.sh", "submit", LOCAL_NODE="some-a100-1"), 2, "LOCAL_PART")
+        expect("the lab node is refused", fx.script("build_image.sh", "submit", LOCAL_NODE="tedrake-h200-1", LOCAL_PART="csail-shared-h200"), 2, "lab node")
+        check(not fx.log("sbatch.log"), "no sbatch after a refusal")
+    finally:
+        fx.close()
+
+
 def t_guards():
     """The three guards of 2026-11-26: submit.sh refuses a walltime that cannot fit ITEM_TIMEOUT + 300; every array
     task reads ITS end time (the master-id task once read none and claimed without limit); a task that claims
@@ -725,7 +748,7 @@ def t_blackhole():
         fx.close()
 
 
-GROUPS = {"fast": [t_stage, t_submit, t_job, t_preempt, t_collect, t_flow, t_dry_runs, t_guards, t_blackhole]}
+GROUPS = {"fast": [t_stage, t_submit, t_job, t_preempt, t_collect, t_flow, t_dry_runs, t_build_submit, t_guards, t_blackhole]}
 
 
 def main():

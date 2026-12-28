@@ -45,6 +45,7 @@ git status --porcelain                                    # must be empty; commi
 git submodule update --init --recursive                   # third_party/ikflow (a worktree does not check it out)
 bash cluster/csail/stage.sh                               # stages HEAD under $CS_ROOT/roots/<c12>/, verifies
 bash cluster/csail/build_image.sh submit                  # ONE tig-cpu job (-A csail -p tig-cpu -q tig-main, 2 h)
+LOCAL_NODE=<node> LOCAL_PART=csail-shared-a100 bash cluster/csail/build_image.sh submit   # or, much faster: on an idle GPU node's own disk
 bash cluster/csail/build_image.sh status <jobid>          # then, when .DONE says OK:
 bash cluster/csail/build_image.sh record <image name>     # anchors the sha256 ON THE LAPTOP
 ```
