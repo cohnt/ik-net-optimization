@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-28 09:30
+## State, 2026-12-28 13:35
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -50,19 +50,23 @@ actuation space AL-SVGD's damping 100 looked far better on seed 2 (315 against 2
 defaults** (LFKTGD, LFKTFC; the plan has the table). Three settings
 were stopped early because they could not win (plan, E2); their partial cells are in `results/_watch/partial/`.
 
+**E6, Tommy's two sets of experiments (11:40), go first**: recordings made in motion, `walk` (hit-and-run) and `faces` (half of the path along the box's faces), exact data, against exact settled
+poses (`exact`); *"train everything all the way through and do eval for both options, for varying amounts of data"* (12:37). Plan: E6. Table: `scripts/marker_fk/report_motion.py --fits
+results/marker_fk/fits_motion --walks results/marker_fk/walks --settled results/marker_fk/data/test.npz`; the solves with `summary_tables.py --by-recording` on `sc_LFKW* sc_LFKX*`.
+
 | job | tree | what |
 | --- | --- | --- |
-| 6656970 to 6656973 done | lfkg | LFKEA: flow A's 20 rows, complete and in the document |
-| 6659209, 6659210 done | lfkh | LFKM10: 10,000 poses, recordings 1 and 2 |
-| 6659212 (since 08:01, to about 10:15); early check 6659723, check 6659213 | lfkh | LFKM3: 3,000 poses, three recordings, 11 rows |
-| 6657966 to 6657969 done | lfkc | flows on the recorded pairs, exported as `..._rec__n6__stepbest`; `base` wins at every count. The 1,000-pose ones are **not used** (every recipe best at its first checkpoint) |
-| 6659690, copy 6659691 done | lfkf, lfkh | the 1,000-pose flows again, with ten times as many checkpoints: used from here on. In `lfkh` the first ones are renamed `..._stepcoarse` |
-| 6659214 (since 09:29, to about 11:30); check 6659215 | lfkh | LFKM1: 1,000 poses |
-| 6659216 (since 09:13, to about 11:15); check 6659217 | lfkh | LFKM30: 30,000 poses |
-| 6659219; check 6659221 | lfkh | LFKUN: the fixed 6 mm margin at 1,000, 3,000 and 30,000 poses, after copy 6659691 |
-| 6657977 (since 09:08), 6659784; check 6657985 | lfkc | LFKMQ: actuation AL-SVGD at the other counts, up to 3 h for a grasp row |
-| 6659222, 6659223; check 6659224 | lfkh | LFKMI: end-effector IPOPT at the other counts, after copy 6659691. With LFKMQ the first to give up if someone needs the nodes |
-| CSAIL 3772563, 3772564 | roots/11db7bb89cf9 | flow A's recipe for `chain3k` and `chain30k`, one RTX 3090 each, about 17 steps/s, done about 10:00; checkpoints in `learned-ik/train/chain{3,30}k_n6` |
+| done | lfkg | recordings `results/marker_fk/walks/{walk,faces}` (90,000 units each: three of 30,000), all networks of recordings 0 to 2 in `results/marker_fk/fits_motion` |
+| 6660813 (to about 13:42) | lfkg | networks from an arm that trails its command (`walks/lag*`), and from poses recorded early (`walks/wait*`): how fast may it move |
+| 6660983, 6660984 (since 13:31, to about 15:00); check 6660985 | lfk | LFKW3: solves at path 3,000, both walks, three recordings, fixed 6 mm margins |
+| 6660794 (flows); 6660795, 6660796; check 6660797 | lfk | LFKW10: path 10,000 |
+| 6661014 (flows); 6661017, check 6661018; 6661020, check 6661021 | lfkw | LFKW1: path 1,000; LFKW03: path 300 |
+| 6661015, 6661016 (flows); 6661025, 6661022, 6661027; checks 6661026, 6661024, 6661028 | lfkw | LFKX1, LFKX3, LFKX10: exact settled poses |
+| 6659222, 6659223 held; check 6659224 | lfkh | LFKMI: end-effector IPOPT at the other counts. Release when E6 is through (`scontrol release`) |
+| stopped, to be resubmitted after E6 | lfkc, lfkf | LFKMQ (actuation AL-SVGD at other counts: the 30,000-pose grasp row is done, the 3,000-pose one has 448 of 480 cells) and LFKMA (the large flows: 2 of 18 rows done). Their unfinished claims are renamed `*.claim.cancelled-*`, finished cells are kept and resumed |
+
+`results/_watch/chain.sh` submits flows, solves and the check of one stage; `flow_job.sh` flows alone; `adopt_motion.sh <fit>=<name> ...` adopts fits. Exclude volta nodes d-8-2-2 and d-7-12-2: both lost the
+shared file system. CSAIL's two flows are collected; its folder (19 GB) may go when Tommy says so (asked at 13:05).
 
 The full fast suite ran on 7e705e3 (job 6659616): 58 of 59 files pass; `test_svgd_solver.py` fails on its stall check, which runs out of clock on CPU nodes, on main too.
 
