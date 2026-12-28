@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-28 13:35
+## State, 2026-12-28 16:10
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -54,19 +54,29 @@ were stopped early because they could not win (plan, E2); their partial cells ar
 poses (`exact`); *"train everything all the way through and do eval for both options, for varying amounts of data"* (12:37). Plan: E6. Table: `scripts/marker_fk/report_motion.py --fits
 results/marker_fk/fits_motion --walks results/marker_fk/walks --settled results/marker_fk/data/test.npz`; the solves with `summary_tables.py --by-recording` on `sc_LFKW* sc_LFKX*`.
 
+**Next, approved by Tommy at 16:08** (*"Yes, delete the old folder and build the image and run on the idle A100s"*), in this order: (1) delete `/data/locomotion/scratch/tcohn/learned-ik` on CSAIL (19 GB; the
+two flows, logs and metrics are copied back and verified: `models/gvs_pushrod9_o1_mfk_{9070d9dd,31a083ed}`, `results/marker_fk/csail_train`); a bulk delete is a `tig-cpu` job, not the login node. (2) From
+a fresh staging clone: `cluster/csail/stage.sh`, `build_image.sh submit | status | record` (`-A csail -p tig-cpu`, up to 25 GB for a while on a disk that is 99% full: keep it small, check `df`). (3)
+`submit_check.sh`, then `GPU=a100 submit.sh <list> <image>`: `sitzmann-a100-1` had seven idle A100s at 16:00. Give CSAIL whole stages (LFKX1, LFKX3, LFKX10, LFKW10), never one stage on two clusters; first
+cancel those stages' waiting jobs on SuperCloud. Their flows are only on SuperCloud (`lfk`, `lfkw`: `repo/models/<robot>_rec/*__n6__stepbest.{npz,arch.json}`, 100 MB each) and must be fetched and
+shipped. Load the skills `csail-cluster` and `compute-allotment` first. Engaging has no GPU before Dec 30.
+
 | job | tree | what |
 | --- | --- | --- |
-| done | lfkg | recordings `results/marker_fk/walks/{walk,faces}` (90,000 units each: three of 30,000), all networks of recordings 0 to 2 in `results/marker_fk/fits_motion` |
-| 6660813 (to about 13:42) | lfkg | networks from an arm that trails its command (`walks/lag*`), and from poses recorded early (`walks/wait*`): how fast may it move |
-| 6660983, 6660984 (since 13:31, to about 15:00); check 6660985 | lfk | LFKW3: solves at path 3,000, both walks, three recordings, fixed 6 mm margins |
-| 6660794 (flows); 6660795, 6660796; check 6660797 | lfk | LFKW10: path 10,000 |
-| 6661014 (flows); 6661017, check 6661018; 6661020, check 6661021 | lfkw | LFKW1: path 1,000; LFKW03: path 300 |
-| 6661015, 6661016 (flows); 6661025, 6661022, 6661027; checks 6661026, 6661024, 6661028 | lfkw | LFKX1, LFKX3, LFKX10: exact settled poses |
+| done | lfkg | recordings `results/marker_fk/walks/{walk,faces}`, all networks (recordings 0 to 2) and the first list for a lagging arm |
+| done | lfk | **LFKW3, path 3,000: all 18 rows hold 480 of 480 on the arm**, both walks, three recordings |
+| 6662466, 6662467, 6662468 | lfkw | LFKW1, path 1,000 (18 rows). No check submitted yet: `marker_fk_check_job.sh` with `STAGE=LFKW1` when they end |
+| 6662473, 6662474, 6662475 | lfkw | LFKW03, path 300 (18 rows), no check yet |
+| 6662482; 6662481; 6662483 | lfkw | LFKX1, LFKX3, LFKX10: exact settled poses (9 rows each), no checks yet |
+| 6662469, 6662471, 6662472 | lfk | LFKW10, path 10,000 (18 rows), last in line, no check yet |
+| 6661190 (nice 30) | lfkg | second list for a lagging arm: shorter recordings, longer waits |
 | 6659222, 6659223 held; check 6659224 | lfkh | LFKMI: end-effector IPOPT at the other counts. Release when E6 is through (`scontrol release`) |
 | stopped, to be resubmitted after E6 | lfkc, lfkf | LFKMQ (actuation AL-SVGD at other counts: the 30,000-pose grasp row is done, the 3,000-pose one has 448 of 480 cells) and LFKMA (the large flows: 2 of 18 rows done). Their unfinished claims are renamed `*.claim.cancelled-*`, finished cells are kept and resumed |
 
-`results/_watch/chain.sh` submits flows, solves and the check of one stage; `flow_job.sh` flows alone; `adopt_motion.sh <fit>=<name> ...` adopts fits. Exclude volta nodes d-8-2-2 and d-7-12-2: both lost the
-shared file system. CSAIL's two flows are collected; its folder (19 GB) may go when Tommy says so (asked at 13:05).
+All waiting jobs are 4-hour ones (`ITEM_TIMEOUT=5400 WALL=04:00:00`) since the volta nodes are all taken; the scheduler expected one at 16:26 and more at 20:30. `results/_watch/chain.sh` submits flows, solves
+and the check of one stage; `flow_job.sh` flows alone; `adopt_motion.sh <fit>=<name> ...` adopts fits. Exclude volta nodes d-8-2-2 and d-7-12-2: both lost the shared file system.
+**Open question to Tommy (12:50, unanswered):** a version of the boundary walk that gives faces of every dimension an equal share of the time (networks only, 40 minutes)? Now it is half of the
+boundary time with one rod held, a quarter with two, and so on.
 
 The full fast suite ran on 7e705e3 (job 6659616): 58 of 59 files pass; `test_svgd_solver.py` fails on its stall check, which runs out of clock on CPU nodes, on main too.
 

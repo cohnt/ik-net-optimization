@@ -1,6 +1,6 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 14:55: the evaluation with settled recordings of 1,000 to 30,000 poses is
+Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 16:10: the evaluation with settled recordings of 1,000 to 30,000 poses is
 done; the solves on recordings made in motion are running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
