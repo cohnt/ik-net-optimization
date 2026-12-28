@@ -1,7 +1,7 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 08:10: the evaluation at 10,000 recorded poses is done but for two control rows; repeats on
-other recordings and at 1,000, 3,000 and 30,000 poses are running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
+Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 08:25: the evaluation at 10,000 recorded poses is done but for two control rows and holds on
+three recordings; the same at 1,000, 3,000 and 30,000 poses is running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
 
@@ -119,6 +119,8 @@ like these (exact 95% interval, 60 targets).
 
 - **End-effector space works** (95% of all cells on both tasks in one configuration): with AL-SVGD from either start and with IPOPT from the native
   one, with either flow. IPOPT from the shared start does not (19 to 36 of its 480 cells run out the clock).
+- **It works with each of three recordings.** The whole chain again on two more, disjoint recordings of 10,000 poses (own network, own flow, own margins; stage LFKM10,
+  headline setting): 480 of 480 grasps and 480 of 480 poses hold with no contact on both, and 480 and 479 grasps when only the mug's position is known.
 - **Actuation space does not from a single start**: AL-SVGD falls short on grasps, IPOPT on poses. Its failures are quick under IPOPT (0.7 s on
   poses), so restarts help: within the time end-effector AL-SVGD takes it reaches 97.5% of grasps and 85-91% of poses; with three of its eight starts
   per target it would reach practically every grasp and 96% of poses. Without margins and with 2 mm of contact allowed, its AL-SVGD passes on both (99.2 / 97.9).
@@ -151,6 +153,7 @@ exact command would put it (headline row; 8 draws per cell and error size, 15,00
   up to 10 mm, so the millimetres can be carried to another arm. (On poses 10 mm is also the tolerance itself.)
 - As shares of all cells: a typical (median) landing error of 3.8 mm leaves 96.6% of grasps and 98.6% of poses, 7.6 mm leaves 74.9 and 77.8%.
   With contact up to 5 mm allowed, 99.4 and 99.6%, then 85.2 and 79.3%.
+- The two other recordings give the same shares in every column, within 4 points.
 - Margins are what buys this: without them 3.8 mm leaves 70.7% of grasps with no contact (97.6% with 5 mm allowed).
 
 ### The forward network: accuracy by number of recorded poses

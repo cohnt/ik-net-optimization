@@ -196,6 +196,9 @@ recording, since its forward network and its flow both come from it, and the flo
   of the three recordings**. If one fails, the count is not enough, whatever the other two do. For 10,000 poses this is a test the headline row can
   still fail. Nothing is picked: the table is for Tommy's choice of a count.
 
+**Result at 10,000 poses (08:24): the method works with each of the three recordings.** 480 of 480 grasps and 480 of 480 poses hold with no contact on recordings 1 and 2, as
+on recording 0; the control that knows only the mug's position holds 480 and 479 of 480. The winning recipe is the same, stopped at steps 1,300 and 1,500.
+
 ## E5. Margins that nobody has to measure (added at 03:56 on Dec 28 after the critic's review of E3, before any of these runs)
 
 Full margins are the network's 99% errors against the simulator's **true** shape. End-plate markers would not show that on a real arm, so the
