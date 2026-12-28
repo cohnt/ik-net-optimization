@@ -18,7 +18,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 sys.path.append(os.path.dirname(os.path.realpath(__file__)))
 
 import _tiers  # noqa: E402
-from scripts.marker_fk import check_on_arm, report_on_arm as report  # noqa: E402
+from scripts.marker_fk import check_on_arm, report_on_arm as report, summary_tables  # noqa: E402
 
 def close(value, expected):
     assert value is not None and abs(value - expected) < 1e-9, (value, expected)
@@ -392,6 +392,56 @@ def test_tuned_settings():
     print("PASS tuned settings are printed with the comparison; a problem setting still refuses it")
 
 
+def test_summary_tables():
+    """Four cells a run. With margins flow A holds everywhere on both tasks, flow B misses one pose cell, and no run solves pose
+    target 1; without margins flow B solves it from one start. Actuation space, in a changed setting, misses one grasp."""
+    import contextlib
+    import io
+    grid = [(t, g) for t in range(2) for g in range(2)]
+    pose = lambda bad=(): {k: pose_cell(pose_draw(), solved=k not in bad) for k in grid}  # noqa: E731
+    grasp = lambda bad=(): {k: (k not in bad, entry(draw(), *[[draw(shift=2.0)]] * 4)) for k in grid}  # noqa: E731
+    timed = lambda arm, t, g: dict(wall_time=2.0, cost=1.0)  # noqa: E731
+    one = [(1, 0), (1, 1)]
+
+    with tempfile.TemporaryDirectory() as scratch:
+        def write(name, cells, scene, checkpoint=None, **more):
+            task = "mug" if "grasp" in name else "pose"
+            return write_marker(os.path.join(scratch, name), task, f"h-{task}", 2, 2, {"learned" if checkpoint else "numerical": cells},
+                                solver="svgd", start="paired" if checkpoint else "native", extra=timed, bundle_scene=scene,
+                                scene_fingerprint=f"solve-{task}-{scene}", checkpoint=checkpoint, seed=1, **more)
+        A, B = "arm__n6__step9.npz", "arm_rec__n6__step5.npz"
+        damped = dict(overrides=dict(svgd_gn_lm=100.0))
+        runs = [write("grasp_a", grasp(), "margin100", A), write("grasp_b", grasp(), "margin100", B),
+                write("grasp_control", grasp([(0, 0), (0, 1)]), "margin100", A, overrides=dict(grasp_anchor="mug_position")),
+                write("grasp_act", grasp([(0, 1)]), "margin100", **damped),
+                write("pose_a", pose(one), "body100", A), write("pose_b", pose(one + [(0, 0)]), "body100", B),
+                write("pose_act", pose(one), "body100", **damped), write("pose_free", pose([(1, 1)]), "plain", B)]
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            summary_tables.main(runs)
+        lines = out.getvalue().splitlines()
+        try:
+            summary_tables.main(runs + [write("grasp_again", grasp(), "margin100", A)])
+        except SystemExit as error:
+            assert "two runs of one configuration" in str(error), error
+        else:
+            raise AssertionError("one configuration was accepted twice")
+
+    row = lambda start: [line for line in lines if line.startswith(start)]  # noqa: E731
+    main = [line.split(" | ") for line in row("| AL-SVGD | ") if line.endswith("| yes |") or line.endswith("| no |") or "one task" in line]
+    assert [(c[2], c[3], c[4], c[8], c[12].rstrip(" |")) for c in main] == [
+        ("end-effector, flow A", "shared", "100.0", "50.0", "no"),
+        ("end-effector, flow A; knows only the mug's position", "shared", "50.0", "-", "no"),
+        ("end-effector, flow B", "shared", "100.0", "25.0", "no"),
+        ("actuation; svgd_gn_lm=100", "either", "75.0", "50.0", "no"),
+        ("end-effector, flow B", "shared", "-", "75.0", "no")], main
+    against = {tuple(c.strip() for c in line.split("|")[1:5]): line for line in row("| grasp | ") + row("| pose | ")}
+    assert "| 1 / 0 | 1 | +25.0" in against["grasp", "AL-SVGD", "full", "end-effector, flow B"]             # against actuation space
+    assert "| 1 / 0 | 1 | +25.0" in against["pose", "AL-SVGD", "full", "end-effector, flow A"]              # against flow B, printed later
+    assert "| 0 / 2 | 0.5 | -50.0" in against["grasp", "AL-SVGD", "full", "end-effector, flow A; knows only the mug's position"]
+    assert lines[-1] == "Pose targets that no run solves at full margins and some run solves without: 1 of 2 (1)", lines[-1]
+    print("PASS the side-by-side tables: configurations, both tasks, flow against flow, the control, targets the margins rule out")
+
+
 def test_check_filed_by_a_collection():
     """cluster/condense_staging.py files a run's `on_arm.json` under results/_solver_logs/<robot>/<tag>/."""
     with tempfile.TemporaryDirectory() as scratch:
@@ -676,7 +726,7 @@ def test_end_to_end():
           "a changed bundle is refused")
 
 
-GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_tuned_settings, test_check_filed_by_a_collection,
+GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_tuned_settings, test_summary_tables, test_check_filed_by_a_collection,
                    test_two_criteria, test_clock_flag, test_correction, test_restarts, test_time_matched,
                    test_pair_kinds, test_refusals, test_end_to_end]}
 
