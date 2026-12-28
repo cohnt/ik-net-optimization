@@ -495,16 +495,16 @@ def test_table_by_recording():
         lines = printed(runs, "--by-recording")
         first = lines[:next(i for i, line in enumerate(lines) if "commands executed with" in line)]
         rows = [[c.strip() for c in line.split("|")[1:-1]] for line in first if line.startswith("| AL-SVGD | full | end-effector, flow B | shared (")]
-        assert [(r[4], r[5], r[7].split()[0], r[11].split()[0], r[-1]) for r in rows] == [
+        assert {r[4] for r in rows} == {"settled"} and [(r[5], r[6], r[8].split()[0], r[12].split()[0], r[-1]) for r in rows] == [
             ("1,000", "1", "75.0", "-", "no"), ("10,000", "1", "100.0", "100.0", "yes"), ("10,000", "2", "100.0", "75.0", "no")], rows
         ## An arm that lands 2 mm off: the same lines again, one table per task; every shifted draw of a grasp still holds, none lands anywhere else.
         at = [i for i, line in enumerate(lines) if "commands executed with one common error" in line]
         assert len(at) == 2 and lines[at[0]].startswith("**Grasp") and lines[at[1]].startswith("**Pose")
         landing = [[c.strip() for c in line.split("|")[1:-1]] for line in lines[at[0] + 4:at[0] + 7]]          # under the title, a blank, the header and its rule
-        assert [(r[4], r[5], r[6], r[7]) for r in landing] == [
+        assert [(r[5], r[6], r[7], r[8]) for r in landing] == [
             ("1,000", "1", "75.0 / 75.0", "75.0 / 75.0"), ("10,000", "1", "100.0 / 100.0", "100.0 / 100.0"), ("10,000", "2", "100.0 / 100.0", "100.0 / 100.0")], landing
-        assert all(r[10:] == ["-", "-", "100", "-", "-", "-", "-", "-"] for r in landing) and "typically 2.0 mm off" in lines[at[0] + 2], (landing, lines[at[0] + 2])
-        assert [r[9] for r in landing] == ["fails / fails", "over 2.0 / over 2.0", "over 2.0 / over 2.0"], landing
+        assert all(r[11:] == ["-", "-", "100", "-", "-", "-", "-", "-"] for r in landing) and "typically 2.0 mm off" in lines[at[0] + 2], (landing, lines[at[0] + 2])
+        assert [r[10] for r in landing] == ["fails / fails", "over 2.0 / over 2.0", "over 2.0 / over 2.0"], landing
         at_95 = lambda *shares: summary_tables.tolerated(dict(curve={"0": {"10": shares[0]}}, execution=dict(gain=dict(levels=[  # noqa: E731
             dict(shift_q50=2.0 * (i + 1), curve={"0": {"10": v}}) for i, v in enumerate(shares[1:])]))), "gain", 0.0)
         assert (at_95(1.0, 0.97, 0.93, 0.5), at_95(0.96, 0.92), at_95(0.95, 0.95, 0.95), at_95(0.949, 1.0)) == ("3.0", "0.5", "over 4.0", "fails")
@@ -512,6 +512,14 @@ def test_table_by_recording():
         ## Two recordings may refute a count, never confirm it: that takes all three, each with both tasks.
         verdict = lambda lines: [line.split("both tasks with ")[1] for line in lines if "poses: at least 95%" in line]  # noqa: E731
         assert verdict(lines) == ["1 of 2 recordings, so this count is not enough."], lines
+        ## A recording made in motion is another kind, counted in path length: 20 samples a unit.
+        walked = lambda **k: summary_tables.recording(dict(bundle=os.path.relpath(scratch, os.path.join(summary_tables.REPO, "models", "marker_fk")), bundle_sha="0" * 8, path="-", **k))  # noqa: E731
+        for args, expected in ((dict(data="/a/results/marker_fk/walks/faces", n=60000, subset=2, force_error=0.0), ("walk and faces, exact", 3000, 2)),
+                               (dict(data="/a/results/marker_fk/data", n=3000, force_error=0.0, marker_noise_mm=0.0), ("settled, exact", 3000, 0)),
+                               (dict(data="/a/results/marker_fk/data", n=3000, subset=1, force_error=0.5, marker_noise_mm=0.3), ("settled", 3000, 1))):
+            with open(os.path.join(scratch, "bundle.json"), "w") as f:
+                json.dump(dict(sha256="0" * 64, fit=dict(args=args)), f)
+            assert walked() == expected, (walked(), expected)
         third = [write("grasp_3", "chain10k_r2", grasp()), write("pose_3", "chain10k_r2", pose())]
         assert verdict(printed(runs[:2] + third, "--by-recording")) == ["2 of 2 recordings; 3 are needed for a verdict."]
         assert verdict(printed(runs[:3] + third, "--by-recording")) == ["2 of 2 recordings; 3 are needed for a verdict."]

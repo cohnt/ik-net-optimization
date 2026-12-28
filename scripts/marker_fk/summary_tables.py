@@ -64,13 +64,20 @@ def by_configuration(rows):
     return {key: found[key] for key in sorted(found, key=order)}
 
 
+#: How a network's data was recorded, in the order of the tables; the walks have so many samples per unit of path length (make_walk.py).
+KINDS = ("settled", "settled, exact", "walk, exact", "walk and faces, exact")
+WALKS, PER_UNIT = {"walk": "walk, exact", "faces": "walk and faces, exact"}, 20
+
+
 def recording(row):
-    """`(recorded poses, which recording)` a run's forward network was fitted to, from its adopted model."""
+    """`(kind, recorded poses or path length, which recording)` a run's forward network was fitted to, from its adopted model."""
     with open(os.path.join(REPO, "models", "marker_fk", row["bundle"], "bundle.json")) as f:
         info = json.load(f)
     if info["sha256"][:8] != row["bundle_sha"]:
         raise SystemExit(f"{row['path']}: {row['bundle']} is another network now")
-    return info["fit"]["args"]["n"], info["fit"]["args"].get("subset", 0)
+    args = info["fit"]["args"]
+    kind = WALKS.get(os.path.basename(args["data"].rstrip("/")), "settled" if args.get("force_error") or args.get("marker_noise_mm") else "settled, exact")
+    return kind, args["n"] // (PER_UNIT if kind in WALKS.values() else 1), args.get("subset", 0)
 
 
 def markdown(header, lines):
@@ -140,30 +147,30 @@ def main_table(table):
 
 
 def by_network(rows):
-    """`{(recorded poses, recording): by_configuration of its rows}`."""
+    """`{(kind, recorded poses or path length, recording): by_configuration of its rows}`, in the order of the tables."""
     found = {}
     for row in rows:
         found.setdefault(recording(row), []).append(row)
-    return {network: by_configuration(mine) for network, mine in found.items()}
+    return {network: by_configuration(found[network]) for network in sorted(found, key=lambda n: (KINDS.index(n[0]), n[1:]))}
 
 
 def recording_table(tables):
     """One line per configuration, number of recorded poses and recording (`by_network`)."""
     lines, verdicts = [], []
     for key in sorted({key for table in tables.values() for key in table}, key=order):
-        for count in sorted({count for count, _ in tables}):
-            mine = {which: tables[count, which][key] for n, which in sorted(tables) if n == count and key in tables[count, which]}
-            each = [names(key) + [f"{count:,}", which + 1] + both_tasks(tasks) for which, tasks in mine.items()]
+        for kind, count in dict.fromkeys(network[:2] for network in tables):
+            mine = {network[2]: table[key] for network, table in tables.items() if network[:2] == (kind, count) and key in table}
+            each = [names(key) + [kind, f"{count:,}", which + 1] + both_tasks(tasks) for which, tasks in mine.items()]
             lines += each
             whole = [which for which, tasks in mine.items() if len(tasks) == len(TASKS)]
             if key[4] or not whole:                         # the control has no pose task: its rows stand in the table, unjudged
                 continue
             works = sum(all(row["works"] for row in mine[which].values()) for which in whole)
             says = f"at least 95% of all cells hold on both tasks with {works} of {len(whole)} recordings"
-            verdicts.append(f"- {', '.join(names(key))}, {count:,} poses: {says}" + (
+            verdicts.append(f"- {', '.join(names(key))}, {kind}, {count:,} {'units of path' if kind in WALKS.values() else 'poses'}: {says}" + (
                 ", so this count is not enough." if works < len(whole) else "." if len(whole) >= RECORDINGS
                 else f"; {RECORDINGS} are needed for a verdict."))
-    return markdown(["solver", "margins", "space", "start", "recorded poses", "recording"] + BOTH_TASKS, lines) + "\n\n" + "\n".join(verdicts)
+    return markdown(["solver", "margins", "space", "start", "recorded", "poses / path length", "recording"] + BOTH_TASKS, lines) + "\n\n" + "\n".join(verdicts)
 
 
 def tolerated(row, kind, overlap):
@@ -193,12 +200,12 @@ def landing_table(tables, task, kind):
         shifts = sorted(v["shift_q50"] for v in (level(row, name) for _, _, row in rows) if v and v["shift_q50"] is not None)
         typical.append(f"typically {shifts[len(shifts) // 2]:.1f} mm off" if shifts else "-")
     bins = [f"{low:g}-{high:g} mm" if high < float("inf") else f"over {low:g} mm" for low, high in zip(SHIFT_BINS_MM, SHIFT_BINS_MM[1:])]
-    lines = [names(key) + [f"{count:,}", which + 1]
+    lines = [names(key) + [recorded, f"{count:,}", which + 1]
              + [shown(row["curve"])] + [shown(level(row, name)["curve"]) if level(row, name) else "-" for name in sizes]
              + [" / ".join(tolerated(row, kind, overlap) for overlap in CRITERIA_MM)]
              + ["-" if value is None else f"{100 * value:.0f}" for _, value in row["execution"][kind]["by_shift"]]
-             for key, (count, which), row in sorted(rows, key=lambda r: (order(r[0]), r[1]))]
-    return markdown(["solver", "margins", "space", "start", "recorded poses", "recording", "executed exactly"]
+             for key, (recorded, count, which), row in sorted(rows, key=lambda r: order(r[0]))]
+    return markdown(["solver", "margins", "space", "start", "recorded", "poses / path length", "recording", "executed exactly"]
                     + typical + ["95% hold up to a typical error of, mm"] + bins, lines)
 
 
