@@ -194,6 +194,24 @@ recording, since its forward network and its flow both come from it, and the flo
   of the three recordings**. If one fails, the count is not enough, whatever the other two do. For 10,000 poses this is a test the headline row can
   still fail. Nothing is picked: the table is for Tommy's choice of a count.
 
+## E5. Margins that nobody has to measure (added at 03:58 on Dec 28 after the critic's review of E3, before any of these runs)
+
+Full margins are the network's 99% errors against the simulator's **true** shape. End-plate markers would not show that on a real arm, so the
+headline uses knowledge a real arm does not have. On grasps it is little: the gripper's 6 mm is the cap, not a measurement, the same clearance holds for every
+pair, and only 10 of the 37 spheres ask for more. On poses every sphere's margin is a measured one.
+
+The control: every sphere keeps 6 mm, on grasps so does the gripper (scenes `margin6mm`, `body6mm`). The 6 mm follow from the mug's 9.5 mm of
+clearance and from no error of any network. Rows: the headline's setting on grasp and pose, and the control that knows only the mug's position, at
+10,000 poses (LFKU) and at 1,000, 3,000 and 30,000 with each network's own recorded-pairs flow (LFKUN), recording 0.
+
+**Reading.** If at least 95% of all cells hold on both tasks, the method does not need the measured margins at that count. If not, the full-margin result
+is reported as resting on them.
+
+**Also changed in the report after that review:** comparisons are counted by target as well (the lead of end-effector over actuation space on AL-SVGD's
+poses, p = 0.001 by cell, is 3 targets, p = 0.25); the interval of a row in which every cell holds is the exact one over targets (94-100, not 100-100);
+AL-SVGD's "shared" start is labelled as what it is, one particle of 64; both kinds of execution error, every contact depth, iterations and cost are printed; and
+actuation space of **either** solver is shown restarted within each end-effector solve's time.
+
 ## Known limits, stated with the result
 
 In E3 one recording, one forward network, one training run per flow (E4 repeats the headline on others); margin levels were already seen on seed 1 in actuation space, on

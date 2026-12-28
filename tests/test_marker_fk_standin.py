@@ -267,7 +267,7 @@ def test_workers_draw_different_data():
 
 
 def test_adopting_a_fit_writes_solvable_scenes():
-    from scripts.marker_fk.adopt import SCENES, TIP_CAP, add_scenes, adopt, save
+    from scripts.marker_fk.adopt import FIXED, SCENES, TIP_CAP, add_scenes, adopt, save
     from src.marker_fk.network import ForwardNetwork, save_bundle
     from src.utils import BuildEnv
     arm = Describe("plates")
@@ -281,7 +281,8 @@ def test_adopting_a_fit_writes_solvable_scenes():
             fit = save_bundle(os.path.join(root, "fit_" + name), network, arm, margins=margins)
             bundle = adopt(fit.directory, name, root=root)
             scenes = bundle.info["scenes"]
-            assert bundle.sha == fit.sha and set(scenes) == set(SCENES) == {"plain", "margin50", "margin100", "body50", "body100"}
+            assert bundle.sha == fit.sha and set(SCENES) == {"plain", "margin50", "margin100", "body50", "body100"}
+            assert set(scenes) == {*SCENES, *FIXED} and set(FIXED) == {"margin6mm", "body6mm"}
             for record in scenes.values():
                 BuildEnv(meshcat=None, directives_file=os.path.join(bundle.directory, record["scene"]))
             assert scenes["plain"]["collision_bound"] == 1e-3
@@ -291,6 +292,10 @@ def test_adopting_a_fit_writes_solvable_scenes():
                 assert body["body_margins"] == both["body_margins"] and max(body["body_margins"]) > 0
                 assert body["tip_margin"] == body["asked"]["tip"] == body["cut"]["tip"] == 0 < both["tip_margin"]
                 assert body["cut"]["spheres"] == both["cut"]["spheres"]
+            ## The scenes that measure nothing are the same whatever the fit's errors were.
+            assert all(scenes[s]["body_margins"] == [0.006] * bodies and "asked" not in scenes[s] for s in FIXED)
+            assert (scenes["margin6mm"]["tip_margin"], scenes["body6mm"]["tip_margin"]) == (0.006, 0.0)
+            assert (scenes["margin6mm"]["collision_bound"], scenes["body6mm"]["collision_bound"]) == (0.006, 1e-3)
             if name == "fine":
                 assert scenes["margin50"]["tip_margin"] == 0.002 and scenes["margin100"]["tip_margin"] == 0.004
                 assert not any(scenes[f"margin{l}"]["cut"][k] for l in (50, 100) for k in ("tip", "spheres"))
@@ -314,7 +319,7 @@ def test_adopting_a_fit_writes_solvable_scenes():
             raise AssertionError("an adopted model was overwritten")
 
     _in_scene_directory(check)
-    print("PASS an adopted fit has scenes without margins, with 50% and 100%, and with those on the arm's body only; all build; "
+    print("PASS an adopted fit has scenes without margins, with 50% and 100%, with those on the arm's body only, and with 6 mm everywhere; all build; "
           "impossible margins are cut and the cut is recorded; an older model gets the scenes it lacks")
 
 

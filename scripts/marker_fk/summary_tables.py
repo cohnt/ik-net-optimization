@@ -3,8 +3,9 @@
     python scripts/marker_fk/summary_tables.py results/gvs_pushrod9_o1/benchmark/sc_LFKE*_*
 
 Every number is report_on_arm.py's. This puts the rows beside each other and adds what needs several of them: whether one
-configuration works on both tasks, one flow against the other, the control against the record's start, and the pose targets that
-the margins rule out. Every run given is printed; a missing one is a dash. Shares are of all cells of a row.
+configuration works on both tasks, one flow against the other, the control against the record's start, actuation space of either
+solver restarted within a solve's time, and the pose targets that the margins rule out. Every run given is printed; a missing one is
+a dash. Shares are of all cells of a row. The 8 starts of a target are not independent, so every comparison is also counted by target.
 
 `--by-recording` takes runs on several forward networks (E4) and prints one line per configuration, number of recorded poses and
 recording, with whether the configuration works with every recording of that size.
@@ -15,17 +16,19 @@ import os
 import sys
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
-from scripts.marker_fk.report_on_arm import (CRITERIA_MM, against_criterion, check_one_problem, compare,  # noqa: E402
-                                             load_run, row_of)
-from scripts.marker_fk.rank_settings import setting_of  # noqa: E402
+from scripts.marker_fk.report_on_arm import (CRITERIA_MM, OVERLAP_MM, against_criterion, check_one_problem, compare,  # noqa: E402
+                                             held_at, load_run, matched_comparison, row_of)
+from scripts.marker_fk.rank_settings import DEFAULTS, setting_of  # noqa: E402
+from scripts.report_statusquo import mcnemar  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"))
 
-LEVEL = {"plain": "none", "margin50": "half", "body50": "half", "margin100": "full", "body100": "full"}
+LEVEL = {"plain": "none", "margin50": "half", "body50": "half", "margin6mm": "6 mm", "body6mm": "6 mm", "margin100": "full", "body100": "full"}
 SOLVER = {"svgd": "AL-SVGD", "ipopt": "IPOPT"}
 TASKS = {"mug": "grasp", "pose": "pose"}
-LEVELS, SPACES = ("full", "half", "none"), ("end-effector, flow A", "end-effector, flow B", "actuation")
-JITTER = ("0.1", "0.25", "0.5", "1")        # percent of each rod's force
+LEVELS, SPACES = ("full", "6 mm", "half", "none"), ("end-effector, flow A", "end-effector, flow B", "actuation")
+ERRORS = {"jitter": ("an independent error on each rod", ("0.1", "0.25", "0.5", "1")),         # percent of each rod's force
+          "gain": ("one common error on all rods", ("0.25", "0.5", "1", "2"))}
 CONTROL = "grasp_anchor=mug_position"
 
 
@@ -33,15 +36,17 @@ def configuration(row):
     """What a row is, apart from its task: `(solver, margin level, space and flow, start, the control?, settings changed)`."""
     space = "actuation" if row["arm"] == "numerical" else (
         "end-effector, flow " + ("B" if "_rec__" in row["checkpoint"] else "A"))
-    ## Actuation space starts at the guess itself under both protocols.
-    start = "either" if space == "actuation" else {"paired": "shared", "native": "native"}[row["start"]]
+    ## Actuation space starts at the guess itself under both protocols. Of AL-SVGD's particles in end-effector space only one
+    ## does under the shared one; the others are the flow's own draws, as in the native start (svgd_paired_init=native).
+    shared = f"shared (1 of {row['tuned'].get('svgd_n', DEFAULTS['svgd_n'])} particles)" if row["solver"] == "svgd" else "shared"
+    start = "either" if space == "actuation" else {"paired": shared, "native": "native"}[row["start"]]
     changed = [c for c in setting_of(row).split(", ") if c != "default"]
     return (row["solver"], LEVEL[row["scene"]], space, start, CONTROL in changed, ", ".join(c for c in changed if c != CONTROL))
 
 
 def order(key):
     solver, level, space, start, control, changed = key
-    return (list(SOLVER).index(solver), LEVELS.index(level), SPACES.index(space), start != "shared", control, changed)
+    return (list(SOLVER).index(solver), LEVELS.index(level), SPACES.index(space), not start.startswith("shared"), control, changed)
 
 
 def by_configuration(rows):
@@ -89,7 +94,8 @@ def both_tasks(tasks):
         if row is None:
             line += ["-"] * 4
             continue
-        low, high = row["holds_ci"]
+        ## Resampling a row in which every cell holds says (100-100); 60 targets cannot show more than the exact interval over them.
+        low, high = row["holds_ci"] if row["holds"] < row["cells"] else (0.025 ** (1 / row["targets"]), 1.0)
         line += [f"{percent(row['solved_share'])}", f"{percent(row['holds_share'])} ({100 * low:.0f}-{100 * high:.0f})",
                  percent(row["curve"]["5"]["10"]),
                  f"{row['solving']['wall_s']:.1f} s, {row['stopped']}" if row["solving"]["wall_s"] is not None else f"-, {row['stopped']}"]
@@ -121,32 +127,66 @@ def recording_table(rows):
     return markdown(["solver", "margins", "space", "start", "recorded poses", "recording"] + BOTH_TASKS, lines) + "\n\n" + "\n".join(verdicts)
 
 
-def error_table(table, task):
-    """Share that holds when each command is executed with an error, no contact / contact up to 5 mm."""
+def error_table(table, task, kind):
+    """Share that holds when each command is executed with an error of this kind, no contact / contact up to 5 mm."""
     rows = [(key, tasks[task]) for key, tasks in table.items() if task in tasks]
-    level = {key: {f"{v['percent']:g}": v for v in row["execution"]["jitter"]["levels"]} for key, row in rows}
+    level = {key: {f"{v['percent']:g}": v for v in row["execution"][kind]["levels"]} for key, row in rows}
     header = ["solver", "margins", "space", "start", "0 mm"]
-    for name in JITTER:
+    for name in ERRORS[kind][1]:
         shifts = sorted(level[key][name]["shift_q50"] for key, _ in rows if level[key].get(name, {}).get("shift_q50") is not None)
         header.append(f"{shifts[len(shifts) // 2]:.1f} mm" if shifts else "-")
     cell = lambda curve: f"{percent(curve['0']['10'])} / {percent(curve['5']['10'])}"  # noqa: E731
     return markdown(header, [names(key) + [cell(row["curve"])]
-                             + [cell(level[key][name]["curve"]) if name in level[key] else "-" for name in JITTER]
+                             + [cell(level[key][name]["curve"]) if name in level[key] else "-" for name in ERRORS[kind][1]]
                              for key, row in rows])
 
 
+def allowance_table(table, task):
+    """Share that holds when contacts up to a depth are allowed (10 mm tolerance), and by position tolerance with no contact."""
+    rows = [(key, tasks[task]["curve"]) for key, tasks in table.items() if task in tasks]
+    return markdown(["solver", "margins", "space", "start"] + [f"contact up to {v:g} mm" if v else "no contact" for v in OVERLAP_MM]
+                    + [f"no contact, within {t} mm" for t in ("5", "20")],
+                    [names(key) + [percent(curve[f"{v:g}"]["10"]) for v in OVERLAP_MM] + [percent(curve["0"][t]) for t in ("5", "20")]
+                     for key, curve in rows])
+
+
+def effort_table(pairs):
+    """Iterations (IPOPT), seconds, the correction, and the cost on the cells both spaces solve; the centring cost has weight 1e-4
+    in end-effector space and 1 in actuation space, so the cost is the unweighted one the record compares."""
+    rows = {row["id"]: row for row, _ in pairs}
+    cost = {c["row"]: c for c in compare(pairs) if c["against"] is not None}
+    lines = []
+    for row in sorted(rows.values(), key=lambda r: (list(TASKS).index(r["task"]), order(configuration(r)))):
+        c, correction, effort = cost.get(row["id"], {}), row["correction"] or {}, row["solving"]
+        shown = lambda value, form: "-" if value is None else format(value, form)  # noqa: E731
+        lines.append([TASKS[row["task"]], *names(configuration(row)), shown(effort["iterations"], ".0f"), shown(effort["wall_s"], ".2f"),
+                      f"{shown(correction.get('median'), '.3f')} / {shown(correction.get('q95'), '.3f')}" if correction else "-",
+                      f"{shown(c.get('cost'), '.3f')} / {shown(c.get('other_cost'), '.3f')} on {c['shared']}" if c else "-"])
+    return markdown(["task", "solver", "margins", "space", "start", "iterations", "seconds", "correction: median / 95%",
+                     "cost, against actuation space's"], lines)
+
+
+def by_target(mine, theirs, overlap):
+    """`more / fewer, p`: targets of which more of the starts hold in `mine` than in `theirs`, or fewer; an exact sign test."""
+    counts = [[sum(t == target for t, _ in held_at(row, overlap)) for target in range(row["targets"])] for row in (mine, theirs)]
+    more, fewer = sum(a > b for a, b in zip(*counts)), sum(a < b for a, b in zip(*counts))
+    return f"{more} / {fewer}, p = {mcnemar(more, fewer):.2g}"
+
+
 def difference(mine, theirs):
-    """`[gained / lost, p, difference with interval]` for each criterion: cells that hold in one of two rows only."""
+    """For each criterion: cells that hold in one of two rows only, with McNemar's p; the difference with its interval over targets;
+    the same counted by target."""
     out = []
     for overlap in CRITERIA_MM:
         c = against_criterion(mine, theirs, overlap)
         low, high = c["interval"]
         out += [f"{c['only']} / {c['other_only']}", f"{c['p']:.2g}",
-                f"{100 * c['difference']:+.1f} ({100 * low:+.1f} to {100 * high:+.1f})"]
+                f"{100 * c['difference']:+.1f} ({100 * low:+.1f} to {100 * high:+.1f})", by_target(mine, theirs, overlap)]
     return out
 
 
-PAIR_COLUMNS = [f"{name}: {what}" for name in ("no contact", "up to 5 mm") for what in ("only one holds", "p", "points")]
+PAIR_COLUMNS = [f"{name}: {what}" for name in ("no contact", "up to 5 mm")
+                for what in ("cells only one holds", "p by cell", "points (over targets)", "targets with more / fewer")]
 
 
 def pair_table(table, first, second, what):
@@ -161,22 +201,53 @@ def pair_table(table, first, second, what):
 
 
 def space_table(pairs):
-    """End-effector against actuation space on the same cells, and at matched time (report_on_arm.compare)."""
+    """End-effector against actuation space on the same cells, by the same solver (report_on_arm.compare)."""
     rows = {row["id"]: row for row, _ in pairs}
     lines = []
     for c in compare(pairs):
         row = rows[c["row"]]
         if c["against"] is None:
             continue
-        matched = c["time_matched"]
         lines.append((order(configuration(row)), [TASKS[row["task"]], *names(configuration(row))]
                       + difference(row, rows[c["against"]])
-                      + ["left out" if "criteria" not in matched else " / ".join(
-                          f"{percent(v['holds_share'])} v {percent(v['other_holds_share'])}" for v in matched["criteria"])]
                       + [f"{c['wall_s']:.1f} / {c['other_wall_s']:.1f}" if c["wall_s"] and c["other_wall_s"] else "-"]))
     lines = [line for _, line in sorted(lines, key=lambda item: (item[1][0], item[0]))]
     return markdown(["task", "solver", "margins", "space", "start"] + PAIR_COLUMNS
-                    + ["matched time, no contact / up to 5 mm", "seconds"], lines) if lines else "(no such pair among these runs)"
+                    + ["seconds"], lines) if lines else "(no such pair among these runs)"
+
+
+def restarts_table(pairs):
+    """Every end-effector row beside actuation space of either solver, restarted from the target's recorded starts for as long as
+    that end-effector solve took; it answers with the first solution it finds on the network (report_on_arm.time_matched)."""
+    lines = []
+    for row, run in sorted((p for p in pairs if p[0]["arm"] == "learned"), key=lambda p: (list(TASKS).index(p[0]["task"]), order(configuration(p[0])))):
+        cells = []
+        for solver in SOLVER:
+            same = [(r, o) for r, o in pairs if r["arm"] == "numerical" and r["solver"] == solver
+                    and all(r[k] == row[k] for k in ("task", "bundle_sha", "scene"))]
+            same = [p for p in same if not configuration(p[0])[5]] or same              # at its default settings, if that was run
+            if len(same) != 1:
+                cells.append("-")
+                continue
+            theirs, other = same[0]
+            matched = matched_comparison(row, theirs, run["records"]["learned"], other["records"]["numerical"],
+                                         all(run["meta"].get(k) == other["meta"].get(k) for k in ("gpu_name", "cpu_model")), run["meta"].get("wall_time"))
+            cells.append("left out" if "criteria" not in matched else " / ".join(percent(v["other_holds_share"]) for v in matched["criteria"])
+                         + f" ({matched['starts_mean']:.1f} starts)")
+        if set(cells) != {"-"}:
+            lines.append([TASKS[row["task"]], *names(configuration(row)), " / ".join(percent(len(held_at(row, v)) / row["cells"]) for v in CRITERIA_MM)] + cells)
+    return markdown(["task", "solver", "margins", "space", "start", "holds, no contact / up to 5 mm"]
+                    + [f"actuation space, {name}, restarted for as long" for name in SOLVER.values()], lines) if lines else "(no such pair among these runs)"
+
+
+NOTES = """- Start: under IPOPT "shared" means that both spaces begin at the same command. Under AL-SVGD one of end-effector space's 64 particles
+  does; the other 63 are draws of the flow, as in the native start.
+- On grasps those draws, the native start and the box around the conditioning pose use the gripper pose the target was generated from; a robot
+  sees only the mug. "Knows only the mug's position" is the row without it. Pose targets give nothing away.
+- Margins: "full" is each sphere's 99% error against the simulator's true shape, which end-plate markers would not show, and on grasps 6 mm for the
+  gripper (cut from more); "6 mm" uses nothing measured. No pose row has a gripper margin.
+- The centring cost has weight 1e-4 in end-effector space and 1 in actuation space, as in the record.
+- An interval of a row in which every cell holds is the exact one over targets."""
 
 
 def ruled_out(pairs):
@@ -205,18 +276,23 @@ def main(argv=None):
     seeds = sorted({str(row["seed"]) for row, _ in pairs})
     print(f"{len(pairs)} runs, seed {', '.join(seeds)}, {pairs[0][0]['targets']} targets x {pairs[0][0]['guesses']} starts\n")
     if args.by_recording:
-        print("**By number of recorded poses and recording, % of all cells**\n\n" + recording_table([row for row, _ in pairs]))
+        print("**By number of recorded poses and recording, % of all cells**\n\n" + recording_table([row for row, _ in pairs]) + "\n\n" + NOTES)
         return
     networks = sorted({row["bundle"] for row, _ in pairs})
     if len(networks) > 1:
         raise SystemExit(f"runs on several forward networks, {', '.join(networks)}: --by-recording")
     table = by_configuration([row for row, _ in pairs])
     print("**Solved and holding, % of all cells**\n\n" + main_table(table))
+    print("\n" + NOTES)
     for task, name in TASKS.items():
         if any(task in tasks for tasks in table.values()):
-            print(f"\n**{name.capitalize()}: holding, %, when the command is executed with an error; columns: typical fingertip shift; "
-                  "no contact / up to 5 mm**\n\n" + error_table(table, task))
-    print("\n**End-effector minus actuation space, same cells**\n\n" + space_table(pairs))
+            print(f"\n**{name.capitalize()}: holding, %, by contact allowed and by position tolerance**\n\n" + allowance_table(table, task))
+            for kind, (what, _) in ERRORS.items():
+                print(f"\n**{name.capitalize()}: holding, %, when the command is executed with {what}; columns: typical fingertip shift; "
+                      "no contact / up to 5 mm**\n\n" + error_table(table, task, kind))
+    print("\n**End-effector minus actuation space, same solver, same cells**\n\n" + space_table(pairs))
+    print("\n**Actuation space restarted within an end-effector solve's time; no contact / up to 5 mm**\n\n" + restarts_table(pairs))
+    print("\n**Effort**\n\n" + effort_table(pairs))
     print("\n**Flow A minus flow B, same cells**\n\n" + pair_table(
         table, lambda k: k[2].endswith("flow A"), lambda k: (*k[:2], "end-effector, flow B", *k[3:]), "flow A, against flow B"))
     print("\n**Knowing only the mug's position minus the record's start, same cells**\n\n" + pair_table(

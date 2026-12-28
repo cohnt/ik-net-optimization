@@ -9,6 +9,9 @@ margin can only refuse such a target, never make a solution safer (at 6 mm, 10-1
 margin that leaves the solver no room is cut, never passed on: the gripper's to `TIP_CAP`, because the same clearance applies
 between finger and mug, and a sphere's to the largest the mount rule allows. What was asked for and what was cut is stored
 with the scene, copied into every run's metadata, and printed by the report.
+
+The measured margins come from the simulator's true body shape, which markers on end plates do not show on a real arm.
+`margin6mm` and `body6mm` measure nothing: every sphere keeps 6 mm, and on grasps so does the gripper.
 """
 
 import argparse
@@ -29,9 +32,14 @@ from src.marker_fk.network import MANIFEST, WEIGHTS, Bundle  # noqa: E402
 SCENES = {"plain": (0.0, False), "margin50": (0.5, True), "margin100": (1.0, True), "body50": (0.5, False), "body100": (1.0, False)}
 TIP_CAP = 0.006                                          # metres; leaves 3.5 of the 9.5 mm to the solver
 assert TIP_CAP < GRASP_CLEARANCE
+#: Scene -> (one margin for every sphere, whether the gripper gets it too).
+FIXED = {"margin6mm": (TIP_CAP, True), "body6mm": (TIP_CAP, False)}
 
 
 def scene_record(directory, name, margins):
+    if name in FIXED:
+        margin, gripper = FIXED[name]
+        return dict(WriteScene(directory, name, np.full(len(margins["body"]), margin), margin if gripper else 0.0), fixed=margin)
     share, gripper = SCENES[name]
     if not share:
         return WriteScene(directory, name)
@@ -58,14 +66,14 @@ def adopt(fit, name, root=os.path.join(REPO, "models", "marker_fk")):
     os.makedirs(directory, exist_ok=True)
     shutil.copyfile(os.path.join(source.directory, WEIGHTS), os.path.join(directory, WEIGHTS))
     return save(directory, dict(source.info, adopted_from=os.path.basename(source.directory),
-                                scenes={scene: scene_record(directory, scene, source.info["margins"]) for scene in SCENES}))
+                                scenes={scene: scene_record(directory, scene, source.info["margins"]) for scene in (*SCENES, *FIXED)}))
 
 
 def add_scenes(name, root=os.path.join(REPO, "models", "marker_fk")):
     """Write the scenes an adopted model does not have yet. Those it has stay as they are: runs may have used them."""
     bundle = Bundle(os.path.join(root, name))
     new = {scene: scene_record(bundle.directory, scene, bundle.info["margins"])
-           for scene in SCENES if scene not in bundle.info["scenes"]}
+           for scene in (*SCENES, *FIXED) if scene not in bundle.info["scenes"]}
     return save(bundle.directory, dict(bundle.info, scenes={**bundle.info["scenes"], **new}))
 
 

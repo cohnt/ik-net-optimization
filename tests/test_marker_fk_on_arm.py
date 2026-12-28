@@ -418,7 +418,7 @@ def test_summary_tables():
                 write("pose_act", pose(one), "body100", **damped), write("pose_free", pose([(1, 1)]), "plain", B)]
         with contextlib.redirect_stdout(io.StringIO()) as out:
             summary_tables.main(runs)
-        lines = out.getvalue().splitlines()
+        text = out.getvalue()
         try:
             summary_tables.main(runs + [write("grasp_again", grasp(), "margin100", A)])
         except SystemExit as error:
@@ -426,20 +426,39 @@ def test_summary_tables():
         else:
             raise AssertionError("one configuration was accepted twice")
 
-    row = lambda start: [line for line in lines if line.startswith(start)]  # noqa: E731
-    main = [line.split(" | ") for line in row("| AL-SVGD | ") if line.endswith("| yes |") or line.endswith("| no |") or "one task" in line]
-    assert [(c[2], c[3], c[4], c[8], c[12].rstrip(" |")) for c in main] == [
-        ("end-effector, flow A", "shared", "100.0", "50.0", "no"),
-        ("end-effector, flow A; knows only the mug's position", "shared", "50.0", "-", "no"),
-        ("end-effector, flow B", "shared", "100.0", "25.0", "no"),
-        ("actuation; svgd_gn_lm=100", "either", "75.0", "50.0", "no"),
-        ("end-effector, flow B", "shared", "-", "75.0", "no")], main
-    against = {tuple(c.strip() for c in line.split("|")[1:5]): line for line in row("| grasp | ") + row("| pose | ")}
-    assert "| 1 / 0 | 1 | +25.0" in against["grasp", "AL-SVGD", "full", "end-effector, flow B"]             # against actuation space
-    assert "| 1 / 0 | 1 | +25.0" in against["pose", "AL-SVGD", "full", "end-effector, flow A"]              # against flow B, printed later
-    assert "| 0 / 2 | 0.5 | -50.0" in against["grasp", "AL-SVGD", "full", "end-effector, flow A; knows only the mug's position"]
-    assert lines[-1] == "Pose targets that no run solves at full margins and some run solves without: 1 of 2 (1)", lines[-1]
-    print("PASS the side-by-side tables: configurations, both tasks, flow against flow, the control, targets the margins rule out")
+    ## `{first words of a heading: {the cells that name a row: its other cells}}`
+    tables = {}
+    for line in text.splitlines():
+        if line.startswith("**"):
+            tables[heading := line.strip("*")] = {}
+        elif line.startswith("| ") and "---" not in line:
+            cells = [c.strip() for c in line.split("|")[1:-1]]
+            if "margins" in cells[:3]:                          # a header; a row is named by its cells up to the start
+                naming = cells.index("start") + 1
+            else:
+                tables[heading][tuple(cells[:naming])] = cells[naming:]
+    find = lambda start: next(t for heading, t in tables.items() if heading.startswith(start))  # noqa: E731
+    shared, A, B = "shared (1 of 64 particles)", "end-effector, flow A", "end-effector, flow B"
+    main = find("Solved and holding")
+    assert {k: (v[0], v[4], v[8]) for k, v in main.items() if k[0] == "AL-SVGD"} == {
+        ("AL-SVGD", "full", A, shared): ("100.0", "50.0", "no"),
+        ("AL-SVGD", "full", A + "; knows only the mug's position", shared): ("50.0", "-", "no"),
+        ("AL-SVGD", "full", B, shared): ("100.0", "25.0", "no"),
+        ("AL-SVGD", "full", "actuation; svgd_gn_lm=100", "either"): ("75.0", "50.0", "no"),
+        ("AL-SVGD", "none", B, shared): ("-", "75.0", "no")}, main
+    assert main["AL-SVGD", "full", A, shared][1] == "100.0 (16-100)"            # every cell of 2 targets: 0.025 ** (1 / 2)
+    against, flows, control = find("End-effector minus actuation"), find("Flow A minus flow B"), find("Knowing only the mug's position")
+    row = against["grasp", "AL-SVGD", "full", B, shared]
+    assert row[:2] == ["1 / 0", "1"] and row[2].startswith("+25.0") and row[3] == "1 / 0, p = 1", row
+    assert flows["pose", "AL-SVGD", "full", A, shared][:2] == ["1 / 0", "1"], flows
+    [row] = control.values()
+    assert row[:2] == ["0 / 2", "0.5"] and row[2].startswith("-50.0") and row[3] == "0 / 1, p = 1", row
+    ## Every solve took 2 s: actuation space gets one start in that time, and one of its four grasps is unsolved.
+    assert find("Actuation space restarted")["grasp", "AL-SVGD", "full", A, shared] == ["100.0 / 100.0", "75.0 / 75.0 (1.0 starts)", "-"]
+    assert len(find("Grasp: holding, %, when the command is executed with one common error")) == 4
+    assert text.splitlines()[-1] == "Pose targets that no run solves at full margins and some run solves without: 1 of 2 (1)", text
+    print("PASS the side-by-side tables: configurations, both tasks, the exact interval of a perfect row, comparisons by cell and by target, "
+          "the control, restarts in matched time, targets the margins rule out")
 
 
 def test_table_by_recording():
@@ -469,12 +488,14 @@ def test_table_by_recording():
                 summary_tables.main([*flags, *paths])
             return out.getvalue().splitlines()
         lines = printed(runs, "--by-recording")
-        rows = [[c.strip() for c in line.split("|")[1:-1]] for line in lines if line.startswith("| AL-SVGD | full | end-effector, flow B | shared |")]
+        rows = [[c.strip() for c in line.split("|")[1:-1]] for line in lines if line.startswith("| AL-SVGD | full | end-effector, flow B | shared (")]
         assert [(r[4], r[5], r[7].split()[0], r[11].split()[0], r[-1]) for r in rows] == [
             ("1,000", "1", "75.0", "-", "no"), ("10,000", "1", "100.0", "100.0", "yes"), ("10,000", "2", "100.0", "75.0", "no")], rows
-        assert lines[-1].endswith("10,000 poses: at least 95% of all cells hold on both tasks with 1 of 2 recordings, so this count is not enough."), lines
-        assert printed(runs[:2] + [write("grasp_3", "chain10k_r2", grasp()), write("pose_3", "chain10k_r2", pose())], "--by-recording")[-1].endswith(
-            "with 2 of 2 recordings.")
+        verdict = lambda lines: [line for line in lines if "poses: at least 95%" in line]  # noqa: E731
+        assert [v.split("poses: ")[1] for v in verdict(lines)] == [
+            "at least 95% of all cells hold on both tasks with 1 of 2 recordings, so this count is not enough."], lines
+        both = runs[:2] + [write("grasp_3", "chain10k_r2", grasp()), write("pose_3", "chain10k_r2", pose())]
+        assert [v.split(" with ")[1] for v in verdict(printed(both, "--by-recording"))] == ["2 of 2 recordings."]
         for paths, flags, reason in ((runs, [], "several forward networks"), (runs[:2] + [write("grasp_4", "chain10k", grasp())], ["--by-recording"], "two runs"),
                                      ([write("grasp_5", "chain10k", grasp(), bundle_sha=sha("chain1k"))], ["--by-recording"], "another network now")):
             try:
