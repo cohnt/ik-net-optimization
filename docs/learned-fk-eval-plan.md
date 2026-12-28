@@ -256,6 +256,16 @@ length 10,000 again, by an arm that trails its command by a path length of 0.03,
 command as it is, and from the command passed through a lag judged a fifth too short. In fairness the same for settled poses: 10,000 of them recorded a quarter, half and one settling time after
 each jump of the command. Networks only, at weight decay 0.1; the time each needs then follows from how much accuracy is lost.
 
+**Where the rest ran (Dec 28, from 17:00).** Paths 300 and 1,000, the settled baselines at 1,000 and 3,000: SuperCloud V100s, as path 3,000. Path 10,000 and its settled baseline: CSAIL RTX 3090s
+(the A100s Tommy had approved do not start CUDA). Each comparison at one length is on one GPU type, and no seconds are compared. One grasp row at CSAIL (`faces10k_r1`) was stopped before its first
+solve by the guard that the swarm's arm map equals Drake's: 1.3e-5 apart, where rounding gives 1e-15. The guard had never fired in 268 rows; the same card then passed 1,700 batches with the same network without
+one error, as did the four others. Taken as a one-off fault of a card without error correction, and run again. It could not have entered a result: every solution is verified on the CPU and checked on the
+arm on another cluster.
+
+**How well must the lag be known? (added 17:45, after the second list.)** Correcting the command with a lag judged a fifth too short does not make the walk the faster recording at the accuracy that is needed; with
+the exact lag it is the faster one by far. The crossing lies between, so: the boundary walk with the lag judged 10% and 5% too short, and settled poses recorded a quarter and half a settling time after each
+jump and corrected the same way (they profit from a known lag too); 1,000 settled poses at 1.5 and 2 settling times. Networks only.
+
 **Result at path 3,000 (16:02): both options pass with each of the three recordings, and nothing separates them.** All 18 rows (grasp, pose, the control) hold 480 of 480 on the arm with no contact, and
 95% still hold up to a typical landing error of 4.2-4.5 mm (independent errors) and 3.2-3.5 mm (common ones), as with the best networks of E4. Path 1,000, 300 and the settled baseline at 1,000 go
 before 10,000 now.
