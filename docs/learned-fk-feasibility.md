@@ -1,6 +1,6 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 09:20: the evaluation at 10,000 recorded poses is done, and its headline setting holds on three
+Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 10:30: the evaluation at 10,000 recorded poses is done, and its headline setting holds on three
 recordings; at 1,000, 3,000 and 30,000 poses the main rows are in and the rest is running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
@@ -145,7 +145,7 @@ like these (exact 95% interval, 60 targets).
 
 Stages LFKM1, LFKM3, LFKM10 and LFKM30 (plan, E4): the headline setting (AL-SVGD, full margins, shared start), with network, margins and flow all learned from one recording of that size;
 three disjoint recordings a count, one number each. Share of 480 cells that hold on the arm with no contact when it repeats perfectly; then how large the typical (median) landing error
-may be while 95% still hold, over both tasks and all recordings. (-: still running at 10:40.)
+may be while 95% still hold, over both tasks and all recordings. (-: still running at 10:30.)
 
 | recorded poses | recording time, 4-12 s a pose | grasps | poses | grasps, knowing only the mug's position | 95% hold up to: each rod errs on its own | all rods err together |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -156,7 +156,7 @@ may be while 95% still hold, over both tasks and all recordings. (-: still runni
 
 - **1,000 poses are not enough**: every grasp is solved on the network, and one in eight touches or misses on the arm (92-93% hold with contact up to 5 mm).
 - **3,000 pass with each recording**, once narrowly (95.8% of poses), and leave little for an arm that does not land where it should.
-- **10,000 hold everything and allow about 1.5 mm more landing error.**
+- **10,000 hold everything and allow 1 to 1.5 mm more landing error.**
 - **30,000 add nothing that shows here.** From 10,000 on the arm's repeatability is the limit, not the network.
 
 ### How far off the arm may land
