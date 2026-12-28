@@ -1,7 +1,7 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status: forward networks fitted, actuation space measured, flows about to
-train. Results so far are under "Results"; they are filled in as they are measured.
+Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 08:10: the evaluation at 10,000 recorded poses is done but for two control rows; repeats on
+other recordings and at 1,000, 3,000 and 30,000 poses are running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
 
@@ -79,7 +79,7 @@ Written after an adversarial review of the design, so that results cannot shape 
   to 6 mm and the report says so. (Before any result, 2026-12-27: this first said only margins of 9.5 mm or more are cut.)
   **On poses the gripper gets no margin** (since 19:00, 2026-12-27): the target prescribes its place, so a margin there can only refuse
   targets. At 6 mm it made 6 of the 60 pose targets impossible for every method (7 of 40 on the tuning set); earlier pose rows with
-  margins (LFKA, below) carry that loss.
+  margins (stage LFKA) carry that loss.
 - **Errors are reported where the optimizer lands**, beside the uniform-test errors the margins come from, with the
   share of solutions at the actuation limits: an optimizer may prefer points where the network flatters itself.
 - **Repeatability is reported in fingertip millimetres**, for two kinds of error: independent jitter per input, and
@@ -92,7 +92,66 @@ Comparisons that will look meaningful and are not: seconds across machines; rows
 scenes); and flow A against flow B as "network samples against recorded pairs", since they also differ in data volume,
 label noise and stopping rule.
 
-## Results (2026-12-27, so far)
+## Results
+
+### Both spaces on the learned network: the evaluation at 10,000 poses
+
+Stages LFKE, LFKEQ, LFKEA and LFKU, 2026-12-28: seed 1, 60 targets with 8 starts each, one recording of 10,000 poses (a working value, not a
+choice). All four methods at their default settings; the search on other targets replaced none (`docs/learned-fk-eval-plan.md`, E2). Share of
+all 480 cells that hold on the arm, **no contact / contact up to 5 mm**. The row in bold was named as the headline before any of these runs.
+
+| decides over | solver | start | grasp, margins | pose, margins | grasp, none | pose, none |
+| --- | --- | --- | --- | --- | --- | --- |
+| **end-effector pose, flow from the recording** | **AL-SVGD** | **shared** | **100 / 100** | **100 / 100** | 89.2 / 100 | 99.6 / 100 |
+| | AL-SVGD | native | 100 / 100 | 100 / 100 | 87.3 / 100 | 99.8 / 100 |
+| | IPOPT | shared | 94.8 / 95.0 | 85.4 / 85.4 | 91.5 / 99.4 | 86.9 / 86.9 |
+| | IPOPT | native | 100 / 100 | 98.8 / 98.8 | 97.1 / 99.6 | 98.5 / 98.5 |
+| end-effector pose, flow from 25M network samples | AL-SVGD | shared | 100 / 100 | 100 / 100 | 92.7 / 100 | 99.8 / 100 |
+| | AL-SVGD | native | 100 / 100 | 100 / 100 | 94.2 / 100 | 100 / 100 |
+| | IPOPT | shared | 92.3 / 92.3 | 82.1 / 82.1 | 89.6 / 98.3 | 81.9 / 81.9 |
+| | IPOPT | native | 100 / 100 | 100 / 100 | 96.0 / 100 | 100 / 100 |
+| actuation | AL-SVGD | | 89.4 / 89.4 | 97.7 / 97.9 | 90.2 / 99.8 | 97.9 / 97.9 |
+| actuation | IPOPT | | 96.5 / 96.5 | 66.2 / 66.2 | 84.8 / 97.7 | 65.6 / 65.6 |
+
+How to read it. *Margins* are each sphere's measured 99% error, and on grasps 6 mm for the gripper. *Shared*: both spaces begin at the same command;
+under AL-SVGD that is one of the 64 particles, the others are draws of the flow. *Native*: the flow's own start. 480 of 480 means 94-100% over targets
+like these (exact 95% interval, 60 targets).
+
+- **End-effector space works** (95% of all cells on both tasks in one configuration): with AL-SVGD from either start and with IPOPT from the native
+  one, with either flow. IPOPT from the shared start does not (19 to 36 of its 480 cells run out the clock).
+- **Actuation space does not from a single start**: AL-SVGD falls short on grasps, IPOPT on poses. Its failures are quick under IPOPT (0.7 s on
+  poses), so restarts help: within the time end-effector AL-SVGD takes it reaches 97.5% of grasps and 85-91% of poses; with three of its eight starts
+  per target it would reach practically every grasp and 96% of poses. Without margins and with 2 mm of contact allowed, its AL-SVGD passes on both (99.2 / 97.9).
+- **The recording alone is enough for the flow** (question 4). At this count the flow trained on the 9,000 recorded pairs, about ten minutes on one V100, is
+  as good as the one trained on 25 million samples of the network (ten hours on two): with margins no difference beyond chance on any row. Without
+  margins one of eight comparisons favours the large flow (AL-SVGD's grasps from the native start, 94.2 against 87.3% with no contact; 21 targets better, 9 worse, p = 0.04).
+- **Margins remove the contact; how large they are matters little.** Without them end-effector AL-SVGD's grasps touch in 6-13% of cells, nearly always by less than
+  2 mm (99.4% hold with 2 mm allowed). **A fixed 6 mm that measures nothing does as well as the measured margins**: 480 of 480 on grasps, on poses and on the row
+  below. A real arm could use that; it could not measure the others with end-plate markers.
+- **Knowing only where the mug is suffices, for AL-SVGD.** The record's grasp start uses the gripper pose the target was generated from, which a robot
+  does not have. Without it AL-SVGD still holds 480 of 480 from either start with either flow, at about twice the cost (1.07 against 0.55) and up to 0.5 s more.
+  IPOPT falls to 95.0% (native) and 92.9% (shared) with the recording's flow.
+- **Time and cost.** Median seconds on a V100, grasp / pose: end-effector AL-SVGD 1.8 / 1.0-1.5, IPOPT native 0.5-1.3 / 0.35; actuation AL-SVGD 2.8 / 1.6 (52 and 10
+  cells out of time), IPOPT 0.85 / 0.36. Cost on cells both solve: under AL-SVGD level (0.55 against 0.64 on grasps, 0.78-0.89 against 0.76 on poses), under
+  IPOPT end-effector space is dearer (0.6-0.8 against 0.29, 0.8-1.0 against 0.71).
+
+### How far off the arm may land
+
+Of the cells that hold when the command is executed exactly: the share that still hold with no contact when the fingertip lands this far from where the
+exact command would put it (headline row; 8 draws per cell and error size, 15,000 draws per line):
+
+| landing off by, mm | 0-1 | 1-2 | 2-3 | 3-5 | 5-7 | 7-10 | 10-15 | over 15 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| grasp, independent error on each rod | 100% | 100% | 100% | 100% | 94% | 79% | 43% | 15% |
+| grasp, one common error on all rods | 100% | 100% | 100% | 99% | 96% | 84% | 54% | 19% |
+| pose, independent error | 100% | 100% | 100% | 99% | 98% | 92% | 42% | 1% |
+| pose, common error | 100% | 100% | 100% | 99% | 96% | 90% | 35% | 0% |
+
+- **Within 5 mm of its usual place practically everything still holds; past 10 mm (1.25% of this arm's length) little does.** The two kinds of error agree
+  up to 10 mm, so the millimetres can be carried to another arm. (On poses 10 mm is also the tolerance itself.)
+- As shares of all cells: a typical (median) landing error of 3.8 mm leaves 96.6% of grasps and 98.6% of poses, 7.6 mm leaves 74.9 and 77.8%.
+  With contact up to 5 mm allowed, 99.4 and 99.6%, then 85.2 and 79.3%.
+- Margins are what buys this: without them 3.8 mm leaves 70.7% of grasps with no contact (97.6% with 5 mm allowed).
 
 ### The forward network: accuracy by number of recorded poses
 
@@ -132,70 +191,15 @@ Realistic: 0.3 mm marker noise and 0.5% force error (the same command lands 6-8 
 
   The network the flows are trained on, `chain10k`, is the 10,000-pose recording 0: 2.2 / 7.8 / 20 mm, 1.7 degrees.
 
-### Solutions found in actuation space, applied to the arm
+### Earlier, on plain networks (stages LFKA, LFKJSV)
 
-Stage LFKA: IPOPT directly over the actuation, 480 cells per row, networks trained on recordings with 0.3 mm marker noise
-and 0.5% force error (plain structure, default settings). `scripts/marker_fk/report_on_arm.py`.
+Actuation space on networks without the chain and at default settings, 10,000 to a million recorded poses; tables in this file's history (7e705e3). What carries over:
 
-**Grasps: 97-99% are solved, and what holds depends on the contact allowed.** No margins in the scene, an arm that repeats
-perfectly, share of all cells that hold:
-
-| recorded poses | solved | no contact | up to 2 mm | up to 5 mm |
-| --- | --- | --- | --- | --- |
-| 10,000 | 99% | 39% | 80% | 98% |
-| 30,000 | 98% | 49% | 86% | 98% |
-| 100,000 | 97% | 95% | 97% | 97% |
-| 1,000,000 | 98% | 98% | 98% | 98% |
-
-**With safety margins in the scene, most of that contact is gone.** The same networks and solver, every sphere and the
-gripper grown by their measured 99% error, as far as the scene allows: the gripper by at most 6 mm, which leaves 3.5 of the
-mug's 9.5 mm (the 10,000-pose network asked for 45, the 30,000-pose one for 22), a sphere by at most 16 mm:
-
-| recorded poses | solved | no contact | up to 2 mm | up to 5 mm |
-| --- | --- | --- | --- | --- |
-| 10,000 | 96% | 93.5% | 95.6% | 95.6% |
-| 30,000 | 97% | 97% | 97% | 97% |
-| 100,000 | 95% | 95% | 95% | 95% |
-| 1,000,000 | 97% | 97% | 97% | 97% |
-
-Half the sphere margins do almost as well (91% with no contact at 10,000 poses, 96-98% above; the gripper's is still 6 mm
-there). So margins do most of what tolerating contact would: at 10,000 poses 93.5% hold with no contact at all, just under
-the 95% bar, and 95.6% with 2 mm allowed. These margins were measured against the simulator's true shape, which a real arm
-would not reveal. They cost solve time in the slow cells (mean 2.9 to 9.8 s at 10,000 poses, median 1.1 to 1.4 s).
-
-What touches at 10,000 poses without margins: finger and mug (184 cells), the gripper and anything else (119, mostly the palm on the mug,
-the rest shelves), arm and shelf (42). 95% of the deepest overlaps are under 3.7 mm; the worst is 24 mm.
-
-**Poses: 64-66% are solved, whatever the network, and 96-100% of those hold** with no contact allowed (10 mm, 5 degrees).
-The network is good enough; this solver in actuation space is what fails. Margins cost poses: 54-59% solved up to 100,000
-poses, 62-64% at a million.
-
-**AL-SVGD solves nearly everything in actuation space**, on the same 10,000-pose network without margins (stage LFKJSV, two
-runs; the runs with margins were stopped, that network being replaced). Share of all cells that hold:
-
-| task | solved | no contact | up to 2 mm | up to 5 mm | up to 10 mm | seconds (median) |
-| --- | --- | --- | --- | --- | --- | --- |
-| grasp | 99.6% | 74% | 90% | 96.5% | 98.8% | 2.4 |
-| pose | 97.3% | 94% | 95.6% | 95.8% | 95.8% | 1.5 |
-
-Its solutions also touch less than IPOPT's (25% of the solved grasps against 60%). The 13 unsolved poses ran out the clock.
-
-**An arm that does not repeat.** Grasps, IPOPT, share of all cells that hold with no contact / up to 5 mm, by the
-typical distance the error moves the fingertip (independent error per rod, 0.1 / 0.25 / 0.5 / 1% of its force):
-
-| recorded poses | 0 mm | 1.6 mm | 3.9 mm | 7.6 mm | 15 mm |
-| --- | --- | --- | --- | --- | --- |
-| 10,000 | 39 / 98% | 42 / 96% | 39 / 88% | 29 / 65% | 13 / 31% |
-| 100,000 | 95 / 97% | 78 / 97% | 57 / 94% | 36 / 71% | 16 / 33% |
-| 1,000,000 | 98 / 98% | 83 / 98% | 58 / 95% | 36 / 71% | 16 / 33% |
-| 10,000, full margins | 94 / 96% | 92 / 95% | 83 / 91% | 60 / 74% | 28 / 37% |
-| 100,000, full margins | 95 / 95% | 95 / 95% | 92 / 95% | 66 / 79% | 29 / 40% |
-| 1,000,000, full margins | 97 / 97% | 97 / 97% | 88 / 96% | 59 / 79% | 25 / 39% |
-
-Real soft arms repeat to 0.3-1% of their length (below), 2-8 mm here: inside this table's steep part. **With margins, the arm's
-repeatability matters more than the network's accuracy**: 10,000 poses stay within 6 points of a million in every column,
-while going from 0 to 7.6 mm costs both about 35 points with no contact allowed and 20 with 5 mm. (Without margins the
-network matters more: 39 against 98% at 0 mm.)
+- **Margins do what ten times the recording would.** Without them IPOPT's grasps hold with no contact in 39% of cells at 10,000 poses, 49% at 30,000, 95% at
+  100,000 and 98% at a million; with them in 93.5, 97, 95 and 97%. Half the sphere margins do almost as well.
+- **With margins the arm's repeatability matters more than the network's accuracy**: 10,000 poses stay within 6 points of a million at every landing error, while going
+  from 0 to 7.6 mm costs both about 35 points.
+- What touches without margins is mostly finger and mug, then the palm on the mug or a shelf, then arm and shelf; 95% of the deepest overlaps were under 3.7 mm.
 
 ### Actuation space by number of recorded poses, on the chained and tuned networks
 
@@ -215,6 +219,7 @@ simulated arm, with no contact / with contact up to 5 mm; margins on grasps are 
 - **What is lost beyond that is the solver's.** IPOPT in actuation space leaves 4-5% of grasps and about a third of poses unsolved at every count, so
   no amount of recording lifts the pose rows.
 - Without margins the network's error shows directly: grasps with no contact go from 46 to 95% between 1,000 and 30,000 poses.
+- These ran on CPU nodes. The evaluation's own run of the 10,000-pose rows, on GPU nodes, gave 96.5 and 66.2% with margins: that is how far a rerun moves.
 
 ## Measured while planning (2026-12-27)
 
