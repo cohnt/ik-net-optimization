@@ -250,6 +250,12 @@ in terms of the settling time of the arm to achieve that accuracy."*
 - **Time**, in settling times T (a step is within 2% after T; one lag, so T is 3.9 lags): waiting at settled poses until each is right within e, against moving so slowly that the shape trails
   its command by no more than e. For the lengths at which the networks are equally accurate. No correction for the lag. (`report_motion.py`.)
 
+**How fast may the arm move? (added 13:10, after a critic's review of the timing, before these runs.)** That every sample be right within e is stricter than a network needs: the walk passes
+everywhere in both directions, so what a lag does to it partly averages out, and a lag that is known can be taken out of the command altogether. So it is measured: the first recording of path
+length 10,000 again, by an arm that trails its command by a path length of 0.03, 0.1, 0.3 or 1 (13, 43, 130, 430 mm at the fingertip; one settling time per 3.9 times that length), learned from the
+command as it is, and from the command passed through a lag judged a fifth too short. In fairness the same for settled poses: 10,000 of them recorded a quarter, half and one settling time after
+each jump of the command. Networks only, at weight decay 0.1; the time each needs then follows from how much accuracy is lost.
+
 ## Known limits, stated with the result
 
 In E3 one recording, one forward network, one training run per flow (E4 repeats the headline on others); margin levels were already seen on seed 1 in actuation space, on

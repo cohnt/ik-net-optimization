@@ -5,7 +5,13 @@
 
 The path is `src/marker_fk/paths.py`'s: hit-and-run, with `--boundary` as the share of its length spent along the box's faces. It is sampled
 every `--step` of its length, and every sample is exact: the shape the arm would settle to at that actuation, no lag, no noise (Tommy,
-2026-12-28: "Assume the data are accurate"). What it takes to record it that accurately is `walk_time.py`'s question.
+2026-12-28: "Assume the data are accurate"). What it takes to record it that accurately is `report_motion.py`'s question.
+
+`--lag L` answers a part of it: the arm is driven along the same path at such a speed that it trails its command by a path length of L
+(x' = (command - x) / tau, L = tau times speed). The recorded pair is then the command and the shape of where the arm is: `actuation` holds
+the command, `corrected_1` the command passed through the same lag, which is where the arm is, and `corrected_0.8` and `corrected_1.2` the
+command passed through a lag misjudged by a fifth. `--poses N --wait W` is the same arm sent to N random poses and recorded W settling times
+after each jump of the command (a step is within 2% after one).
 
 Writes what `fit.py` reads (`train_fe0.npz`, a copy of the test set, `meta.json` last) and `path.npz`: the length walked and the true
 fingertip at every sample. Samples stay in the order of the path, so rows [K N, (K+1) N) are one stretch: `fit.py --subset K` trains on a
@@ -25,7 +31,7 @@ sys.path.insert(0, REPO)
 from scripts.marker_fk.make_data import (LAYOUT, _cap_workers, _commit, _cpu_slices, _physical_cores, _save)  # noqa: E402
 import numpy as np  # noqa: E402
 from src.marker_fk.gvs_standin import FINGERTIP, Describe, Simulator  # noqa: E402
-from src.marker_fk.paths import Samples, Walk  # noqa: E402
+from src.marker_fk.paths import Hurry, Samples, Trail, Walk  # noqa: E402
 
 CHUNK = 20_000                                  # rows a worker takes at a time
 
@@ -63,9 +69,12 @@ def _chunk(job):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--out", required=True)
-    p.add_argument("--length", type=float, required=True, help="of the path, in normalized actuation (one input's whole range is 2)")
+    p.add_argument("--length", type=float, default=0.0, help="of the path, in normalized actuation (one input's whole range is 2)")
+    p.add_argument("--poses", type=int, default=0, help="random poses instead of a path")
+    p.add_argument("--wait", type=float, default=0.0, help="with --poses: settling times at each")
     p.add_argument("--boundary", type=float, default=0.0, help="share of the path that runs along the box's faces")
     p.add_argument("--step", type=float, default=0.05, help="path length between samples")
+    p.add_argument("--lag", type=float, default=0.0, help="path length by which the arm trails its command")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--test", required=True, help="the test.npz to measure against, shared with the settled recordings")
     p.add_argument("--workers", type=int, default=None, help="default: one per physical core")
@@ -74,15 +83,24 @@ def main():
     meta_path = os.path.join(args.out, "meta.json")
     if os.path.exists(meta_path):
         p.error(f"{meta_path} exists; refusing to overwrite a finished recording")
+    if bool(args.length) == bool(args.poses) or bool(args.poses) != bool(args.wait):
+        p.error("give --length, or --poses with --wait")
     commit, arm = _commit(), Describe(LAYOUT)
     rng = np.random.default_rng(np.random.SeedSequence([args.seed, round(1000 * args.boundary)]))
-    corners = Walk(arm.num_inputs, args.length, rng, args.boundary)
-    u = Samples(corners, args.step)[:round(args.length / args.step)]
+    if args.poses:
+        u = corners = rng.uniform(-1.0, 1.0, (args.poses, arm.num_inputs))
+        lagged = lambda factor: Hurry(u, args.wait * np.log(50.0) / factor)  # noqa: E731
+    else:
+        corners = Walk(arm.num_inputs, args.length, rng, args.boundary)
+        u = Samples(corners, args.step)[:round(args.length / args.step)]
+        lagged = lambda factor: Trail(u, factor * args.lag, args.step) if args.lag else u  # noqa: E731
     walked = args.step * np.arange(len(u))
+    reached = lagged(1.0)
+    extra = {f"corrected_{f:g}": lagged(f) for f in (0.8, 1.0, 1.2)} if args.lag or args.poses else {}
     os.makedirs(args.out, exist_ok=True)
 
     start, slices = time.time(), _cpu_slices(_cap_workers(args.workers or _physical_cores(), args.batch))
-    jobs = [(i, u[i:i + CHUNK], args.batch) for i in range(0, len(u), CHUNK)]
+    jobs = [(i, reached[i:i + CHUNK], args.batch) for i in range(0, len(u), CHUNK)]
     parts, context = {}, mp.get_context("spawn")                # a forked JAX is undefined behaviour
     cpus = context.Queue()
     for mine in slices:
@@ -96,7 +114,8 @@ def main():
     markers, tip, ok = (np.concatenate(a) for a in zip(*(parts[j[0]] for j in jobs)))
 
     single = lambda a: np.asarray(a, dtype=np.float32)  # noqa: E731
-    _save(os.path.join(args.out, "train_fe0.npz"), actuation=single(u[ok]), markers=single(markers[ok]))
+    _save(os.path.join(args.out, "train_fe0.npz"), actuation=single(u[ok]), markers=single(markers[ok]),
+          **{k: single(v[ok]) for k, v in extra.items()})
     _save(os.path.join(args.out, "path.npz"), walked=walked, fingertip=single(tip), ok=ok, corners=corners)
     shutil.copyfile(args.test, os.path.join(args.out, "test.npz"))
     meta = dict(vars(args), commit=commit, layout=LAYOUT, rows=int(ok.sum()), left_out=int((~ok).sum()), moves=len(corners) - 1,

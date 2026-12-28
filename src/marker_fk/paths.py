@@ -47,6 +47,29 @@ def Walk(num_inputs, length, rng, boundary=0.0):
     return np.array(corners)
 
 
+def Trail(u, lag, step):
+    """What an arm that follows its command `u` (sampled every `step` of path length, driven at constant speed) has reached at each sample,
+    x' = (u - x) / tau with `lag` = tau times that speed, the path length it trails behind. The exact solution for a command that is
+    straight between samples."""
+    keep = np.exp(-step / lag)
+    x = np.empty_like(u)
+    x[0] = u[0]
+    for i in range(1, len(u)):
+        slope = (u[i] - u[i - 1]) * (lag / step)                # how far it trails once it has settled into this straight piece
+        x[i] = u[i] - slope + (x[i - 1] - u[i - 1] + slope) * keep
+    return x
+
+
+def Hurry(u, wait):
+    """What the same arm has reached when it is sent from pose to pose, `u [N, n]`, its command jumping, and each is recorded `wait` lags later."""
+    keep = np.exp(-wait)
+    x = np.empty_like(u)
+    x[0] = u[0]
+    for i in range(1, len(u)):
+        x[i] = u[i] + (x[i - 1] - u[i]) * keep
+    return x
+
+
 def Samples(corners, step):
     """The path sampled every `step` of its length, `[N, num_inputs]`: a recording at constant speed."""
     lengths = np.linalg.norm(np.diff(corners, axis=0), axis=1)

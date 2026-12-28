@@ -51,6 +51,30 @@ def test_samples_are_evenly_spaced():
     print("PASS samples lie on the path, one step of its length apart (less across a corner)")
 
 
+def test_the_arm_trails_its_command():
+    from src.marker_fk.paths import Trail
+    step, lag = 0.05, 0.3
+    ## Along a straight line it falls behind by the lag and stays there; stopped, it closes in by e per lag.
+    line = np.outer(step * np.arange(400), [0.6, 0.8])
+    x = Trail(np.concatenate([line, np.repeat(line[-1:], 60, axis=0)]), lag, step)
+    behind = np.linalg.norm(line - x[:400], axis=1)
+    assert np.allclose(behind, lag * (1 - np.exp(-step * np.arange(400) / lag)), atol=1e-12) and abs(behind[-1] - lag) < 1e-9
+    assert np.allclose(np.linalg.norm(x[399:] - line[-1], axis=1), lag * np.exp(-step * np.arange(61) / lag), atol=1e-9)
+    ## On a walk, against small steps of the equation itself.
+    u = Samples(Walk(9, 30.0, np.random.default_rng(4), 0.5), step)
+    x, y, fine = Trail(u, lag, step), u[0].copy(), 400
+    for a, b in zip(u, u[1:]):
+        for k in range(fine):
+            y += (a + (b - a) * (k + 0.5) / fine - y) * (step / fine / lag)
+    assert np.abs(y - x[-1]).max() < 1e-3 and np.abs(x).max() <= 1.0
+    ## Sent from pose to pose it closes the same share of every step.
+    from src.marker_fk.paths import Hurry
+    poses = np.random.default_rng(5).uniform(-1, 1, (6, 9))
+    reached = Hurry(poses, np.log(50.0))
+    assert np.allclose(reached[1:] - poses[1:], 0.02 * (reached[:-1] - poses[1:])) and np.array_equal(reached[0], poses[0])
+    print("PASS an arm that lags trails by speed times lag on a straight line, closes in when the command stops, and stays in the box")
+
+
 def test_whole_stretches_are_held_out():
     from scripts.marker_fk import fit
     args = lambda **k: argparse.Namespace(**dict(dict(n=1003, seed=0, subset=0), **k))  # noqa: E731
@@ -96,5 +120,5 @@ def test_settling_times():
 
 
 if __name__ == "__main__":
-    _tiers.run({"fast": [test_the_walk_is_uniform_and_stays_in_the_box, test_the_share_along_the_faces, test_samples_are_evenly_spaced,
+    _tiers.run({"fast": [test_the_walk_is_uniform_and_stays_in_the_box, test_the_share_along_the_faces, test_samples_are_evenly_spaced, test_the_arm_trails_its_command,
                          test_whole_stretches_are_held_out, test_the_simulation_keeps_the_order, test_settling_times]})

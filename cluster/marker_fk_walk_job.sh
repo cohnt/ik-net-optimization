@@ -27,8 +27,8 @@ ulimit -u "$(ulimit -Hu)" 2>/dev/null || true
 ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
 
 cd "$REPO" || exit 2
-"$ROOT/venv/bin/python" -u scripts/marker_fk/make_walk.py --out "$ROOT/results/marker_fk/walks/$NAME" --length "${LENGTH:-90000}" \
-    --boundary "${BOUNDARY:-0}" --step "${STEP:-0.05}" --seed "${SEED:-0}" --test "$TEST"
+"$ROOT/venv/bin/python" -u scripts/marker_fk/make_walk.py --out "$ROOT/results/marker_fk/walks/$NAME" --length "${LENGTH:-90000}" --poses "${POSES:-0}" --wait "${WAIT:-0}" \
+    --boundary "${BOUNDARY:-0}" --lag "${LAG:-0}" --step "${STEP:-0.05}" --seed "${SEED:-0}" --test "$TEST"
 RC=$?
 [ $RC -eq 0 ] && ls -la "$ROOT/results/marker_fk/walks/$NAME"
 exit $RC

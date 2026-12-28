@@ -37,7 +37,7 @@ QUANTILES = (("q50", 0.5), ("q90", 0.9), ("q95", 0.95), ("q99", 0.99))
 #: The curve's training settings, the baseline every other recipe is compared with.
 RECIPE = dict(width=512, depth=4, steps=60000, batch=4096, lr=1e-3, weight_decay=1e-6, seed=0)
 #: Arguments added after the first fits, with what those fits did.
-ADDED = dict(structure="plain", hold_out_block=1)
+ADDED = dict(structure="plain", hold_out_block=1, input="actuation")
 
 
 def parse(argv=None):
@@ -51,6 +51,7 @@ def parse(argv=None):
     ap.add_argument("--subset", type=int, default=0, help="train on rows [K N, (K+1) N): repeat K")
     ap.add_argument("--structure", choices=STRUCTURES, default=ADDED["structure"],
                     help="plain: every output in the base frame; chain: each plate relative to the one below it")
+    ap.add_argument("--input", default=ADDED["input"], help="the recording's array to learn from: a lagging arm's has corrected ones (make_walk.py --lag)")
     ap.add_argument("--hold-out-block", type=int, default=ADDED["hold_out_block"],
                     help="hold out runs of so many consecutive rows: on a path neighbours are nearly the same pose, and single rows "
                          "held out between them would not test anything")
@@ -82,7 +83,7 @@ def noisy_markers(args, arm, recorded):
     """Rows `[K N, (K+1) N)` of the recording as capture would give them: actuation and every marker."""
     path = os.path.join(args.data, f"train_fe{args.force_error:g}.npz")
     with np.load(path) as data:
-        actuation, markers = data["actuation"], data["markers"]
+        actuation, markers = data[getattr(args, "input", ADDED["input"])], data["markers"]
     first, stop = args.subset * args.n, (args.subset + 1) * args.n
     if args.subset < 0 or actuation.shape[0] < stop:
         raise SystemExit(f"{path} has {actuation.shape[0]} rows; --n {args.n} --subset {args.subset} "
