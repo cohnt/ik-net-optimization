@@ -31,7 +31,7 @@ learned forward network. Definitions of "solved",
 tasks must pass in it, from the shared start, which a robot can always build (it is wherever the arm is). Every other row is
 secondary and is still printed. Its verdict carries the interval over targets: 456 of 480 on 60 targets is not a sharp 95%.
 
-How it is picked, completed at 20:25 before any tuning run of the new flow B or of the control had started: the solver, margin level
+How it is picked, completed at 20:14 before any tuning run of the new flow B or of the control had started: the solver, margin level
 and flow with the most cells holding on seed 2 (no contact, no execution error, grasp and pose summed, shared start, default
 settings unless the search replaced them). A tie between flows goes to flow A, between margin levels to the fuller one, since
 margins are what guards an arm that does not repeat; between solvers to the one with fewer clock stops. The control is never the
@@ -47,10 +47,10 @@ that hold on seed 2, grasp + pose, shared start:
 | IPOPT, flow A at step 60,000 | 146 + 139 = 285 | 155 + 135 = 290 | 156 + 146 = 302 |
 | IPOPT, flow B | not run | not run | 159 + 136 = 295 |
 
-Two rows have 316, and the tie rules point apart: flow A at half margins, flow B at full. The level comes first, because it is one
-for all methods and stays at full unless another wins its confirmation (E2), which one cell in 320 cannot do. At full margins flow B
-is ahead by one cell. That is chance and says nothing about which flow is better; flow A's rows stand beside it. With margins the
-four cells AL-SVGD loses on poses are the four starts of one target, 9, which it solves from every start without them.
+Two rows have 316, and the tie rules, which had no order among themselves, point apart: flow A at half margins, flow B at full. **Both
+readings were open, and this one was chosen after seeing these numbers**, though before any reported run: the level first, because it
+is one for all methods and stays at full unless another wins its confirmation (E2), which one cell in 320 cannot do. At full margins
+flow B is ahead by one cell. That is chance and says nothing about which flow is better; flow A's rows stand beside it.
 
 **An assumption to state with every EE grasp row.** A grasp's native start conditions the flow on the pose of the
 configuration the target was generated from: a gripper pose, orientation included, known to be reachable (accepted for the
@@ -70,7 +70,10 @@ runs, and the reason was the margins. A pose target prescribes where the gripper
 targets and 6 of the 60 reported ones put the gripper itself closer than that to a shelf, so no method can solve them: 82.5%
 and 90% are then the most any method can reach, and AL-SVGD spends the whole clock on each such cell. A gripper margin on a
 pose can only refuse targets, never make a solution safer. So from here on **a margin level means gripper and body on grasps, body only
-on poses** (scenes `body50`, `body100`), and no target of either set is impossible any more. The search's AL-SVGD pose runs that had
+on poses** (scenes `body50`, `body100`), so the target's own place can no longer rule it out. **The body's margin still can** (corrected at
+23:33): on seed 2 no method, solver or start solves target 9 at half or full body margins, while end-effector space solves it from every
+start without margins. Reported targets lost this way are counted beside the pose rows: at 60 targets, each costs 1.7 points of every
+method's share. The search's AL-SVGD pose runs that had
 not started are replaced by runs in those scenes (stages LFKTP, LFKTPC); six that were running are kept and compared with their
 own default in the same scene.
 
@@ -122,7 +125,9 @@ pose halves of the other two were not run.
 **What goes to seed 3.** Each method has a setting that beat its default on seed 2: actuation AL-SVGD by far (of 160 grasps, damping 100
 holds 159 and step size 1.0 holds 157, the default 137; their poses decide between them), end-effector IPOPT with correction penalty 100 by 4 cells in 320,
 end-effector AL-SVGD with damping 100 and actuation IPOPT with centring weight 0.01 by one cell each. All are confirmed as the rule says,
-though a lead of one to four cells cannot pass it unless seed 3 shows far more.
+though a lead of one to four cells cannot pass it unless seed 3 shows far more. The two IPOPT settings were ranked on the older pose scene
+with a gripper margin, against their default there; seed 3 uses the body-only one. For end-effector AL-SVGD the search could not tell
+settings apart: each solves every grasp and every pose target that any run solves in its scene.
 
 Flow B's own training is a separate search, on held-out likelihood alone (`cluster/marker_fk_flows_recorded.txt`): the 25M-sample
 recipe overfits 9,000 pairs within 1,000 steps. If flow B still fails, the statement is "these recipes were not enough".
@@ -135,7 +140,7 @@ are opened only after.
 ## E3. Full runs
 
 In two stages: LFKE, everything that does not need flow A (actuation space, flow B, the control with flow B), and LFKEA, flow A's rows and
-the control with flow A, from its final checkpoint. Actuation space's four AL-SVGD rows wait for the confirmation of their setting and run
+the control with flow A, from its final checkpoint. The control runs at full margins only. Actuation space's four AL-SVGD rows wait for the confirmation of their setting and run
 once, with the setting it leaves. Both at full margins and with none whatever the search says about
 margins, because they trade cells against sturdiness and that choice is Tommy's.
 
