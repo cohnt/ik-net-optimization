@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-27 23:40
+## State, 2026-12-28 00:15
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -49,13 +49,14 @@ were stopped early because they could not win (plan, E2); their partial cells ar
 | job | tree | what |
 | --- | --- | --- |
 | 6652600 | lfk | flow A's training |
-| 6655541, 6655542; check 6655545 | lfkg | **LFKE: the full runs that need no flow A** (24 rows: flow B, its control, actuation space under IPOPT) |
-| 6653753; check 6653757 | lfkt | LFKTP: actuation AL-SVGD on poses: 128 particles, damping 100, and the default at half margins |
-| 6654635; check 6654636 | lfkc | LFKT: actuation AL-SVGD at default settings: poses without margins, grasps at half margins |
-| 6653148; check 6653153 | lfkf | LFKTB: what is left is the control with flow A on seed 2 |
-| CSAIL 3772563, 3772564 | roots/11db7bb89cf9 | flow A's recipe for `chain3k` and `chain30k`, one RTX 3090 each, checkpoints in `learned-ik/train/chain{3,30}k_n6` |
+| 6655541, 6655542 (since 00:07); check 6655545 | lfkg | **LFKE: the full runs that need no flow A** (24 rows: flow B, its control, actuation space under IPOPT) |
+| 6655880; check 6655881 | lfkh | **LFKTGD: damping 100 against the default for actuation AL-SVGD on seed 3** (on seed 2: 315 against 293 of 320, 23 cells gained, 1 lost) |
+| 6655882; check 6655883 | lfkh | LFKTFC: the same for actuation IPOPT's centring weight 0.01 (CPU node) |
+| 6654635; check 6654636 | lfkc | LFKT: actuation AL-SVGD's default, grasps at half margins (poses without margins are done) |
+| lfkt_tests | lfkt | the full fast test suite on ea92bf4 |
+| CSAIL 3772563, 3772564 | roots/11db7bb89cf9 | flow A's recipe for `chain3k` and `chain30k`, one RTX 3090 each, about 20 steps/s, done about 08:15; checkpoints in `learned-ik/train/chain{3,30}k_n6` |
 
-Trees on SuperCloud, each with a clone in `results/_stage/`: `lfk` (recordings, fits, flow A), `lfkc`, `lfkf`, `lfkt`, `lfkg` (evaluation). Exclude
+Trees on SuperCloud, each with a clone in `results/_stage/`: `lfk` (recordings, fits, flow A), `lfkc`, `lfkf`, `lfkt`, `lfkg`, `lfkh` (evaluation). Exclude
 volta node d-8-2-2: it dropped the shared filesystem at 16:59 and killed the first flow scan.
 
 **CSAIL.** At 21:24 two jobs failed on `improbablex001`: one at the staged-code check over a single unreadable manifest line, the other on a corrupt
@@ -77,13 +78,12 @@ Helpers in `results/_watch/` (gitignored): `stage.sh` (`TREE=lfkc EXTRA="models/
 
 ## Next, in order
 
-1. **Seed-3 confirmations** (plan, E2). Actuation AL-SVGD first, as soon as LFKTP has damping 100's poses: default beside the better of damping 100 and step
-   size 1.0, grasp in `margin100` and pose in `body100`, 40x4. Then its four full rows (`margin100`/`body100` and `plain`), once, with the setting that is
-   left (`gen_marker_fk_manifest.py ... --confirmed --variants NAME=VALUE`). End-effector IPOPT with correction penalty 100 is list LFKTF; end-effector AL-SVGD
-   with damping 100 and actuation IPOPT with centring 0.01 (CPU nodes) still need lists. The two end-effector ones need flow A's last step.
-2. **When flow A ends** (about 02:30): export step 620,000 into `lfkg`, submit LFKEA (20 rows, about 18 GPU-hours) there, and LFKTF.
+1. **Seed-3 confirmations** (plan, E2). When LFKTGD is checked: if damping 100 passes the rule there, submit LFKEQD (actuation space's four AL-SVGD
+   rows with it), else LFKEQ (the default); both lists are staged in `lfkh`. LFKEQS and LFKTGS (step size 1.0) are for nothing unless damping
+   100 fails; delete what is not used. The two end-effector confirmations (LFKTF: IPOPT, correction penalty 100; LFKTFS: AL-SVGD, damping 100) need flow A's last step.
+2. **When flow A ends** (about 02:30): export step 620,000 into `lfkg`, submit LFKEA (20 rows, about 18 GPU-hours) there, and LFKTF; LFKTFS is staged in `lfkh` only.
 3. Early on-arm checks while rows finish: the same check job with `STAGE=LFKE`; it skips what is checked.
-4. Critic on the results before they are reported. Verdict in the document, options side by side, nothing picked. Merging is Tommy's.
+4. Tables: `scripts/marker_fk/summary_tables.py` on the checked LFKE*, LFKEA* and LFKEQ* runs together. Critic on the results before they are reported. Verdict in the document, options side by side, nothing picked. Merging is Tommy's.
 5. End-effector space at 3,000 and 30,000 poses, once their flows exist.
 6. The full fast suite on the last commit, as a cluster job (tree `lfkt`, weights in `results/_watch/lfkt_extra.txt`: 2.5 GB, a quarter of an hour to copy, so
    never into a tree the evaluation waits for).
