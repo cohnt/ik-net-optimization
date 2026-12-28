@@ -37,6 +37,21 @@ settings unless the search replaced them). A tie between flows goes to flow A, b
 margins are what guards an arm that does not repeat; between solvers to the one with fewer clock stops. The control is never the
 headline; it is printed right under it.
 
+**Named at 23:30, before any seed-1 run of end-effector space: AL-SVGD, full margins, flow B (the 9,000 recorded pairs).** Cells of 320
+that hold on seed 2, grasp + pose, shared start:
+
+| end-effector space | no margins | half | full |
+| --- | --- | --- | --- |
+| AL-SVGD, flow A at step 60,000 | 156 + 159 = 315 | 160 + 156 = 316 | 160 + 155 = 315 |
+| AL-SVGD, flow B | not run | not run | 160 + 156 = **316** |
+| IPOPT, flow A at step 60,000 | 146 + 139 = 285 | 155 + 135 = 290 | 156 + 146 = 302 |
+| IPOPT, flow B | not run | not run | 159 + 136 = 295 |
+
+Two rows have 316, and the tie rules point apart: flow A at half margins, flow B at full. The level comes first, because it is one
+for all methods and stays at full unless another wins its confirmation (E2), which one cell in 320 cannot do. At full margins flow B
+is ahead by one cell. That is chance and says nothing about which flow is better; flow A's rows stand beside it. With margins the
+four cells AL-SVGD loses on poses are the four starts of one target, 9, which it solves from every start without them.
+
 **An assumption to state with every EE grasp row.** A grasp's native start conditions the flow on the pose of the
 configuration the target was generated from: a gripper pose, orientation included, known to be reachable (accepted for the
 record, 2026-10-09). A robot sees a mug, not such a pose. That pose enters twice: in the start (IPOPT's native start, and 63 of
@@ -99,6 +114,16 @@ against a bad setting, it does not tune finely**, and most defaults should survi
 `scripts/marker_fk/rank_settings.py` applies this rule. The search (stages LFKT and LFKTC, submitted 17:10) uses flow A at step
 60,000.
 
+**Three settings of AL-SVGD in actuation space were stopped early (23:17 to 23:26), because they could no longer win.** At full margins the
+default holds 137 of 160 grasps and 156 of 160 poses. 32 particles hold 127 grasps and damping 1 holds 122; step size 0.1 had lost 56
+of its first 116. Even with every pose they would stay below the default. Step size 0.1 was stopped part way on both tasks, and the
+pose halves of the other two were not run.
+
+**What goes to seed 3.** Each method has a setting that beat its default on seed 2: actuation AL-SVGD by far (of 160 grasps, damping 100
+holds 159 and step size 1.0 holds 157, the default 137; their poses decide between them), end-effector IPOPT with correction penalty 100 by 4 cells in 320,
+end-effector AL-SVGD with damping 100 and actuation IPOPT with centring weight 0.01 by one cell each. All are confirmed as the rule says,
+though a lead of one to four cells cannot pass it unless seed 3 shows far more.
+
 Flow B's own training is a separate search, on held-out likelihood alone (`cluster/marker_fk_flows_recorded.txt`): the 25M-sample
 recipe overfits 9,000 pairs within 1,000 steps. If flow B still fails, the statement is "these recipes were not enough".
 **Done, 17:17:** of 14 recipes the standard one, stopped at step 1,400, has the best held-out loss (-15.0); every narrower network is
@@ -110,7 +135,8 @@ are opened only after.
 ## E3. Full runs
 
 In two stages: LFKE, everything that does not need flow A (actuation space, flow B, the control with flow B), and LFKEA, flow A's rows and
-the control with flow A, from its final checkpoint. Both at full margins and with none whatever the search says about
+the control with flow A, from its final checkpoint. Actuation space's four AL-SVGD rows wait for the confirmation of their setting and run
+once, with the setting it leaves. Both at full margins and with none whatever the search says about
 margins, because they trade cells against sturdiness and that choice is Tommy's.
 
 Seed 1, 60 targets x 8 starts, 480 cells per row. {flow A, flow B, actuation space} x {IPOPT, AL-SVGD} x {grasp, pose}, EE space
