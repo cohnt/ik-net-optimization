@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-28 01:35
+## State, 2026-12-28 03:50
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -37,15 +37,15 @@ Fixed base only for these experiments."* Critic reviews at every stage. The 4 Su
 - `chain10k` (sha b26607bc; chained, width 512, weight decay 0.3, 10,000 poses; fingertip 2.2 / 7.8 / 20 mm): what the evaluation runs on.
   `chain1k` (7fc3cfc6), `chain3k` (9070d9dd), `chain30k` (31a083ed, weight decay 0.1): the same recipe at other sample counts,
   recording 0, for the side-by-side table.
-- Flow A, 25M samples of `chain10k`: job 6652600 (tree `lfk`, 1 volta node), 15.7 steps/s, **done about 02:30 on Dec 28**. Step 60,000 is
-  exported in `lfkc`, `lfkf`, `lfkt` (npz sha 101158b6). **Never restage `lfk` before the last step is exported**: the export re-checks the tree.
+- Flow A, 25M samples of `chain10k`: **finished at 01:49** (job 6652600, tree `lfk`); its last step, 620,000, is exported in `lfkg` and `lfkh`.
 - Flow B, the 9,000 recorded pairs, stopped at **step 1,400** (best held-out loss of 14 recipes): `..._rec__n6__step1400` (npz sha d4149a97),
   exported in `lfkf`, `lfkt` and `lfkg`.
 
-**First reported results (01:33, 480 cells a row, checked on the arm).** The headline row, end-effector space under AL-SVGD with flow B at full margins: **480 of
+**Reported results so far (480 cells a row, checked on the arm).** The headline row, end-effector space under AL-SVGD with flow B at full margins: **480 of
 480 grasps and 480 of 480 poses hold with no contact**, from the shared start and from the native one; so do all 480 grasps of the control that knows
-only the mug's position. Without margins 89% of grasps hold with no contact and all of them with up to 5 mm. No reported pose target is ruled out by the
-body's margins. All tables: `summary_tables.py` on `sc_LFKE_*`. Not yet reviewed by a critic, and not yet beside actuation space.
+only the mug's position. IPOPT with flow B does nearly as well from the native start (480 and 474) and not from the shared one (455 and 410). Actuation space at
+full margins: IPOPT 463 and 318, AL-SVGD 469 poses, its grasps still running. All tables: `summary_tables.py` on `sc_LFKE_* sc_LFKEQ_* sc_LFKEA_*`. A critic is
+rechecking them (its own script: `critic/recheck.py` in the session's scratchpad).
 
 **Done**: both smokes; the search. **The headline row is named** (plan, 23:30): AL-SVGD, full margins, flow B. In
 actuation space AL-SVGD's damping 100 looked far better on seed 2 (315 against 293 of 320) and not at all on seed 3 (308 against 307): **both spaces keep their
@@ -54,9 +54,13 @@ were stopped early because they could not win (plan, E2); their partial cells ar
 
 | job | tree | what |
 | --- | --- | --- |
-| 6652600 | lfk | flow A's training |
-| 6655541, 6655542 (since 00:07); check 6655545 | lfkg | **LFKE: the full runs that need no flow A** (24 rows: flow B, its control, actuation space under IPOPT) |
-| 6656629; check 6656631 | lfkh | LFKEQ: actuation space under AL-SVGD, four full rows at the default (since 01:27, about 3 h) |
+| 6655541, 6655542 (to about 05:00); check 6655545 | lfkg | **LFKE: the full runs that need no flow A** (24 rows, 22 done) |
+| 6656629 (to about 05:00); check 6656631 | lfkh | LFKEQ: actuation space under AL-SVGD, four full rows at the default |
+| 6656959 done; 6656968, check 6656969 | lfkg, lfkh | the two end-effector confirmations on seed 3: LFKTF (penalty 100 not adopted), LFKTFS (damping 100, running) |
+| 6656970, 6656971, 6656972 (queued, to about 07:15); check 6656973 | lfkg | **LFKEA: flow A's 20 rows** |
+| 6657966, 6657967, 6657968, 6657969 (queued) | lfkc | E4: flows on the recorded pairs at 10,000, 3,000, 1,000 and 30,000 poses, three recordings each; exported as `..._rec__n6__stepbest` |
+| 6657971, 6657972, 6657973, 6657976 (wait for those); checks 6657981 to 6657984 | lfkc | E4: LFKM10, LFKM3, LFKM1, LFKM30, the headline on every recording |
+| 6657977, 6657978; 6657979, 6657980; checks 6657985, 6657986 | lfkc | E4: LFKMQ, actuation AL-SVGD, and LFKMI, end-effector IPOPT, at the other counts. To about 13:00; first to give up if someone needs the nodes |
 | CSAIL 3772563, 3772564 | roots/11db7bb89cf9 | flow A's recipe for `chain3k` and `chain30k`, one RTX 3090 each, about 17 steps/s, done about 10:00; checkpoints in `learned-ik/train/chain{3,30}k_n6` |
 
 Trees on SuperCloud, each with a clone in `results/_stage/`: `lfk` (recordings, fits, flow A), `lfkc`, `lfkf`, `lfkt`, `lfkg`, `lfkh` (evaluation). Exclude
@@ -81,11 +85,13 @@ Helpers in `results/_watch/` (gitignored): `stage.sh` (`TREE=lfkc EXTRA="models/
 
 ## Next, in order
 
-1. **The two end-effector confirmations on seed 3** need flow A's last step: LFKTF (IPOPT, correction penalty 100) and LFKTFS (AL-SVGD, damping 100).
-2. **When flow A ends** (about 02:30): export step 620,000 into `lfkg`, submit LFKEA (20 rows, about 18 GPU-hours) there, and LFKTF; LFKTFS is staged in `lfkh` only.
-3. Early on-arm checks while rows finish: the same check job with `STAGE=LFKE`; it skips what is checked.
-4. Tables: `scripts/marker_fk/summary_tables.py` on the checked LFKE*, LFKEA* and LFKEQ* runs together. Critic on the results before they are reported. Verdict in the document, options side by side, nothing picked. Merging is Tommy's.
-5. End-effector space at 3,000 and 30,000 poses, once their flows exist.
+1. As rows finish: on-arm check (the same check job with `STAGE=<stage>`; it skips what is checked), `collect.sh`, tables. LFKTFS: `rank_settings.py`; if damping 100
+   passes, the end-effector AL-SVGD rows run again with it (`--confirmed`).
+2. When LFKE, LFKEQ and LFKEA are in: `scripts/marker_fk/summary_tables.py` on them together, the critic's recheck on the new rows, results into the document,
+   options side by side, nothing picked. Merging is Tommy's.
+3. E4 (plan): `summary_tables.py --by-recording` on `sc_LFKM*`, the rows of recording 0 at 10,000 poses (`sc_LFKE_*`), and LFKNC, LFKNP.
+4. CSAIL's flows (about 10:00): copy back `export/*.npz` and `.arch.json` only, stage, run flow A's rows at 3,000 and 30,000 poses.
+5. If a flow job of E4 failed, its runs never start (`DependencyNeverSatisfied`): cancel them, fix, submit both again; finished recipes are skipped.
 6. The full fast suite on the last commit, as a cluster job (tree `lfkt`, weights in `results/_watch/lfkt_extra.txt`: 2.5 GB, a quarter of an hour to copy, so
    never into a tree the evaluation waits for).
 
