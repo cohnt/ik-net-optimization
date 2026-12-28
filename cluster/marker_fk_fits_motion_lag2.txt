@@ -1,0 +1,18 @@
+# How fast may the arm move, second list (docs/learned-fk-eval-plan.md, E6; 13:45 on Dec 28, after the first): shorter recordings and longer waits, to read off the shortest recording that gives
+# a network of a given accuracy. The first 1,000 and 3,000 of the same lagging recordings; settled poses recorded 1.5 and 2 settling times after each jump are new.
+lag0.03_faces_L3000_actuation_k0 --data ../results/marker_fk/walks/lag0.03_faces --input actuation --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.1_faces_L3000_actuation_k0 --data ../results/marker_fk/walks/lag0.1_faces --input actuation --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.3_faces_L3000_actuation_k0 --data ../results/marker_fk/walks/lag0.3_faces --input actuation --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.1_faces_L3000_corrected_0.8_k0 --data ../results/marker_fk/walks/lag0.1_faces --input corrected_0.8 --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.3_faces_L3000_corrected_0.8_k0 --data ../results/marker_fk/walks/lag0.3_faces --input corrected_0.8 --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.03_faces_L1000_actuation_k0 --data ../results/marker_fk/walks/lag0.03_faces --input actuation --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.1_faces_L1000_actuation_k0 --data ../results/marker_fk/walks/lag0.1_faces --input actuation --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.1_faces_L1000_corrected_0.8_k0 --data ../results/marker_fk/walks/lag0.1_faces --input corrected_0.8 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.3_faces_L1000_corrected_0.8_k0 --data ../results/marker_fk/walks/lag0.3_faces --input corrected_0.8 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait1.5_settled_n3000_actuation_k0 --data ../results/marker_fk/walks/wait1.5_settled --input actuation --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait1.5_settled_n10000_actuation_k0 --data ../results/marker_fk/walks/wait1.5_settled --input actuation --n 9900 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait2_settled_n3000_actuation_k0 --data ../results/marker_fk/walks/wait2_settled --input actuation --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait2_settled_n10000_actuation_k0 --data ../results/marker_fk/walks/wait2_settled --input actuation --n 9900 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait1_settled_n3000_actuation_k0 --data ../results/marker_fk/walks/wait1_settled --input actuation --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.5_settled_n3000_corrected_0.8_k0 --data ../results/marker_fk/walks/wait0.5_settled --input corrected_0.8 --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait1_settled_n3000_corrected_0.8_k0 --data ../results/marker_fk/walks/wait1_settled --input corrected_0.8 --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 0
