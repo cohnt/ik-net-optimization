@@ -454,7 +454,8 @@ def test_summary_tables():
     [row] = control.values()
     assert row[:2] == ["0 / 2", "0.5"] and row[2].startswith("-50.0") and row[3] == "0 / 1, p = 1", row
     ## Every solve took 2 s: actuation space gets one start in that time, and one of its four grasps is unsolved.
-    assert find("Actuation space restarted")["grasp", "AL-SVGD", "full", A, shared] == ["100.0 / 100.0", "75.0 / 75.0 (1.0 starts)", "-"]
+    assert find("Actuation space restarted")["grasp", "AL-SVGD", "full", A, shared] == [
+        "100.0 / 100.0", "75.0 / 75.0 (1.0 starts; svgd_gn_lm=100)", "-"]              # and says that it is not the default setting
     assert len(find("Grasp: holding, %, when the command is executed with one common error")) == 4
     assert text.splitlines()[-1] == "Pose targets that no run solves at full margins and some run solves without: 1 of 2 (1)", text
     print("PASS the side-by-side tables: configurations, both tasks, the exact interval of a perfect row, comparisons by cell and by target, "
@@ -491,11 +492,14 @@ def test_table_by_recording():
         rows = [[c.strip() for c in line.split("|")[1:-1]] for line in lines if line.startswith("| AL-SVGD | full | end-effector, flow B | shared (")]
         assert [(r[4], r[5], r[7].split()[0], r[11].split()[0], r[-1]) for r in rows] == [
             ("1,000", "1", "75.0", "-", "no"), ("10,000", "1", "100.0", "100.0", "yes"), ("10,000", "2", "100.0", "75.0", "no")], rows
-        verdict = lambda lines: [line for line in lines if "poses: at least 95%" in line]  # noqa: E731
-        assert [v.split("poses: ")[1] for v in verdict(lines)] == [
-            "at least 95% of all cells hold on both tasks with 1 of 2 recordings, so this count is not enough."], lines
-        both = runs[:2] + [write("grasp_3", "chain10k_r2", grasp()), write("pose_3", "chain10k_r2", pose())]
-        assert [v.split(" with ")[1] for v in verdict(printed(both, "--by-recording"))] == ["2 of 2 recordings."]
+        ## Two recordings may refute a count, never confirm it: that takes all three, each with both tasks.
+        verdict = lambda lines: [line.split("both tasks with ")[1] for line in lines if "poses: at least 95%" in line]  # noqa: E731
+        assert verdict(lines) == ["1 of 2 recordings, so this count is not enough."], lines
+        third = [write("grasp_3", "chain10k_r2", grasp()), write("pose_3", "chain10k_r2", pose())]
+        assert verdict(printed(runs[:2] + third, "--by-recording")) == ["2 of 2 recordings; 3 are needed for a verdict."]
+        assert verdict(printed(runs[:3] + third, "--by-recording")) == ["2 of 2 recordings; 3 are needed for a verdict."]
+        good = write("pose_4", "chain10k_r1", pose())
+        assert verdict(printed(runs[:3] + [good] + third, "--by-recording")) == ["3 of 3 recordings."]
         for paths, flags, reason in ((runs, [], "several forward networks"), (runs[:2] + [write("grasp_4", "chain10k", grasp())], ["--by-recording"], "two runs"),
                                      ([write("grasp_5", "chain10k", grasp(), bundle_sha=sha("chain1k"))], ["--by-recording"], "another network now")):
             try:
@@ -505,6 +509,26 @@ def test_table_by_recording():
             else:
                 raise AssertionError(f"accepted: {reason}")
     print("PASS the table by recording: every recording printed, a count works only if each of its recordings does; mixed networks are refused elsewhere")
+
+
+def test_interval_of_a_nearly_perfect_row():
+    """60 targets x 8 starts: losing a cell must not make a row look more certain than losing none."""
+    from scipy.stats import binomtest
+    cells = [(t, g) for t in range(60) for g in range(8)]
+
+    def row(lost):
+        held = [c for c in cells if c not in lost]
+        return dict(targets=60, cells=480, held=held, holds_ci=("resampled",))
+    all_hold, one_lost = summary_tables.interval(row([])), summary_tables.interval(row([(3, 0)]))
+    exact = binomtest(60, 60).proportion_ci(0.95, "exact")
+    assert abs(all_hold[0] - exact.low) < 1e-9 and all_hold[1] == 1.0
+    assert 0.93 < one_lost[0] < all_hold[0] and one_lost[1] <= 1.0
+    exact, whole = binomtest(58, 60).proportion_ci(0.95, "exact"), summary_tables.interval(row([(t, g) for t in (3, 9) for g in range(8)]))
+    assert abs(whole[0] - exact.low) < 1e-9 and abs(whole[1] - exact.high) < 1e-9
+    assert summary_tables.interval(row([(t, 0) for t in range(5)])) == ("resampled",)
+    assert summary_tables.interval(row([(t, 0) for t in range(60)])) == ("resampled",)
+    assert summary_tables.interval(row(cells))[0] == 0.0
+    print("PASS rows with fewer than 5 targets that lose a cell get the exact interval over targets, never narrower for having lost one")
 
 
 def test_check_filed_by_a_collection():
@@ -791,7 +815,8 @@ def test_end_to_end():
           "a changed bundle is refused")
 
 
-GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_tuned_settings, test_summary_tables, test_table_by_recording, test_check_filed_by_a_collection,
+GROUPS = {"fast": [test_grasp_numbers, test_grid_agrees, test_pose_failures, test_comparison, test_tuned_settings, test_summary_tables, test_table_by_recording,
+                   test_interval_of_a_nearly_perfect_row, test_check_filed_by_a_collection,
                    test_two_criteria, test_clock_flag, test_correction, test_restarts, test_time_matched,
                    test_pair_kinds, test_refusals, test_end_to_end]}
 

@@ -15,6 +15,8 @@ import json
 import os
 import sys
 
+from scipy.stats import beta
+
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 from scripts.marker_fk.report_on_arm import (CRITERIA_MM, OVERLAP_MM, against_criterion, check_one_problem, compare,  # noqa: E402
                                              held_at, load_run, matched_comparison, row_of)
@@ -30,6 +32,8 @@ LEVELS, SPACES = ("full", "6 mm", "half", "none"), ("end-effector, flow A", "end
 ERRORS = {"jitter": ("an independent error on each rod", ("0.1", "0.25", "0.5", "1")),         # percent of each rod's force
           "gain": ("one common error on all rods", ("0.25", "0.5", "1", "2"))}
 CONTROL = "grasp_anchor=mug_position"
+RECORDINGS = 3              # of every count in E4: a count is judged when all of them are there
+FEW_TARGETS = 5             # resampling targets needs at least this many that lose a cell
 
 
 def configuration(row):
@@ -86,6 +90,18 @@ BOTH_TASKS = [f"{name}: {what}" for name in TASKS.values()
               for what in ("solved", "holds, no contact (95% interval)", "holds, up to 5 mm", "median, cells stopped")] + ["works on both"]
 
 
+def interval(row):
+    """95% interval of the share that holds, over targets, whose starts are not independent. Resampling whole targets says nothing about
+    failures too rare to be among them: a row without one would get (100-100). With few targets that lose a cell, or few that
+    hold one, it is the exact binomial interval that counts each target once, as the share of its starts that hold."""
+    n, per = row["targets"], row["cells"] // row["targets"]
+    held = [sum(t == target for t, _ in row["held"]) for target in range(n)]
+    if min(sum(h < per for h in held), sum(h > 0 for h in held)) >= FEW_TARGETS:
+        return row["holds_ci"]
+    s = sum(held) / per
+    return beta.ppf(0.025, s, n - s + 1) if s else 0.0, beta.ppf(0.975, s + 1, n - s) if s < n else 1.0
+
+
 def both_tasks(tasks):
     """One configuration on both tasks, the columns `BOTH_TASKS`."""
     line = []
@@ -94,8 +110,7 @@ def both_tasks(tasks):
         if row is None:
             line += ["-"] * 4
             continue
-        ## Resampling a row in which every cell holds says (100-100); 60 targets cannot show more than the exact interval over them.
-        low, high = row["holds_ci"] if row["holds"] < row["cells"] else (0.025 ** (1 / row["targets"]), 1.0)
+        low, high = interval(row)
         line += [f"{percent(row['solved_share'])}", f"{percent(row['holds_share'])} ({100 * low:.0f}-{100 * high:.0f})",
                  percent(row["curve"]["5"]["10"]),
                  f"{row['solving']['wall_s']:.1f} s, {row['stopped']}" if row["solving"]["wall_s"] is not None else f"-, {row['stopped']}"]
@@ -120,10 +135,14 @@ def recording_table(rows):
             mine = {which: tables[count, which][key] for n, which in sorted(tables) if n == count and key in tables[count, which]}
             each = [names(key) + [f"{count:,}", which + 1] + both_tasks(tasks) for which, tasks in mine.items()]
             lines += each
-            if len(mine) > 1 and all(len(tasks) == len(TASKS) for tasks in mine.values()):
-                works = sum(line[-1] == "yes" for line in each)
-                verdicts.append(f"- {', '.join(names(key))}, {count:,} poses: at least 95% of all cells hold on both tasks with {works} of "
-                                f"{len(mine)} recordings" + ("." if works == len(mine) else ", so this count is not enough."))
+            whole = [which for which, tasks in mine.items() if len(tasks) == len(TASKS)]
+            if key[4] or not whole:                         # the control has no pose task: its rows stand in the table, unjudged
+                continue
+            works = sum(all(row["works"] for row in mine[which].values()) for which in whole)
+            says = f"at least 95% of all cells hold on both tasks with {works} of {len(whole)} recordings"
+            verdicts.append(f"- {', '.join(names(key))}, {count:,} poses: {says}" + (
+                ", so this count is not enough." if works < len(whole) else "." if len(whole) >= RECORDINGS
+                else f"; {RECORDINGS} are needed for a verdict."))
     return markdown(["solver", "margins", "space", "start", "recorded poses", "recording"] + BOTH_TASKS, lines) + "\n\n" + "\n".join(verdicts)
 
 
@@ -226,14 +245,19 @@ def restarts_table(pairs):
             same = [(r, o) for r, o in pairs if r["arm"] == "numerical" and r["solver"] == solver
                     and all(r[k] == row[k] for k in ("task", "bundle_sha", "scene"))]
             same = [p for p in same if not configuration(p[0])[5]] or same              # at its default settings, if that was run
-            if len(same) != 1:
+            if not same:
                 cells.append("-")
                 continue
+            if len(same) > 1:
+                raise SystemExit("actuation space in several settings and none the default: " + " and ".join(r["path"] for r, _ in same))
             theirs, other = same[0]
+            differ = [k for k in ("scene_fingerprint", "wall_time", "compiled") if run["meta"].get(k) != other["meta"].get(k)]
+            if differ:
+                raise SystemExit(f"{row['path']} and {theirs['path']} differ in {', '.join(differ)}")
             matched = matched_comparison(row, theirs, run["records"]["learned"], other["records"]["numerical"],
                                          all(run["meta"].get(k) == other["meta"].get(k) for k in ("gpu_name", "cpu_model")), run["meta"].get("wall_time"))
             cells.append("left out" if "criteria" not in matched else " / ".join(percent(v["other_holds_share"]) for v in matched["criteria"])
-                         + f" ({matched['starts_mean']:.1f} starts)")
+                         + " (" + "; ".join(filter(None, [f"{matched['starts_mean']:.1f} starts", configuration(theirs)[5]])) + ")")
         if set(cells) != {"-"}:
             lines.append([TASKS[row["task"]], *names(configuration(row)), " / ".join(percent(len(held_at(row, v)) / row["cells"]) for v in CRITERIA_MM)] + cells)
     return markdown(["task", "solver", "margins", "space", "start", "holds, no contact / up to 5 mm"]
@@ -247,7 +271,7 @@ NOTES = """- Start: under IPOPT "shared" means that both spaces begin at the sam
 - Margins: "full" is each sphere's 99% error against the simulator's true shape, which end-plate markers would not show, and on grasps 6 mm for the
   gripper (cut from more); "6 mm" uses nothing measured. No pose row has a gripper margin.
 - The centring cost has weight 1e-4 in end-effector space and 1 in actuation space, as in the record.
-- An interval of a row in which every cell holds is the exact one over targets."""
+- Intervals are over targets: resampled ones, or the exact binomial with each target counted once where fewer than 5 targets lose a cell."""
 
 
 def ruled_out(pairs):

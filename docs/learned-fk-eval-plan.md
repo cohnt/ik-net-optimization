@@ -187,7 +187,8 @@ recording, since its forward network and its flow both come from it, and the flo
   network's own errors.
 - **Flow.** At each count the 14 recipes of flow B are ranked on recording 0 by the loss on its held-out pairs, and recordings 1 and 2 get the
   winner. The checkpoint is chosen on each recording's own held-out pairs. At 30,000 poses every recipe runs three times as long. At 10,000,
-  recording 0 keeps the flow it has (step 1,400).
+  recording 0 keeps the flow it has (step 1,400). At 1,000 poses a batch is an epoch and training stops after 5,000 of them, so the four narrowest
+  recipes get 5,000 steps, not the 8,000 or 12,000 they ask for. The four jobs go on if a recipe crashes: their logs are read before their flows count.
 - **Rows** (seed 1, 480 cells, the reported targets): the headline's setting, AL-SVGD at full margins from the shared start, on grasp and pose,
   and the control that knows only the mug's position, for every recording (stages LFKM1, LFKM3, LFKM10, LFKM30). On recording 0 also: no margins; IPOPT
   from both starts (LFKMI); actuation space under AL-SVGD (LFKMQ; under IPOPT it exists, LFKNC and LFKNP); flow A's recipe at 3,000 and 30,000 (LFKMA).
@@ -201,7 +202,8 @@ Full margins are the network's 99% errors against the simulator's **true** shape
 headline uses knowledge a real arm does not have. On grasps it is little: the gripper's 6 mm is the cap, not a measurement, the same clearance holds for every
 pair, and only 10 of the 37 spheres ask for more. On poses every sphere's margin is a measured one.
 
-The control: every sphere keeps 6 mm, on grasps so does the gripper (scenes `margin6mm`, `body6mm`). The 6 mm follow from the mug's 9.5 mm of
+The control: every sphere keeps 6 mm from everything around the arm, on grasps so does the gripper (scenes `margin6mm`, `body6mm`; the one sphere just
+above the table has no room for a margin in any scene, and two spheres of the arm itself keep 6 mm from each other on grasps, 11 on poses). The 6 mm follow from the mug's 9.5 mm of
 clearance and from no error of any network. Rows: the headline's setting on grasp and pose, and the control that knows only the mug's position, at
 10,000 poses (LFKU) and at 1,000, 3,000 and 30,000 with each network's own recorded-pairs flow (LFKUN), recording 0.
 

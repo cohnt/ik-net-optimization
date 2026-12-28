@@ -102,6 +102,8 @@ while read -r -a W <&3; do
     BEST=$(pick "$BUNDLE" "${W[0]}") && echo "RANK $BEST ${W[*]}"
 done 3< "$TMPDIR/recipes.txt" > "$TMPDIR/rank.txt"
 sort -k2 -n "$TMPDIR/rank.txt" | cut -c1-200
+## A recipe that crashed is no reason to stop, but whoever reads the winner must know what it was chosen from.
+echo "RANKED $(wc -l < "$TMPDIR/rank.txt") of $(wc -l < "$TMPDIR/recipes.txt") recipes"
 read -r _ _ STEP NAME ARGS <<< "$(sort -k2 -n "$TMPDIR/rank.txt" | head -n 1)"
 [ -n "$NAME" ] || { echo "FATAL: no flow of $BUNDLE finished" >&2; exit 5; }
 echo "WINNER on $BUNDLE: $NAME, step $STEP"

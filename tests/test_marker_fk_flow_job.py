@@ -84,7 +84,7 @@ def test_the_winner_is_repeated_and_exported():
     with tempfile.TemporaryDirectory() as folder:
         code, output, calls = run(folder, STEPS="3")
         assert code == 0, output
-        assert "WINNER on a: wide, step 60" in output and "a crash did not finish" in output, output
+        assert "WINNER on a: wide, step 60" in output and "a crash did not finish" in output and "RANKED 2 of 3 recipes" in output, output
         trained = [c for c in calls if "ikflow_entry.py" in c]
         assert len(trained) == 3 + 2 and all("--max_steps=90 --checkpoint_every=30 --eval_every=90" in c for c in trained if "wide" in c), trained
         assert sum("build_flow_dataset.py" in c for c in calls) == 3
