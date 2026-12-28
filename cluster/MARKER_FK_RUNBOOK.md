@@ -44,8 +44,8 @@ Fixed base only for these experiments."* Critic reviews at every stage. The 4 Su
 **Reported results so far (480 cells a row, checked on the arm).** The headline row, end-effector space under AL-SVGD with flow B at full margins: **480 of
 480 grasps and 480 of 480 poses hold with no contact**, from the shared start and from the native one; so do all 480 grasps of the control that knows
 only the mug's position. IPOPT with flow B does nearly as well from the native start (480 and 474) and not from the shared one (455 and 410). Actuation space at
-full margins: IPOPT 463 and 318, AL-SVGD 469 poses, its grasps still running. All tables: `summary_tables.py` on `sc_LFKE_* sc_LFKEQ_* sc_LFKEA_*`. A critic is
-rechecking them (its own script: `critic/recheck.py` in the session's scratchpad).
+full margins: IPOPT 463 and 318, AL-SVGD 469 poses, its grasps still running. All tables: `summary_tables.py` on `sc_LFKE_* sc_LFKEQ_* sc_LFKEA_*`. A critic
+reproduced them at 03:52 with its own script (`results/_watch/critic/recheck.py`; run it on new rows) and objected to labels and comparisons (plan, E5).
 
 **Done**: both smokes; the search. **The headline row is named** (plan, 23:30): AL-SVGD, full margins, flow B. In
 actuation space AL-SVGD's damping 100 looked far better on seed 2 (315 against 293 of 320) and not at all on seed 3 (308 against 307): **both spaces keep their
@@ -56,8 +56,9 @@ were stopped early because they could not win (plan, E2); their partial cells ar
 | --- | --- | --- |
 | 6655541, 6655542 (to about 05:00); check 6655545 | lfkg | **LFKE: the full runs that need no flow A** (24 rows, 22 done) |
 | 6656629 (to about 05:00); check 6656631 | lfkh | LFKEQ: actuation space under AL-SVGD, four full rows at the default |
-| 6656959 done; 6656968, check 6656969 | lfkg, lfkh | the two end-effector confirmations on seed 3: LFKTF (penalty 100 not adopted), LFKTFS (damping 100, running) |
-| 6656970, 6656971, 6656972 (queued, to about 07:15); check 6656973 | lfkg | **LFKEA: flow A's 20 rows** |
+| 6656959, 6656968 done | lfkg, lfkh | the two end-effector confirmations on seed 3, LFKTF and LFKTFS: neither setting adopted, the search is closed |
+| 6658104, check 6658105 | lfkf | E5: LFKU, the headline with a fixed 6 mm margin that measures nothing (3 rows). LFKUN, the same at the other counts, needs their flows: copy `..._rec__n6__stepbest.*` from `lfkc`'s `repo/models/` into `lfkf`'s, then submit |
+| 6656970 (since 04:03), 6656971, 6656972 (queued, to about 07:15); check 6656973 | lfkg | **LFKEA: flow A's 20 rows** |
 | 6657966, 6657967, 6657968, 6657969 (queued) | lfkc | E4: flows on the recorded pairs at 10,000, 3,000, 1,000 and 30,000 poses, three recordings each; exported as `..._rec__n6__stepbest` |
 | 6657971, 6657972, 6657973, 6657976 (wait for those); checks 6657981 to 6657984 | lfkc | E4: LFKM10, LFKM3, LFKM1, LFKM30, the headline on every recording |
 | 6657977, 6657978; 6657979, 6657980; checks 6657985, 6657986 | lfkc | E4: LFKMQ, actuation AL-SVGD, and LFKMI, end-effector IPOPT, at the other counts. To about 13:00; first to give up if someone needs the nodes |
@@ -85,8 +86,8 @@ Helpers in `results/_watch/` (gitignored): `stage.sh` (`TREE=lfkc EXTRA="models/
 
 ## Next, in order
 
-1. As rows finish: on-arm check (the same check job with `STAGE=<stage>`; it skips what is checked), `collect.sh`, tables. LFKTFS: `rank_settings.py`; if damping 100
-   passes, the end-effector AL-SVGD rows run again with it (`--confirmed`).
+1. As rows finish: on-arm check (the same check job with `STAGE=<stage>`; it skips what is checked), `collect.sh`, tables. The queue runs by importance (`scontrol update
+   JobId=.. Nice=..`): LFKEA, LFKU, 10,000 poses, 3,000, 1,000, 30,000, then LFKMQ and LFKMI.
 2. When LFKE, LFKEQ and LFKEA are in: `scripts/marker_fk/summary_tables.py` on them together, the critic's recheck on the new rows, results into the document,
    options side by side, nothing picked. Merging is Tommy's.
 3. E4 (plan): `summary_tables.py --by-recording` on `sc_LFKM*`, the rows of recording 0 at 10,000 poses (`sc_LFKE_*`), and LFKNC, LFKNP.

@@ -142,8 +142,9 @@ Damping 100's lead was a matter of which targets were drawn: the default lost 23
 and 10. The 23 cells gained on seed 2 lie on 12 targets, and starts of one target are not independent, so that p-value (3e-6) claimed far more than
 it showed. **How often actuation space loses a grasp depends on the targets**, 6 to 14% here.
 
-**Seed 3, 03:40: end-effector IPOPT keeps its default too.** Correction penalty 100, with flow A's final checkpoint: 280 against 278 cells of 320, 29 gained
-and 27 lost, p = 0.89 (stage LFKTF). End-effector AL-SVGD's damping 100 is running (LFKTFS).
+**Seed 3, 04:06: the end-effector settings do not pass either, so all four methods keep their defaults and the search is closed.** Both with flow A's final
+checkpoint. IPOPT, correction penalty 100: 280 against 278 cells of 320, 29 gained and 27 lost, p = 0.89 (stage LFKTF). AL-SVGD, damping 100: both settings hold
+320 of 320, damping 100 taking longer (LFKTFS).
 
 Flow B's own training is a separate search, on held-out likelihood alone (`cluster/marker_fk_flows_recorded.txt`): the 25M-sample
 recipe overfits 9,000 pairs within 1,000 steps. If flow B still fails, the statement is "these recipes were not enough".
