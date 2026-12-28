@@ -24,12 +24,23 @@ light_env() {
     for try in 1 2 3; do
         "${add[@]}" --extra-index-url https://download.pytorch.org/whl/cu126 --index-strategy unsafe-best-match \
             torch==2.14.0+cu126 setuptools==78.1.0 numpy==2.5.2 klampt==0.10.1.post1 more-itertools==11.1.0 tqdm==4.70.0 \
-            pyyaml==6.0.3 matplotlib==3.11.1 meshcat==0.3.2 nvidia-ml-py roma==1.6.1 FrEIA==0.2 pytorch-lightning==2.6.5 wandb==0.29.0 \
+            pyyaml==6.0.3 matplotlib==3.11.1 meshcat==0.3.2 pyopengl==3.1.10 nvidia-ml-py roma==1.6.1 FrEIA==0.2 pytorch-lightning==2.6.5 wandb==0.29.0 \
             "jax[cpu]==0.11.2" soromox==0.5.0 optimistix==0.1.0 equinox==0.13.8 diffrax==0.7.2 lineax==0.1.1 \
             && "${add[@]}" --no-deps "jrl @ git+https://github.com/jstmn/Jrl.git@$LIGHT_JRL" && break
         [ "$try" -lt 3 ] || { echo "light_env: the installs failed three times" >&2; return 1; }
         sleep 20
     done
+    ## ikflow imports klampt's viewer, which wants a GL library at import, though training never draws anything. A node that has
+    ## none gets an empty stand-in, in this throwaway environment only.
+    "$LIGHT_PY" -c "from OpenGL import GL" 2>/dev/null || {
+        echo "light_env: no GL library on $(hostname); klampt's viewer gets a stand-in"
+        "$LIGHT_PY" - <<'PY' || return 1
+import importlib.util, os
+vis = os.path.join(os.path.dirname(importlib.util.find_spec("klampt").origin), "vis", "__init__.py")
+with open(vis, "w") as f:
+    f.write("def __getattr__(name):\n    raise AttributeError('klampt.vis is a stand-in here: no GL library')\n")
+PY
+    }
     export PYTHONPATH="$REPO/third_party/ikflow"
     (cd "$REPO" && "$LIGHT_PY" - <<'PY'
 import sys
