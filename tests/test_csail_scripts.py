@@ -455,25 +455,30 @@ esac
 """
 
 
+def light_stand_ins(fx):
+    """For jobs that need no image: a stand-in uv, fetched by a stand-in curl (its own hash pinned in the scratch copy), and a stand-in python."""
+    os.makedirs(fx.R + "/cluster/engaging")
+    for f in ("light_env.sh", "flow_one_gpu.sh", "engaging/constraints.txt"):
+        shutil.copy(f"{REPO}/cluster/{f}", f"{fx.R}/cluster/{f}")
+    os.makedirs(fx.S + "/uvdir/uv-x86")
+    for path, body in ((fx.S + "/uvdir/uv-x86/uv", '#!/bin/bash\necho "uv $*" >> %s/uv.log\n[ "$1" != venv ] || { d="${@: -1}"; mkdir -p "$d/bin"; cp %s/flow_py "$d/bin/python"; }\n' % (fx.S, fx.S)),
+                       (fx.S + "/flow_py", '#!/bin/bash\n[ "$1" != - ] || { cat > /dev/null; exit 0; }\necho "py $*" >> %s/flow_py.log\ncase "$*" in *RegisterBundle*) echo "noise on import"; echo robot_n1 ;; esac\n' % fx.S),
+                       (fx.bin + "/curl", '#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done\n[ -f %s/bad_uv ] && echo tampered > "$out" || cp %s/uv.tar.gz "$out"\n' % (fx.S, fx.S))):
+        open(path, "w").write(body)
+        os.chmod(path, 0o755)
+    subprocess.run(["tar", "-czf", fx.S + "/uv.tar.gz", "-C", fx.S + "/uvdir", "uv-x86"], check=True)
+    sha = subprocess.run(["sha256sum", fx.S + "/uv.tar.gz"], capture_output=True, text=True).stdout.split()[0]
+    light = open(fx.R + "/cluster/light_env.sh").read()
+    pinned = re.search(r"^LIGHT_UV_SHA=([0-9a-f]{64})", light, re.M).group(1)
+    fx.write("cluster/light_env.sh", light.replace(pinned, sha))
+
+
 def t_flow():
     """Flow training without the image: what submit_flow.sh submits and refuses, and the payload start to end with a
     stand-in uv (fetched by a stand-in curl, its own hash pinned in the scratch copy) and a stand-in python."""
     fx = Fx()
     try:
-        os.makedirs(fx.R + "/cluster/engaging")
-        for f in ("light_env.sh", "flow_one_gpu.sh", "engaging/constraints.txt"):
-            shutil.copy(f"{REPO}/cluster/{f}", f"{fx.R}/cluster/{f}")
-        os.makedirs(fx.S + "/uvdir/uv-x86")
-        for path, body in ((fx.S + "/uvdir/uv-x86/uv", '#!/bin/bash\necho "uv $*" >> %s/uv.log\n[ "$1" != venv ] || { d="${@: -1}"; mkdir -p "$d/bin"; cp %s/flow_py "$d/bin/python"; }\n' % (fx.S, fx.S)),
-                           (fx.S + "/flow_py", '#!/bin/bash\n[ "$1" != - ] || { cat > /dev/null; exit 0; }\necho "py $*" >> %s/flow_py.log\ncase "$*" in *RegisterBundle*) echo "noise on import"; echo robot_n1 ;; esac\n' % fx.S),
-                           (fx.bin + "/curl", '#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done\n[ -f %s/bad_uv ] && echo tampered > "$out" || cp %s/uv.tar.gz "$out"\n' % (fx.S, fx.S))):
-            open(path, "w").write(body)
-            os.chmod(path, 0o755)
-        subprocess.run(["tar", "-czf", fx.S + "/uv.tar.gz", "-C", fx.S + "/uvdir", "uv-x86"], check=True)
-        sha = subprocess.run(["sha256sum", fx.S + "/uv.tar.gz"], capture_output=True, text=True).stdout.split()[0]
-        light = open(fx.R + "/cluster/light_env.sh").read()
-        pinned = re.search(r"^LIGHT_UV_SHA=([0-9a-f]{64})", light, re.M).group(1)
-        fx.write("cluster/light_env.sh", light.replace(pinned, sha))
+        light_stand_ins(fx)
         fx.write("models/marker_fk/n1/bundle.json", "{}\n")
         fx.commit("flow")
         staged(fx)
@@ -516,6 +521,40 @@ def t_flow():
         check(not os.listdir(fx.S + "/tmp") or not any(d.startswith("lik_900") for d in os.listdir(fx.S + "/tmp")), "flow job: its environment is gone from the node")
         expect("flow job: a GPU of another kind stops it", fx.run(f"bash {spool(fx, 'flow_job.sh')}", cwd=root, **dict(env, EXPECT_GPU="A100", FLOW_RUN="b2_n6")), 1,
                "not A100")
+    finally:
+        fx.close()
+
+
+def t_fits():
+    """Network fits without the image: what submit_fits.sh submits and refuses, and the payload start to end."""
+    fx = Fx()
+    try:
+        light_stand_ins(fx)
+        fx.write("cluster/marker_fk_fits_two.txt", "# a list\na --data ../results/marker_fk/walks/w1 --n 5\nb --data ../results/marker_fk/walks/w2 --n 5\n")
+        fx.commit("fits")
+        staged(fx)
+        root = fx.root()
+        kw = dict(GPU="a100", FITS="marker_fk_fits_two.txt", GPUS="2")
+        fx.clear("sbatch.log")
+        for w in ("w1", "w2"):
+            expect(f"fits: a list whose recording {w} is not in the tree is refused", fx.script("submit_fits.sh", **kw), 4, "no recording ../results/marker_fk/walks/" + w)
+            os.makedirs(f"{root}/results/marker_fk/walks/{w}")
+            for f in ("test.npz", "meta.json"):
+                open(f"{root}/results/marker_fk/walks/{w}/{f}", "w").write("x")
+        expect("fits: an untracked list is refused", fx.script("submit_fits.sh", **dict(kw, FITS="marker_fk_fits_none.txt")), 2, "not tracked")
+        check(not fx.log("sbatch.log"), "no sbatch after a refusal")
+        r = fx.script("submit_fits.sh", **kw)
+        line = (fx.log("sbatch.log") or [""])[-1]
+        check(r[0] == 0 and all(w in line for w in ("-p csail-shared-a100", "--requeue", "--nodes=1 --gpus=2 --cpus-per-task=16 --mem=96G", "--job-name=lik_fits_two_")),
+              "fits: preemptible GPUs of one node, CPUs and memory by their number", r[1] + line)
+        man = subprocess.run(f"sha256sum < {root}/repo/.staged-manifest.sha256", shell=True, capture_output=True, text=True).stdout.split()[0]
+        env = dict(LIK_ROOT=root, LIK_CS_ROOT=fx.CSR, EXPECT_MANIFEST_SHA=man, EXPECT_GPU="L40S", SLURM_JOB_ID="901", LIK_TMP_BASE=fx.S + "/tmp", LIK_TMP_NEED_GB="0",
+                   FITS="marker_fk_fits_two.txt", OUT="results/marker_fk/fits_motion", PER_GPU="4")
+        r = fx.run(f"bash {spool(fx, 'fit_job.sh')}", cwd=root, **env)
+        py = "\n".join(fx.log("flow_py.log"))
+        check(r[0] == 0 and f"run_fits.py cluster/marker_fk_fits_two.txt --data {root}/results/marker_fk/data --out-root {root}/results/marker_fk/fits_motion --per-gpu 4" in py,
+              "fits job: runs the list and reaches its end", r[1] + py)
+        check(not os.path.isdir(fx.S + "/tmp") or not any(d.startswith("lik_901") for d in os.listdir(fx.S + "/tmp")), "fits job: its environment is gone from the node")
     finally:
         fx.close()
 
@@ -748,7 +787,7 @@ def t_blackhole():
         fx.close()
 
 
-GROUPS = {"fast": [t_stage, t_submit, t_job, t_preempt, t_collect, t_flow, t_dry_runs, t_build_submit, t_guards, t_blackhole]}
+GROUPS = {"fast": [t_stage, t_submit, t_job, t_preempt, t_collect, t_flow, t_fits, t_dry_runs, t_build_submit, t_guards, t_blackhole]}
 
 
 def main():
