@@ -41,7 +41,10 @@ PROCS="${PROCS:-8}"
 ## an edge case.  `xeon-g6-volta` allows 4-04:00:00 (100 h), so 48 h is well inside the ceiling
 ## and well above any item this project generates (the longest, an NLopt shard at a 180 s cap,
 ## estimates ~1.8 h).  Raising it costs nothing: a job exits when its manifest is drained.
+## A worker claims nothing once less than ITEM_TIMEOUT + 300 s of the job is left (8 h by default): WALL=12:00:00
+## stops claiming after 4 h. ITEM_TIMEOUT=<seconds> reaches the job when set here; otherwise the launcher is unchanged.
 WALL="${WALL:-48:00:00}"
+[[ "${ITEM_TIMEOUT:-1}" =~ ^[0-9]+$ ]] || { echo "REFUSING: ITEM_TIMEOUT must be whole seconds" >&2; exit 4; }
 PARTITION="${PARTITION:-xeon-g6-volta}"
 DEPENDENCY="${DEPENDENCY:-}"
 DEP_DIRECTIVE="${DEPENDENCY:+1}"
@@ -161,7 +164,7 @@ done
 ## LEARNED_IK_ROOT explicitly, for the reason in submit_train.sh: run_items.sh takes its
 ## state/ (the mkdir-based item claims) and results/ from it, and a fallback to the default
 ## tree would have two campaigns claiming items in one state directory.
-LEARNED_IK_ROOT="\$HOME/$SC_ROOT" \
+LEARNED_IK_ROOT="\$HOME/$SC_ROOT" ${ITEM_TIMEOUT:+ITEM_TIMEOUT=$ITEM_TIMEOUT }\
 NLOPT_DRAKE=${NLOPT_DRAKE:-0} MANIFEST=cluster/$MANIFEST PROCS=$PROCS MPS=${MPS:-0} "\$HOME/$SC_ROOT/repo/cluster/run_items.sh"
 LAUNCH
 
