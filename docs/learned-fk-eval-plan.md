@@ -231,3 +231,7 @@ actuation space of **either** solver is shown restarted within each end-effector
 In E3 one recording, one forward network, one training run per flow (E4 repeats the headline on others); margin levels were already seen on seed 1 in actuation space, on
 other networks (LFKA); the arm is a stand-in (no gravity, independent segments,
 perfect marker placement); margins use the simulator's true body shape; the contact depth is of rigid shapes.
+
+**A third critic read the written results (09:40)**, with its own code: two ranges were wrong in the text, no number in a table. It found the conclusions too strong where they left out that the arm
+must repeat better than the recordings assume, that three starts would also carry actuation space over the bar, that solutions which know only the mug's position cost more and
+often sit at a rod's limit, and that the way to the final posture is not checked. All of that is in the document now.

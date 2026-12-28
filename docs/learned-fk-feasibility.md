@@ -1,7 +1,7 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 09:20: the evaluation at 10,000 recorded poses is done and holds on three recordings; the
-same at 1,000, 3,000 and 30,000 poses is running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
+Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 09:20: the evaluation at 10,000 recorded poses is done, and its headline setting holds on three
+recordings; the same at 1,000, 3,000 and 30,000 poses is running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
 
@@ -117,27 +117,29 @@ How to read it. *Margins* are each sphere's measured 99% error, and on grasps 6 
 under AL-SVGD that is one of the 64 particles, the others are draws of the flow. *Native*: the flow's own start. 480 of 480 means 94-100% over targets
 like these (exact 95% interval, 60 targets).
 
-- **End-effector space works under AL-SVGD** (95% of all cells on both tasks in one configuration), from either start and with either flow. Under IPOPT it does
-  from the native start only, which on grasps begins at a gripper pose known to be good (see "Knowing only where the mug is"); from the shared start 19 to 36 of
-  its 480 cells run out the clock.
-- **It works with each of three recordings.** The whole chain again on two more, disjoint recordings of 10,000 poses (own network, own flow, own margins; stage LFKM10,
-  headline setting): 480 of 480 grasps and 480 of 480 poses hold with no contact on both, and 480 and 479 grasps when only the mug's position is known.
-- **Actuation space does not from a single start**: AL-SVGD falls short on grasps, IPOPT on poses. Its failures are quick under IPOPT (0.7 s on
-  poses), so restarts help: within the time end-effector AL-SVGD takes it reaches 97.5% of grasps and 85-91% of poses; with three of its eight starts
-  per target it would reach practically every grasp and 96% of poses. Without margins and with 2 mm of contact allowed, its AL-SVGD passes on both (99.2 / 97.9).
-- **The recording alone is enough for the flow** (question 4). At this count the flow trained on the 9,000 recorded pairs, about ten minutes on one V100, is
-  as good as the one trained on 25 million samples of the network (ten hours on two). With margins they differ beyond chance only under IPOPT when just the mug's
-  position is known, and there the small flow is better (95.0 against 89.4% native, 92.9 against 88.1% shared; p = 0.002 and 0.009 by target). Without
-  margins one of eight comparisons favours the large flow (AL-SVGD's grasps from the native start, 94.2 against 87.3% with no contact; 21 targets better, 9 worse, p = 0.04).
-- **Margins remove the contact; how large they are matters little.** Without them end-effector AL-SVGD's grasps touch in 6-13% of cells, nearly always by less than
-  2 mm (99.4% hold with 2 mm allowed). **A fixed 6 mm that measures nothing does as well as the measured margins**: 480 of 480 on grasps, on poses and on the row
-  below. A real arm could use that; it could not measure the others with end-plate markers.
-- **Knowing only where the mug is suffices for AL-SVGD, not for IPOPT.** The record's grasp start uses the gripper pose the target was generated from, which a robot
-  does not have. Without it AL-SVGD still holds 480 of 480 from either start with either flow, at about twice the cost (1.07 against 0.55) and up to 0.5 s more.
-  IPOPT's native start falls from 100% to 95.0% with the recording's flow and to 89.4% with the large one, below what actuation space reaches (96.5%).
-- **Time and cost.** Median seconds on a V100, grasp / pose: end-effector AL-SVGD 1.8 / 1.0-1.5, IPOPT native 0.5-1.3 / 0.35; actuation AL-SVGD 2.8 / 1.6 (52 and 10
-  cells out of time), IPOPT 0.85 / 0.36. Cost on cells both solve: under AL-SVGD level (0.55 against 0.64 on grasps, 0.78-0.89 against 0.76 on poses), under
-  IPOPT end-effector space is dearer (0.6-0.8 against 0.29, 0.8-1.0 against 0.71).
+- **End-effector space works under AL-SVGD, with margins and an arm that repeats perfectly**: every cell of both tasks holds, with either flow, from either start (under AL-SVGD
+  the two starts differ in one particle of 64). Under IPOPT it works from the native start only, which on grasps begins at a gripper pose known to be good; from the
+  shared start, with margins, 19 to 36 of its 480 cells run out the clock.
+- **The headline setting holds with each of three recordings.** The whole chain again on two more, disjoint recordings of 10,000 poses (own network, own flow, own margins; same
+  targets; stage LFKM10): 480 of 480 grasps and 480 of 480 poses with no contact on both, and 480 and 479 grasps when only the mug's position is known.
+- **Actuation space misses the bar from one start, not from several.** AL-SVGD falls short on grasps (all 51 failures ran out the 180 s), IPOPT on poses (162 failures, but quick
+  ones, 0.7 s). Three starts per target instead of one would bring IPOPT to practically every grasp and 96% of poses, two to 89% (counted afterwards, from the eight starts
+  each target has). **So success alone is no reason to prefer end-effector space.** In matched time it leads: within an end-effector AL-SVGD solve, restarted actuation IPOPT
+  reaches 97.5-98% of grasps and 85-92% of poses. Without margins and with 2 mm of contact allowed, actuation AL-SVGD passes on both tasks (99.2 / 97.9).
+- **The recording alone is enough for the flow** (question 4): under AL-SVGD with margins the flow trained on the 9,000 recorded pairs, about ten minutes on one V100, passes as the
+  one trained on 25 million samples of the network does (ten hours on two). Both hold everything, so a small difference could not show. Without margins the small flow's grasps
+  touch more often (11-13% against 6-7% of cells; p = 0.04 by target from the native start, 0.26 from the shared one). Under IPOPT, when only the mug's position is known, it
+  is the better one (95.0 against 89.4% native, 92.9 against 88.1% shared; p = 0.002 and 0.009).
+- **A uniform 6 mm margin that measures nothing does as well as the measured margins** at this count: 480 of 480 on grasps, on poses and on the control below (a check added after
+  the first results; plan, E5). The gripper's margin is 6 mm in both. A real arm could use it; end-plate markers could not measure the others. Without margins 6-13% of
+  AL-SVGD's end-effector grasps touch something, nearly always by less than 2 mm; poses hardly ever do.
+- **Knowing only where the mug is suffices for AL-SVGD, at a price, and not for IPOPT.** The record's grasp start uses the gripper pose the target was generated from, which a robot
+  does not have. Without it AL-SVGD still holds 480 of 480 from either start with either flow, but the solutions cost 1.07-1.10, against 0.55-0.58 with that pose and
+  0.64 in actuation space, and 28-39% of them have a rod at its limit (above 0.95 of its force), against 3-6% with that pose (actuation space 5%, both under AL-SVGD).
+  A real rod is least predictable there. IPOPT's native start falls from 100% to 95.0% (the recording's flow) and 89.4% (the large one), below actuation space's 96.5%.
+- **Time and cost.** Median seconds on a V100, grasp / pose: end-effector AL-SVGD 1.8 / 1.0-1.5; IPOPT 0.5-1.3 / 0.35 native, 2.1-2.8 / 1.6-1.7 shared; actuation AL-SVGD 2.8 / 1.6,
+  IPOPT 0.85 / 0.36. Cost on cells both solve: under AL-SVGD 0.55-0.58 against actuation space's 0.64 on grasps, 0.77-0.89 against 0.76 on poses; under IPOPT 0.59-0.81
+  against 0.29 and 0.83-1.04 against 0.71. As in the record, the centring term has weight 1e-4 in end-effector space and 1 in actuation space, which favours the latter here.
 
 ### How far off the arm may land
 
@@ -151,12 +153,13 @@ exact command would put it (headline row; 8 draws per cell and error size, 15,00
 | pose, independent error | 100% | 100% | 100% | 99% | 98% | 92% | 42% | 1% |
 | pose, common error | 100% | 100% | 100% | 99% | 96% | 90% | 35% | 0% |
 
-- **Within 5 mm of its usual place practically everything still holds; past 10 mm (1.25% of this arm's length) little does.** The two kinds of error agree
-  up to 10 mm, so the millimetres can be carried to another arm. (On poses 10 mm is also the tolerance itself.)
-- As shares of all cells: a typical (median) landing error of 3.8 mm leaves 96.6% of grasps and 98.6% of poses, 7.6 mm leaves 74.9 and 77.8%.
-  With contact up to 5 mm allowed, 99.4 and 99.6%, then 85.2 and 79.3%.
-- The two other recordings give the same shares in every column, within 4 points.
-- Margins are what buys this: without them 3.8 mm leaves 70.7% of grasps with no contact (97.6% with 5 mm allowed).
+- **Within 5 mm of its usual place practically everything still holds; past 10 mm (1.25% of this arm's length) little does.** On this arm the two kinds of error agree up to 10 mm, so
+  a requirement can be stated in millimetres at the fingertip. (On poses 10 mm is also the tolerance itself.) The two other recordings give the same shares, within 4 points.
+- **To keep 95% of all cells, the typical (median) landing error may be about 4 mm, 0.5% of the arm's length.** At 3.8 mm 96.6% of grasps and 98.6% of poses hold with no contact, at
+  7.6 mm 74.9 and 77.8% (with contact up to 5 mm: 99.4 and 99.6%, then 85.2 and 79.3%).
+- **That is half the scatter these recordings are simulated with** (0.5% force error, 7.6 mm typically). An arm that repeats no better at run time than that does not pass,
+  although a network can be learned from it: averaging over a recording removes scatter, a single execution does not.
+- On grasps the margins buy this: without them 3.8 mm leaves 70.7% with no contact (97.6% with 5 mm allowed). Poses do as well without (98.5%).
 
 ### The forward network: accuracy by number of recorded poses
 
@@ -221,10 +224,10 @@ simulated arm, with no contact / with contact up to 5 mm; margins on grasps are 
 
 - **With margins, a solution found on the network is nearly always good on the arm from 3,000 poses up**: 450 of 455 solved grasps hold at 3,000 and
   every one at 10,000 and 30,000. At 1,000 it is 406 of 462.
-- **What is lost beyond that is the solver's.** IPOPT in actuation space leaves 4-5% of grasps and about a third of poses unsolved at every count, so
-  no amount of recording lifts the pose rows.
+- **What is lost beyond that is the solver's.** From 3,000 poses up IPOPT in actuation space leaves 4-5% of grasps and about a third of poses unsolved from its single start, and
+  ten times the recording does not change that.
 - Without margins the network's error shows directly: grasps with no contact go from 46 to 95% between 1,000 and 30,000 poses.
-- These ran on CPU nodes. The evaluation's own run of the 10,000-pose rows, on GPU nodes, gave 96.5 and 66.2% with margins: that is how far a rerun moves.
+- These ran on CPU nodes. The evaluation ran the 10,000-pose rows again on GPU nodes: 96.5 and 66.2% with margins.
 
 ## Measured while planning (2026-12-27)
 
@@ -296,6 +299,8 @@ A positive result here is about a smooth, repeatable, unloaded arm. Known ways a
   7 mm at the tip.
 - **Plates and markers do not collide with anything.** The placeholder 40 mm plates would stick out 5 mm past the arm's
   collision spheres at the first plate and 12 mm at the second.
+- **Only the final posture is checked, not the way there.** Solutions that hold clear everything by 3 mm at the median and 2 mm in the closest twentieth; an approach that sweeps
+  through the mug or a shelf would not show here.
 - **Margins use the simulator's true body shape**, which end-plate markers cannot reveal. On the real arm they would
   need a one-off session with extra markers.
 
