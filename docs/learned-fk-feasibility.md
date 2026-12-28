@@ -130,8 +130,8 @@ like these (exact 95% interval, 60 targets).
   one trained on 25 million samples of the network does (ten hours on two). Both hold everything, so a small difference could not show. Without margins the small flow's grasps
   touch more often (11-13% against 6-7% of cells; p = 0.04 by target from the native start, 0.26 from the shared one). Under IPOPT, when only the mug's position is known, it
   is the better one (95.0 against 89.4% native, 92.9 against 88.1% shared; p = 0.002 and 0.009).
-- **A uniform 6 mm margin that measures nothing does as well as the measured margins** at this count: 480 of 480 on grasps, on poses and on the control below (a check added after
-  the first results; plan, E5). The gripper's margin is 6 mm in both. A real arm could use it; end-plate markers could not measure the others. Without margins 6-13% of
+- **A uniform 6 mm margin that measures nothing does as well as the measured margins**: 480 of 480 on grasps, on poses and on the control below, and within about two points of the measured ones at 1,000, 3,000
+  and 30,000 poses too (a check added after the first results; plan, E5). The gripper's margin is 6 mm in both. A real arm could use it; end-plate markers could not measure the others. Without margins 6-13% of
   AL-SVGD's end-effector grasps touch something, nearly always by less than 2 mm; poses hardly ever do.
 - **Knowing only where the mug is suffices for AL-SVGD, at a price, and not for IPOPT.** The record's grasp start uses the gripper pose the target was generated from, which a robot
   does not have. Without it AL-SVGD still holds 480 of 480 from either start with either flow, but the solutions cost 1.07-1.10, against 0.55-0.58 with that pose and

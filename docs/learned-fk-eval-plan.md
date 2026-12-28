@@ -219,7 +219,10 @@ clearance and from no error of any network. Rows: the headline's setting on gras
 is reported as resting on them.
 
 **Result at 10,000 poses (06:45): 480 of 480 grasps, 480 of 480 poses, and 480 of 480 grasps of the control hold with no contact**, as with the measured
-margins, and the same shares hold under every execution error (within 0.5 points). The headline does not need the measured margins there. The other counts follow.
+margins, and the same shares hold under every execution error (within 0.5 points). The headline does not need the measured margins there.
+
+**At the other counts (13:02), recording 0, against the measured margins:** 1,000 poses 85.8 against 86.2% of grasps, 80.4 against 78.8% of poses, 82.7 against 80.6% of the control's grasps; 3,000 poses 98.8
+against 98.3, 99.0 against 98.8, 99.0 against 98.5; 30,000 poses 100% everywhere. So a margin that measures nothing does as well at every count, and 1,000 poses fail with either.
 
 **Also changed in the report after that review:** comparisons are counted by target as well (the lead of end-effector over actuation space on AL-SVGD's
 poses, p = 0.001 by cell, is 3 targets, p = 0.25); the interval of a row in which every cell holds is the exact one over targets (94-100, not 100-100);
