@@ -53,7 +53,9 @@ bash cluster/csail/build_image.sh record <image name>     # anchors the sha256 O
 `FAKEROOT=auto|yes|no` (default auto: `--fakeroot` only if `/etc/subuid` lists the user). **Not yet known**: whether an
 unprivileged build (no subuid entry was visible on the login node) can run `apt` in `%post`; the build log records
 the mode and the userns probe. If it fails there, the fix is committed to the `.def`, never patched on the cluster.
-`APPTAINER_CACHEDIR` / `APPTAINER_TMPDIR` are pointed at `/data` scratch always (tig-cpu `/tmp` is tiny).
+`APPTAINER_CACHEDIR` / `APPTAINER_TMPDIR` are pointed at `/data` scratch on tig-cpu, whose `/tmp` is tiny: 2 h. **With `LOCAL_NODE`, on a
+shared GPU node's own disk, the same build took 6 minutes** (2026-12-28, `sitzmann-a100-1`, job 3785949: 32 CPUs, no GPU, preemptible). It works on
+a node whose GPUs are broken, and those are the idle ones. Probe first (a one-minute job): `df -h /tmp`, `unshare -Ur id`, `apptainer --version`.
 
 ## The GPU plumbing check
 
@@ -66,6 +68,11 @@ if unavailable: the skill's trap 5), one real kernel, device name vs `EXPECT_GPU
 builds. `check.<jobid>.DONE` says `OK` only if all of it passed. A faulty node is appended to `$CS_ROOT/bad_nodes.log`
 and every later submit excludes it automatically; report job id, node, PCI bus ID to Thomas.
 
+**An idle shared GPU node is often a broken one.** On 2026-12-28 every idle machine failed this check: CUDA would not start (`cuInit` 999, in the
+image and outside it) on `sitzmann-a100-1` (seven "free" A100s; its fabric manager had failed), `huang-l40s-1`, `gpu19-1.drl` and `gpu19-2.drl`, while
+`nvidia-smi` listed the cards. `isola-h100-1`, `torralba-h100-1`, `bobu-l40s-1`, `improbablex004` and `torralba-3090-2` passed. Look for free GPUs on
+machines where other people's jobs run, and check before promising a time.
+
 ## A campaign: pinned hardware, many items, frequent preemption
 
 ```bash
@@ -75,7 +82,7 @@ bash cluster/csail/collect.sh [<c12>]                      # data only, into res
 ```
 
 - **`GPU` is required and pins the hardware**: `rtx3090 rtx4090 l40s a100 h200 csail-h200` set the partition
-  (`csail-shared-<gpu>` with `-A locomotion` -- CSAIL renamed every `vision-shared-<gpu>` to `csail-shared-<gpu>` by 2026-12-11 -- or `-A csail -p csail-shared-h200`), `-q shared-if-available --requeue
+  (`-A csail -p csail-shared-<gpu>`), `-q shared-if-available --requeue
   --open-mode=append`, the `--constraint` (`nvidia_l40s`, `nvidia_a100-sxm4-80gb`, ...), and `EXPECT_GPU`, which each
   job checks against `nvidia-smi` (fail closed). **A campaign never mixes GPU types**: the first submission writes
   `state/<manifest>/HARDWARE`, a later one with another kind is refused. Every arm of a comparison runs in the SAME

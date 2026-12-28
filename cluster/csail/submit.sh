@@ -11,8 +11,8 @@
 #
 #   GPU=l40s bash cluster/csail/submit.sh <manifest path in the repo> <image name> [tasks]
 #
-#   GPU            REQUIRED, the pinned GPU kind: rtx3090 rtx4090 l40s a100 h200 csail-h200. It sets the partition
-#                  (csail-shared-<gpu>, -A locomotion, renamed from vision-shared-<gpu> 2026-12; csail-h200 = -A csail -p csail-shared-h200), the
+#   GPU            REQUIRED, the pinned GPU kind: rtx3090 rtx4090 rtx6000ada v100 l40s a100 h100 h200. It sets the partition
+#                  (csail-shared-<gpu>, -A csail), the
 #                  --constraint (nvidia_l40s ...), and EXPECT_GPU, which each job checks against nvidia-smi. A
 #                  CAMPAIGN NEVER MIXES GPU TYPES: the first submission writes state/<manifest>/HARDWARE and a
 #                  later one with another kind is refused.
@@ -42,7 +42,7 @@ REPO_ROOT="$(csail_repo_root)"
 csail_connected || exit $?
 
 MANIFEST="${1:?usage: GPU=<kind> submit.sh <manifest> <image name> [tasks]}"; IMGNAME="${2:?image name}"
-GPU="${GPU:?set GPU=<rtx3090|rtx4090|l40s|a100|h200|csail-h200> (a campaign pins ONE GPU type)}"
+GPU="${GPU:?set GPU=<rtx3090|rtx4090|rtx6000ada|v100|l40s|a100|h100|h200> (a campaign pins ONE GPU type)}"
 [[ "$MANIFEST" =~ ^cluster/[A-Za-z0-9_./-]+\.txt$ ]] || { echo "manifest must be a repo-relative cluster/*.txt path" >&2; exit 2; }
 git -C "$REPO_ROOT" ls-files --error-unmatch "$MANIFEST" >/dev/null 2>&1 || { echo "REFUSING: $MANIFEST is not tracked (stage only committed files)" >&2; exit 2; }
 ITEMS=$(grep -vcE '^[[:space:]]*(#|$)' "$REPO_ROOT/$MANIFEST")

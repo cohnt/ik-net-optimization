@@ -9,7 +9,7 @@
 #       FLOW_ARGS=--max_steps=620000,--nb_nodes=6 bash cluster/csail/submit_flow.sh
 #
 # cluster/flow_one_gpu.sh lists the FLOW_* variables. The HEAD commit must be staged (stage.sh), with the bundle's weights.
-# The plan it submits: account locomotion, partition csail-shared-<gpu>, QoS shared-if-available, 1 GPU, 8 CPUs, 48G, 1 day,
+# The plan it submits: account csail, partition csail-shared-<gpu>, QoS shared-if-available, 1 GPU, 8 CPUs, 48G, 1 day,
 # --requeue (preemptible: it resumes from its last checkpoint). Refuses a second job on one FLOW_RUN.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,7 +19,7 @@ REPO_ROOT="$(csail_repo_root)"
 . "$HERE/csail_verify.sh"; . "$HERE/csail_submit.sh"; . "$HERE/submit_lib.sh"
 csail_connected || exit $?
 
-GPU="${GPU:?set GPU=<rtx3090|rtx4090|rtx6000ada|l40s|a100|h200|csail-h200>}"
+GPU="${GPU:?set GPU=<rtx3090|rtx4090|rtx6000ada|v100|l40s|a100|h100|h200>}"
 : "${FLOW_BUNDLE:?set FLOW_BUNDLE, a name under models/marker_fk}" "${FLOW_RUN:?set FLOW_RUN}"
 COMMIT=$(git -C "$REPO_ROOT" rev-parse HEAD); C12=${COMMIT:0:12}; ROOT="$(csail_tree_root "$C12")"
 [ "$(git -C "$REPO_ROOT" status --porcelain | wc -l)" -eq 0 ] || { echo "REFUSING: the working tree is not clean" >&2; exit 6; }

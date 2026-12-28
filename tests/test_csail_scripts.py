@@ -267,7 +267,7 @@ def t_submit():
         r = fx.script("submit.sh", "cluster/m_six.txt", "img", "3", GPU="l40s")
         expect("l40s submit succeeds", r, 0, "JOB=4242", "PLAN:")
         line = sb()[0]
-        for tok in ("--array=0-2%3", "--requeue", "--open-mode=append", "-A locomotion", "-p csail-shared-l40s",
+        for tok in ("--array=0-2%3", "--requeue", "--open-mode=append", "-A csail", "-p csail-shared-l40s",
                     "-q shared-if-available", "--constraint=nvidia_l40s", "--gpus=1", "--time=1-00:00:00", "--job-name=lik_m_six_",
                     f"--chdir={fx.root()}", f"--output={fx.root()}/logs/%x-%A_%a.out", "PROCS=1", "EXPECT_GPU=L40S",
                     "MANIFEST=cluster/m_six.txt", f"IMAGE_SHA256={fx.imgsha}", "/cluster/csail/job.sh"):
@@ -280,14 +280,16 @@ def t_submit():
         check(len(sb()) == 1, "and makes no sbatch call")
         # h200: the lab node is excluded; recorded bad nodes and EXCLUDE_NODES join the one --exclude
         # jobs before the hostname -s fix logged the FQDN (torralba-3090-1.csail.mit.edu): it must still be excluded
-        open(fx.CSR + "/bad_nodes.log", "w").write("2026-11-26 node-bad.csail.mit.edu job 9: nvidia-smi failed\n")
+        open(fx.CSR + "/bad_nodes.log", "w").write("2026-11-26 node-bad.csail.mit.edu job 9: nvidia-smi failed\n2026-12-28 gpu19-1.drl job 10: cuInit 999\n")
         r = fx.script("submit.sh", "cluster/m_two.txt", "img", "1", GPU="h200", EXCLUDE_NODES="nodeX")
         expect("h200 submit succeeds", r, 0, "JOB=4242")
         line = sb()[1]
-        check("-A locomotion -p csail-shared-h200" in line and "--exclude=tedrake-h200-1,node-bad,nodeX" in line and line.count("--exclude") == 1,
-              "h200 (csail-shared-h200 since the 2026-12 rename) excludes the lab node, a recorded bad node and the caller's list", line)
+        check("-A csail -p csail-shared-h200" in line and "--exclude=tedrake-h200-1,gpu19-1.drl,node-bad,nodeX" in line and line.count("--exclude") == 1,
+              "h200 (csail-shared-h200 since the 2026-12 rename) excludes the lab node, the recorded bad nodes (one with a dot in its Slurm name) and the caller's list", line)
         r = fx.script("submit.sh", "cluster/m_six.txt", "img", "1", GPU="csail-h200")
         expect("csail-h200 uses -A csail -p csail-shared-h200 (HARDWARE blocks it for m_six)", r, 5)
+        r = fx.run("bash -c '. cluster/csail/csail_common.sh; . cluster/csail/csail_submit.sh; for k in v100 h100; do csail_gpu_args $k; csail_gpu_regex $k; done'")
+        check("-A csail -p csail-shared-v100" in r[1] and "V100\n" in r[1] and "--constraint=nvidia_h100_80gb_hbm3" in r[1] and "H100\n" in r[1], "V100 and H100 are known kinds", r[1])
         fx.write("cluster/m_c.txt", "i1|-|scripts/fake_bench.py|--tag i1\n")
         fx.commit("manifest c")
         staged(fx)

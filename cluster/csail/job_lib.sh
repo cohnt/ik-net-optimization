@@ -50,8 +50,9 @@ lik_gpu_check() {
 }
 lik_gpu_fault() {
     echo "GPU FAULT on $(hostname): $1"
-    echo "$(date -Is) $(hostname -s) job $JOBTAG: $1" >> "$LIK_CS_ROOT/bad_nodes.log"   # -s: the Slurm node name
-    lik_exclude_from_array "$(hostname -s)"
+    local node="${SLURMD_NODENAME:-$(hostname -s)}"      # Slurm's name for it: gpu19-1.drl is not its short host name
+    echo "$(date -Is) $node job $JOBTAG: $1" >> "$LIK_CS_ROOT/bad_nodes.log"
+    lik_exclude_from_array "$node"
     exit 3
 }
 ## THE BLACK HOLE: a node whose GPU fails in seconds frees its slot at once, Slurm puts the array's next pending

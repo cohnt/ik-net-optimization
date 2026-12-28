@@ -17,7 +17,7 @@ REPO_ROOT="$(csail_repo_root)"
 . "$HERE/csail_verify.sh"; . "$HERE/csail_submit.sh"; . "$HERE/submit_lib.sh"
 csail_connected || exit $?
 
-GPU="${GPU:?set GPU=<rtx3090|rtx4090|rtx6000ada|l40s|a100|h200|csail-h200>}"; GPUS="${GPUS:-1}"; PER_GPU="${PER_GPU:-4}"
+GPU="${GPU:?set GPU=<rtx3090|rtx4090|rtx6000ada|v100|l40s|a100|h100|h200>}"; GPUS="${GPUS:-1}"; PER_GPU="${PER_GPU:-4}"
 FITS="${FITS:?set FITS, a list under cluster/}"; OUT="${OUT:-results/marker_fk/fits_motion}"
 [[ "$FITS" =~ ^marker_fk_fits_[A-Za-z0-9_]+\.txt$ && "$OUT" =~ ^results/marker_fk/[A-Za-z0-9_]+$ && "$GPUS$PER_GPU" =~ ^[1-8]{2}$ ]] \
     || { echo "bad FITS, OUT, GPUS or PER_GPU" >&2; exit 2; }
