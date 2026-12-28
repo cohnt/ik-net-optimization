@@ -10,7 +10,7 @@ every `--step` of its length, and every sample is exact: the shape the arm would
 `--lag L` answers a part of it: the arm is driven along the same path at such a speed that it trails its command by a path length of L
 (x' = (command - x) / tau, L = tau times speed). The recorded pair is then the command and the shape of where the arm is: `actuation` holds
 the command, `corrected_1` the command passed through the same lag, which is where the arm is, and `corrected_0.8` and `corrected_1.2` the
-command passed through a lag misjudged by a fifth. `--poses N --wait W` is the same arm sent to N random poses and recorded W settling times
+command passed through a lag misjudged by a fifth (`--judged` for others). `--poses N --wait W` is the same arm sent to N random poses and recorded W settling times
 after each jump of the command (a step is within 2% after one).
 
 Writes what `fit.py` reads (`train_fe0.npz`, a copy of the test set, `meta.json` last) and `path.npz`: the length walked and the true
@@ -76,6 +76,7 @@ def main():
     p.add_argument("--evenly", action="store_true", help="with --boundary: faces of every dimension get the same share, not mostly the large ones")
     p.add_argument("--step", type=float, default=0.05, help="path length between samples")
     p.add_argument("--lag", type=float, default=0.0, help="path length by which the arm trails its command")
+    p.add_argument("--judged", type=float, nargs="+", default=[0.8, 1.0, 1.2], help="the lag as it is judged, over the true one: one corrected command each")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--test", required=True, help="the test.npz to measure against, shared with the settled recordings")
     p.add_argument("--workers", type=int, default=None, help="default: one per physical core")
@@ -99,7 +100,7 @@ def main():
         lagged = lambda factor: Trail(u, factor * args.lag, args.step) if args.lag else u  # noqa: E731
     walked = args.step * np.arange(len(u))
     reached = lagged(1.0)
-    extra = {f"corrected_{f:g}": lagged(f) for f in (0.8, 1.0, 1.2)} if args.lag or args.poses else {}
+    extra = {f"corrected_{f:g}": lagged(f) for f in args.judged} if args.lag or args.poses else {}
     os.makedirs(args.out, exist_ok=True)
 
     start, slices = time.time(), _cpu_slices(_cap_workers(args.workers or _physical_cores(), args.batch))

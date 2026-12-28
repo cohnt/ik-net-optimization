@@ -28,7 +28,6 @@ TAUS = np.log(1.0 / SETTLED_WITHIN)                             # lags in one se
 KINDS = ("settled", "walk", "faces", "even")                    # `even`: faces of every dimension get the same share of the boundary's time
 NAME = re.compile(r"(?:recipe_)?(settled|walk|faces|even)_[Ln](\d+)_wd([\d.e-]+)_k(\d+)$")
 LAGGING = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)_[Ln](\d+)_(actuation|corrected_[\d.]+)_k(\d+)$")
-LEARNED_FROM = {"actuation": "the command", "corrected_1": "the command, lag known", "corrected_0.8": "the command, lag a fifth too short"}
 ERRORS_MM = (0.3, 1.0, 3.0, 6.0)
 
 
@@ -74,6 +73,14 @@ def recording_time(how, value, size):
     return size * value if how == "wait" else size / (value * TAUS)
 
 
+def learned_from(name):
+    """In words: `actuation`, the command as it is, or `corrected_<f>`, passed through a lag judged f times the true one."""
+    if name == "actuation":
+        return "the command"
+    off = round(100 * (float(name.split("_")[1]) - 1.0))
+    return "the command, lag known" if off == 0 else f"the command, lag judged {abs(off)}% too {'long' if off > 0 else 'short'}"
+
+
 def speed_table(directory):
     """Accuracy and recording time of the recordings by a lagging arm, fastest last."""
     rows = []
@@ -84,8 +91,8 @@ def speed_table(directory):
             with open(path) as f:
                 tip = json.load(f)["errors"]["fingertip_mm"]
             time = recording_time(how, float(value), int(size))
-            rows.append(((KINDS.index(kind), -time, list(LEARNED_FROM).index(learned)),
-                         [kind, f"{int(size):,}", f"waits {value} settling times" if how == "wait" else f"trails by {value}", LEARNED_FROM[learned],
+            rows.append(((KINDS.index(kind), -time, learned == "actuation" and -1.0 or float(learned.split("_")[1])),
+                         [kind, f"{int(size):,}", f"waits {value} settling times" if how == "wait" else f"trails by {value}", learned_from(learned),
                           f"{tip['q50']:.2f}", f"{tip['q99']:.1f}", f"{tip['max']:.0f}", f"{time:,.0f}"]))
     return [line for _, line in sorted(rows)]
 
