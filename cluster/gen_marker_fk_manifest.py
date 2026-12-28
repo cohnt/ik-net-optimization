@@ -6,7 +6,8 @@
 One unsharded item per bundle, scene, task, solver and start, on the grid and settings of the record's
 rows (60 targets x 8 starts, 180 s, seed 1). The default arm is actuation space, which needs no flow and
 one start protocol only, since its two coincide; `--arms learned --checkpoint F` is end-effector space on
-the bundle F was trained for. AL-SVGD takes its fielded settings, with kernel `q` in actuation space. The
+the bundle F was trained for, and `--checkpoint recorded` takes each bundle's own flow on its recorded pairs, where
+marker_fk_flow_scan_job.sh puts it. AL-SVGD takes its fielded settings, with kernel `q` in actuation space. The
 list goes to `cluster/manifest_stage<STAGE>.txt`: commit it, stage, then `cluster/submit_bench.sh`.
 
 A settings search (docs/learned-fk-eval-plan.md, E2) runs on other targets, `--seed 2 --grid 20x4`, with one item per
@@ -27,6 +28,7 @@ sys.path.insert(0, HERE)
 import gen_manifest as record  # noqa: E402
 
 RUNG, MODELS = record.GVS_PRIMARY, "models/marker_fk"
+RECORDED_FLOW = "models/{0}/{0}__n6__stepbest.npz"          # of the robot `<rung>_mfk_<bundle's sha>_rec`
 CONTROL = "grasp_anchor=mug_position"        # a reported row of its own, not a setting to search
 SOLVER_SETTINGS = {
     "ipopt": ["--set", f"max_iter={record.ITCAP_IPOPT_MAX_ITER}"],
@@ -54,7 +56,9 @@ def items(stage, bundles, scenes, solvers, starts, arms, checkpoint, cpu=False, 
           wall=180.0, seed=1, variants=("pin",), tasks=("mug", "pose")):
     for name in bundles:
         with open(os.path.join(HERE, "..", MODELS, name, "bundle.json")) as f:
-            known = json.load(f)["scenes"]
+            info = json.load(f)
+        known = info["scenes"]
+        flow = RECORDED_FLOW.format(f"{RUNG}_mfk_{info['sha256'][:8]}_rec") if checkpoint == "recorded" else checkpoint
         for scene in scenes:
             if scene not in known:
                 raise SystemExit(f"{name} has no scene {scene}: {', '.join(sorted(known))}")
@@ -67,12 +71,12 @@ def items(stage, bundles, scenes, solvers, starts, arms, checkpoint, cpu=False, 
                     for start in starts if task in tasks else ():
                         for variant in variants:
                             tag = (f"sc_{stage}_{name}_{scene}_{solver}_{token}_{targets * guesses}_{int(wall)}_{start}"
-                                   + (f"_{flow_tag(checkpoint)}" if checkpoint else "") + (f"_s{seed}" if seed != 1 else "")
+                                   + (f"_{flow_tag(flow)}" if flow else "") + (f"_s{seed}" if seed != 1 else "")
                                    + ("" if variant == "pin" else "_" + variant.replace("=", "-").replace("+", "_")))
                             flags = (["--task", task, "--start", start, "--solver", solver] + placement
                                      + ["--config", "latent", "--scene", "hardened", "--shelf-inset", str(record.HARD_SHELF_INSET),
                                         "--rung", RUNG, "--fk", "marker", "--bundle", f"{MODELS}/{name}", "--scene-margins", scene]
-                                     + (["--checkpoint", checkpoint] if checkpoint else []) + varied(base, variant))
+                                     + (["--checkpoint", flow] if flow else []) + varied(base, variant))
                             yield from record.item(RUNG, tag, flags, targets, guesses, arms, wall, seed=seed)
 
 
@@ -84,7 +88,7 @@ def main():
     ap.add_argument("--solvers", default="ipopt")
     ap.add_argument("--starts", default="native")
     ap.add_argument("--arms", choices=("numerical", "learned"), default="numerical")
-    ap.add_argument("--checkpoint", default=None)
+    ap.add_argument("--checkpoint", default=None, help="the flow of end-effector space; `recorded`: each bundle's own on its recorded pairs")
     ap.add_argument("--cpu", action="store_true", help="for xeon-p8: IPOPT in actuation space only")
     ap.add_argument("--grid", default="60x8", help="targets x starts; anything but 60x8 is a smoke or a search")
     ap.add_argument("--seed", type=int, default=1, help="of the targets and starts; 1 is the reported grid")

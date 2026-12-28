@@ -140,7 +140,10 @@ settings apart: each solves every grasp and every pose target that any run solve
 
 Damping 100's lead was a matter of which targets were drawn: the default lost 23 of 160 grasps on seed 2 and 9 on seed 3, damping 100 lost 1
 and 10. The 23 cells gained on seed 2 lie on 12 targets, and starts of one target are not independent, so that p-value (3e-6) claimed far more than
-it showed. **How often actuation space loses a grasp depends on the targets**, 6 to 14% here. The end-effector settings are confirmed when flow A is done.
+it showed. **How often actuation space loses a grasp depends on the targets**, 6 to 14% here.
+
+**Seed 3, 03:40: end-effector IPOPT keeps its default too.** Correction penalty 100, with flow A's final checkpoint: 280 against 278 cells of 320, 29 gained
+and 27 lost, p = 0.89 (stage LFKTF). End-effector AL-SVGD's damping 100 is running (LFKTFS).
 
 Flow B's own training is a separate search, on held-out likelihood alone (`cluster/marker_fk_flows_recorded.txt`): the 25M-sample
 recipe overfits 9,000 pairs within 1,000 steps. If flow B still fails, the statement is "these recipes were not enough".
@@ -173,8 +176,26 @@ as the EE solve took, and answers with the first solution it finds on the networ
 flagged. No threshold on contact depth is picked for
 Tommy (*"Let's see what we get and decide then"*).
 
+## E4. Other sample counts, and other recordings (written at 03:43 on Dec 28, before any of these runs)
+
+Two gaps of E3: every row rests on one recording of 10,000 poses, and the sample count is not picked. The headline method needs nothing but a
+recording, since its forward network and its flow both come from it, and the flow trains in minutes. So the whole chain is repeated.
+
+- **Counts 1,000, 3,000, 10,000 and 30,000, three recordings each**, disjoint within a count (recording 0 of a larger count contains that of
+  a smaller one). Recordings 1 and 2 already have their networks from the choice of training settings, same recipe; the margins come from each
+  network's own errors.
+- **Flow.** At each count the 14 recipes of flow B are ranked on recording 0 by the loss on its held-out pairs, and recordings 1 and 2 get the
+  winner. The checkpoint is chosen on each recording's own held-out pairs. At 30,000 poses every recipe runs three times as long. At 10,000,
+  recording 0 keeps the flow it has (step 1,400).
+- **Rows** (seed 1, 480 cells, the reported targets): the headline's setting, AL-SVGD at full margins from the shared start, on grasp and pose,
+  and the control that knows only the mug's position, for every recording (stages LFKM1, LFKM3, LFKM10, LFKM30). On recording 0 also: no margins; IPOPT
+  from both starts (LFKMI); actuation space under AL-SVGD (LFKMQ; under IPOPT it exists, LFKNC and LFKNP); flow A's recipe at 3,000 and 30,000.
+- **Reading.** Every recording is printed, not an average. The method works at a count if at least 95% of all cells hold on both tasks **with each
+  of the three recordings**. If one fails, the count is not enough, whatever the other two do. For 10,000 poses this is a test the headline row can
+  still fail. Nothing is picked: the table is for Tommy's choice of a count.
+
 ## Known limits, stated with the result
 
-One recording, one forward network, one training run per flow; margin levels were already seen on seed 1 in actuation space, on
+In E3 one recording, one forward network, one training run per flow (E4 repeats the headline on others); margin levels were already seen on seed 1 in actuation space, on
 other networks (LFKA); the arm is a stand-in (no gravity, independent segments,
 perfect marker placement); margins use the simulator's true body shape; the contact depth is of rigid shapes.

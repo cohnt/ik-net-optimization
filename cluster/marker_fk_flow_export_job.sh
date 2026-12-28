@@ -12,7 +12,8 @@
 #
 # Env: BUNDLE, SOURCE (network | recording), RUN_DIR (the training run, in any tree), STEP: a step, `last` for the newest numbered
 # checkpoint, or `best` for the lowest held-out loss (pick_flow_checkpoint.py; the rule for the recorded pairs, which overfit).
-# DATASETS: the tree whose dataset cache holds the held-out pairs (`best` only).
+# DATASETS: the tree whose dataset cache holds the held-out pairs (`best` only). AS: another last part of the file's name than step<N>;
+# it must start with `step`, or the next staging deletes the file (verify_staged_tree.sh, LIK_STAGE_PROTECT).
 source /etc/profile
 set -uo pipefail
 
@@ -38,8 +39,14 @@ case "$STEP" in
     last) STEP=$(ls "$RUN_DIR"/checkpoints/ikflow-checkpoint-step=*.ckpt | sed 's/.*step=\([0-9]*\)\.ckpt/\1/' | sort -n | tail -1) ;;
 esac
 [[ "$STEP" =~ ^[0-9]+$ ]] || { echo "FATAL: no step to export (got '$STEP')" >&2; exit 3; }
-OUT="models/$ROBOT/${ROBOT}__n6__step$STEP"
-if [ -f "$OUT.npz" ]; then echo "have $OUT.npz"; else
+AS="${AS:-step$STEP}"; case "$AS" in step*) ;; *) echo "FATAL: AS must start with step, not '$AS'" >&2; exit 3 ;; esac
+OUT="models/$ROBOT/${ROBOT}__n6__$AS"
+if [ -f "$OUT.npz" ]; then
+    ## A name without a step could hide an older flow: its sidecar must name this checkpoint.
+    [ "$AS" = "step$STEP" ] || grep -qF "$RUN_DIR/checkpoints/ikflow-checkpoint-step=$STEP.ckpt" "$OUT.arch.json" \
+        || { echo "FATAL: $OUT.npz was exported from another checkpoint than $RUN_DIR step $STEP" >&2; exit 4; }
+    echo "have $OUT.npz"
+else
     mkdir -p "models/$ROBOT"
     "$PY" -u scripts/training/export_ckpt_to_pkl.py "$RUN_DIR/checkpoints/ikflow-checkpoint-step=$STEP.ckpt" "$TMPDIR/$(basename "$OUT").pkl" --robot_name="$ROBOT" \
         && "$PY" -u scripts/training/convert_pkl_to_npz.py "$TMPDIR/$(basename "$OUT").pkl" \
