@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-28 09:15
+## State, 2026-12-28 09:30
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -52,15 +52,15 @@ were stopped early because they could not win (plan, E2); their partial cells ar
 
 | job | tree | what |
 | --- | --- | --- |
-| 6656972 (to about 09:20); check 6656973 | lfkg | LFKEA's last row, the IPOPT control with flow A from the shared start; the other 19 rows are done |
+| 6656970 to 6656973 done | lfkg | LFKEA: flow A's 20 rows, complete and in the document |
 | 6659209, 6659210 done | lfkh | LFKM10: 10,000 poses, recordings 1 and 2 |
 | 6659212 (since 08:01, to about 10:15); early check 6659723, check 6659213 | lfkh | LFKM3: 3,000 poses, three recordings, 11 rows |
 | 6657966 to 6657969 done | lfkc | flows on the recorded pairs, exported as `..._rec__n6__stepbest`; `base` wins at every count. The 1,000-pose ones are **not used** (every recipe best at its first checkpoint) |
-| **6659690** (since 09:08); copy 6659691 | lfkf, lfkh | the 1,000-pose flows again, with ten times as many checkpoints. In `lfkh` the first ones are renamed `..._stepcoarse` |
-| 6659214; check 6659215 | lfkh | LFKM1: 1,000 poses, after copy 6659691 |
-| 6659216; check 6659217 | lfkh | LFKM30: 30,000 poses |
+| 6659690, copy 6659691 done | lfkf, lfkh | the 1,000-pose flows again, with ten times as many checkpoints: used from here on. In `lfkh` the first ones are renamed `..._stepcoarse` |
+| 6659214 (since 09:29, to about 11:30); check 6659215 | lfkh | LFKM1: 1,000 poses |
+| 6659216 (since 09:13, to about 11:15); check 6659217 | lfkh | LFKM30: 30,000 poses |
 | 6659219; check 6659221 | lfkh | LFKUN: the fixed 6 mm margin at 1,000, 3,000 and 30,000 poses, after copy 6659691 |
-| 6657977 (since 09:08), 6657978; check 6657985 | lfkc | LFKMQ: actuation AL-SVGD at the other counts |
+| 6657977 (since 09:08), 6659784; check 6657985 | lfkc | LFKMQ: actuation AL-SVGD at the other counts, up to 3 h for a grasp row |
 | 6659222, 6659223; check 6659224 | lfkh | LFKMI: end-effector IPOPT at the other counts, after copy 6659691. With LFKMQ the first to give up if someone needs the nodes |
 | CSAIL 3772563, 3772564 | roots/11db7bb89cf9 | flow A's recipe for `chain3k` and `chain30k`, one RTX 3090 each, about 17 steps/s, done about 10:00; checkpoints in `learned-ik/train/chain{3,30}k_n6` |
 
@@ -92,7 +92,7 @@ Helpers in `results/_watch/` (gitignored): `stage.sh` (`TREE=lfkc EXTRA="models/
 
 1. As rows finish: on-arm check (the same check job with `STAGE=<stage>`; it skips what is checked), `collect.sh`, the critic's recheck, tables, results into the document:
    options side by side, nothing picked. The queue runs by importance (`scontrol update JobId=.. Nice=..`).
-2. Read the log of 6659690: 14 RANK lines, no FAILED, no NOTE for the winner.
+2. (done) The logs of all flow jobs are read: 14 RANK lines each, nothing failed, every winner best inside its range.
 3. E4 (plan): `summary_tables.py --by-recording` on `sc_LFKM*`, the rows of recording 0 at 10,000 poses (`sc_LFKE_*`), and LFKNC, LFKNP.
 4. CSAIL's flows (about 10:00): copy back `export/*.npz` and `.arch.json` only, stage, run flow A's rows at 3,000 and 30,000 poses.
 5. If a flow job of E4 failed, its runs never start (`DependencyNeverSatisfied`): cancel them, fix, submit both again; finished recipes are skipped.
