@@ -1,0 +1,100 @@
+"""Recordings made in motion: the walk through the actuation box (src/marker_fk/paths.py), its simulation (scripts/marker_fk/make_walk.py) and what
+`fit.py` holds out of it.
+
+Tiers (tests/_tiers.py): `fast` only, seconds on one CPU core; no Drake, no JAX (the arm is a stand-in here).
+"""
+import argparse
+import os
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
+import _tiers  # noqa: E402
+from src.marker_fk.paths import STRETCH, Samples, Walk  # noqa: E402
+
+
+def test_the_walk_is_uniform_and_stays_in_the_box():
+    from scipy.stats import kstest
+    corners = Walk(9, 20000.0, np.random.default_rng(0))
+    assert np.abs(corners).max() <= 1.0 and len(corners) > 30000
+    ## Hit-and-run's corners are uniform in the box; thinned to where they no longer remember each other.
+    thin = corners[::100]
+    assert min(kstest(column, "uniform", args=(-1.0, 2.0)).pvalue for column in thin.T) > 1e-3
+    assert np.abs(np.corrcoef(thin.T) - np.eye(9)).max() < 0.25
+    length = np.linalg.norm(np.diff(corners, axis=0), axis=1).sum()
+    assert 20000.0 <= length < 20000.0 + STRETCH + 6.0
+    assert np.array_equal(corners, Walk(9, 20000.0, np.random.default_rng(0)))
+    print("PASS the walk stays in the box, its corners are uniform there, and the same seed walks the same path")
+
+
+def test_the_share_along_the_faces():
+    s = Samples(Walk(9, 20000.0, np.random.default_rng(1), 0.5), 0.05)
+    held = (np.abs(s) == 1.0).sum(axis=1)
+    share = np.bincount(held, minlength=10) / len(s)
+    assert 0.44 < 1.0 - share[0] < 0.52, share                 # half the path, less the ways to a face
+    along = share[1:] / share[1:].sum()
+    assert np.allclose(along[:4], [0.5, 0.25, 0.125, 0.0625], atol=0.05), along
+    assert np.abs(s).max() <= 1.0 and (np.abs(Samples(Walk(9, 2000.0, np.random.default_rng(1)), 0.05)) == 1.0).sum() == 0
+    print(f"PASS {100 * (1 - share[0]):.0f}% of the path has a rod at its limit, one of them half of that time, two a quarter, and so on")
+
+
+def test_samples_are_evenly_spaced():
+    corners = Walk(9, 500.0, np.random.default_rng(2), 0.5)
+    s = Samples(corners, 0.05)
+    steps = np.linalg.norm(np.diff(s, axis=0), axis=1)
+    length = np.linalg.norm(np.diff(corners, axis=0), axis=1).sum()
+    assert steps.max() <= 0.05 + 1e-12 and np.median(steps) > 0.05 - 1e-9 and abs(len(s) - length / 0.05) <= 1
+    assert np.array_equal(s[0], corners[0])
+    print("PASS samples lie on the path, one step of its length apart (less across a corner)")
+
+
+def test_whole_stretches_are_held_out():
+    from scripts.marker_fk import fit
+    args = lambda **k: argparse.Namespace(**dict(dict(n=1003, seed=0, subset=0), **k))  # noqa: E731
+    held, kept = fit.split_rows(args(hold_out_block=50))
+    assert sorted(np.concatenate([held, kept])) == list(range(1003))
+    blocks = sorted(set(held // 50))
+    assert len(blocks) == 2 and all(set(range(50 * b, min(50 * b + 50, 1003))) <= set(held) for b in blocks)
+    ## Without blocks, and for a bundle that has never heard of them, the split is the one every earlier fit used.
+    order = np.random.default_rng(fit.repeat_seed(args(), 1)).permutation(1003)
+    for old in (args(), args(hold_out_block=1)):
+        held, kept = fit.split_rows(old)
+        assert np.array_equal(held, order[:100]) and np.array_equal(kept, order[100:])
+    print("PASS whole stretches of a path are held out; settled recordings are split as before")
+
+
+def test_the_simulation_keeps_the_order():
+    from scripts.marker_fk.make_walk import simulate
+    turn = np.tile(np.eye(3), (4, 1, 1))
+
+    def arm(u):
+        assert len(u) == 4                                      # always the compiled batch
+        return dict(markers=np.repeat(u[:, None, :3], 2, axis=1), tip_position=u[:, :3], tip_rotation=turn, ok=u[:, 0] < 0.5)
+    u = np.random.default_rng(3).uniform(-1, 1, (11, 9))
+    markers, tip, ok = simulate(arm, u, 4)
+    assert np.array_equal(markers[:, 1], u[:, :3]) and np.allclose(tip, u[:, :3] + [0, 0, 0.1]) and np.array_equal(ok, u[:, 0] < 0.5)
+    print("PASS every sample comes back in its place, also from a last, partly filled batch")
+
+
+def test_settling_times():
+    from scripts.marker_fk import report_motion as r
+    lag = 1.0 / r.TAUS                                          # one lag, in settling times
+    assert abs(r.settling_times_settled([50.0], 1.0) - 1.0) < 1e-12        # to 2% of the step: that is the settling time
+    assert abs(r.settling_times_settled([100.0, 100.0, 0.5], 1.0) - 2 * np.log(100.0) * lag) < 1e-12       # a step smaller than the error needs no wait
+    ## Followed step by step: at speed e / tau the shape trails its command by e, and a path of S takes S tau / e.
+    speed, dt, command, shape = 2.0 / lag, lag / 1000, 0.0, 0.0
+    for _ in range(20000):
+        command += speed * dt
+        shape += (command - shape) * dt / lag
+    assert abs((command - shape) - 2.0) < 0.01 and abs(r.settling_times_moving(command, 2.0) - 20000 * dt) < 1e-9
+    assert abs(r.equal_size([(1000, 10.0), (10000, 1.0)], 10 ** 0.5) - 1000 * 10 ** 0.5) < 1e-6 and r.equal_size([(1000, 10.0), (10000, 1.0)], 0.5) is None
+    assert r.NAME.match("recipe_walk_L3000_wd1e-6_k0").groups() == ("walk", "3000", "1e-6", "0") and r.NAME.match("chain_n1000_m0_f0_k0") is None
+    print("PASS recording times: waiting at a pose and trailing in motion, both checked against the lag they come from")
+
+
+if __name__ == "__main__":
+    _tiers.run({"fast": [test_the_walk_is_uniform_and_stays_in_the_box, test_the_share_along_the_faces, test_samples_are_evenly_spaced,
+                         test_whole_stretches_are_held_out, test_the_simulation_keeps_the_order, test_settling_times]})

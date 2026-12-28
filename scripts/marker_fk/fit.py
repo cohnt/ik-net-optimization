@@ -37,7 +37,7 @@ QUANTILES = (("q50", 0.5), ("q90", 0.9), ("q95", 0.95), ("q99", 0.99))
 #: The curve's training settings, the baseline every other recipe is compared with.
 RECIPE = dict(width=512, depth=4, steps=60000, batch=4096, lr=1e-3, weight_decay=1e-6, seed=0)
 #: Arguments added after the first fits, with what those fits did.
-ADDED = dict(structure="plain")
+ADDED = dict(structure="plain", hold_out_block=1)
 
 
 def parse(argv=None):
@@ -51,6 +51,9 @@ def parse(argv=None):
     ap.add_argument("--subset", type=int, default=0, help="train on rows [K N, (K+1) N): repeat K")
     ap.add_argument("--structure", choices=STRUCTURES, default=ADDED["structure"],
                     help="plain: every output in the base frame; chain: each plate relative to the one below it")
+    ap.add_argument("--hold-out-block", type=int, default=ADDED["hold_out_block"],
+                    help="hold out runs of so many consecutive rows: on a path neighbours are nearly the same pose, and single rows "
+                         "held out between them would not test anything")
     for name, value in RECIPE.items():
         ap.add_argument("--" + name.replace("_", "-"), type=type(value), default=value)
     ap.add_argument("--device", default="cuda")
@@ -103,10 +106,12 @@ def load_recording(args, arm, recorded):
 
 
 def split_rows(args):
-    """`(validation, training)` row indices: a random tenth and the rest."""
-    order = np.random.default_rng(repeat_seed(args, 1)).permutation(args.n)
-    n_val = max(1, args.n // 10)
-    return order[:n_val], order[n_val:]
+    """`(validation, training)` row indices: a random tenth and the rest, in blocks of `--hold-out-block` consecutive rows."""
+    block = getattr(args, "hold_out_block", ADDED["hold_out_block"])         # a bundle fitted before this existed has none
+    order = np.random.default_rng(repeat_seed(args, 1)).permutation(-(-args.n // block))
+    n_val = max(1, len(order) // 10)
+    rows = lambda blocks: (blocks[:, None] * block + np.arange(block)).ravel()  # noqa: E731
+    return tuple(r[r < args.n] for r in (rows(order[:n_val]), rows(order[n_val:])))
 
 
 def loss_function(network, u, position, rotation, markers):

@@ -226,6 +226,24 @@ poses, p = 0.001 by cell, is 3 targets, p = 0.25); the interval of a row in whic
 AL-SVGD's "shared" start is labelled as what it is, one particle of 64; both kinds of execution error, every contact depth, iterations and cost are printed; and
 actuation space of **either** solver is shown restarted within each end-effector solve's time.
 
+## E6. Recordings made in motion (Tommy, 11:40 on Dec 28; written before any of these runs)
+
+Stopping at every pose wastes most of the time. Tommy: two new sets, *"Data collected via a random walk around C-space (suppose hit-and-run around the box polytope)"* and *"Data
+collected via a random walk, plus additional motions along the boundary to give extra coverage. Assume the data are accurate, and then assess the time needed to collect that data
+in terms of the settling time of the arm to achieve that accuracy."*
+
+- **walk**: hit-and-run through the box of actuations (a random direction, then a uniformly random point of the chord), recorded all along the way, 20 samples per unit of path length (one
+  rod's whole range is 2). **faces**: the same, but half of the path runs along the box's faces: one rod at its nearer limit (half of the time a second one too, a quarter of the time a
+  third, ...) while the others go on walking, for 10 units at a time. Compared at equal total length, so the boundary's share is paid for (`src/marker_fk/paths.py`).
+- **Exact data in every kind**, as he asked: no lag, no marker noise, no force error. The settled recordings so far had noise and force error, so settled poses are fitted again with exact
+  data: **settled**, the baseline here. Rows of E3 to E5 are not comparable with these.
+- **Networks**: path lengths 1,000, 3,000, 10,000 and 30,000 against as many settled poses; the chained network at width 512, the weight decay of each kind and size chosen on recording 0 by
+  validation loss (whole stretches of a path are held out, not single samples), then recordings 1 and 2 with that one.
+- **The whole chain** (flow from the recording by the recipe that won at every count, margins, the headline's solves on grasp, pose and the control, the check on the arm), for every kind at
+  sizes chosen from the networks' accuracy, three recordings each.
+- **Time**, in settling times T (a step is within 2% after T; one lag, so T is 3.9 lags): waiting at settled poses until each is right within e, against moving so slowly that the shape trails
+  its command by no more than e. For the lengths at which the networks are equally accurate. No correction for the lag. (`report_motion.py`.)
+
 ## Known limits, stated with the result
 
 In E3 one recording, one forward network, one training run per flow (E4 repeats the headline on others); margin levels were already seen on seed 1 in actuation space, on

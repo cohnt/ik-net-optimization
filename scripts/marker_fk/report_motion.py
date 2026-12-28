@@ -1,0 +1,115 @@
+"""Recordings made in motion against settled ones: how accurate a network each gives, and how long each takes in settling times.
+
+    python scripts/marker_fk/report_motion.py --fits results/marker_fk/fits --walks results/marker_fk/walks --settled results/marker_fk/data/test.npz
+
+**Accuracy.** Fits are named `recipe_<kind>_{L|n}<size>_wd<weight decay>_k<recording>` (or without `recipe_`). For each kind and size the weight decay is the
+one with the lowest validation loss on recording 0, which a real recording has too; the errors are against the simulator's 20,000 test poses.
+
+**Time.** The arm is taken to follow its command with one lag: x' = (command - x) / tau. Its settling time T is when a step has come within 2%, T = tau ln 50.
+Every sample is to be right within e millimetres at the fingertip:
+- settled poses: after a step of D the error is D exp(-t / tau), so a pose takes tau ln(D / e); the command itself is taken to jump;
+- in motion: the shape trails the command by speed times tau, so the speed may be e / tau and a path of S millimetres takes S tau / e.
+Nothing is corrected for the lag, and that its error changes sign with the direction of travel is not counted either.
+"""
+import argparse
+import glob
+import json
+import os
+import re
+
+import numpy as np
+
+SETTLED_WITHIN = 0.02
+TAUS = np.log(1.0 / SETTLED_WITHIN)                             # lags in one settling time
+NAME = re.compile(r"(?:recipe_)?(settled|walk|faces)_[Ln](\d+)_wd([\d.e-]+)_k(\d+)$")
+ERRORS_MM = (0.3, 1.0, 3.0, 6.0)
+
+
+def settling_times_settled(steps_mm, error_mm):
+    """Settling times to visit poses whose fingertips are `steps_mm` apart and wait at each until it is right within `error_mm`."""
+    return float(np.maximum(np.log(np.asarray(steps_mm) / error_mm), 0.0).sum() / TAUS)
+
+
+def settling_times_moving(travel_mm, error_mm):
+    """Settling times to move the fingertip along `travel_mm` while it trails its command by `error_mm`."""
+    return travel_mm / error_mm / TAUS
+
+
+def read_fits(directory):
+    """`{(kind, size): {weight decay: {recording: (validation loss, errors)}}}`."""
+    found = {}
+    for path in glob.glob(os.path.join(directory, "*", "bundle.json")):
+        match = NAME.match(os.path.basename(os.path.dirname(path)))
+        if match:
+            with open(path) as f:
+                info = json.load(f)
+            kind, size, decay, recording = match.groups()
+            found.setdefault((kind, int(size)), {}).setdefault(decay, {})[int(recording)] = (info["fit"]["val_loss"], info["errors"])
+    return found
+
+
+def chosen(by_decay):
+    """The weight decay with the lowest validation loss on recording 0."""
+    return min((runs[0][0], decay) for decay, runs in by_decay.items() if 0 in runs)[1]
+
+
+def equal_size(curve, error):
+    """The size at which a curve `[(size, error)]` comes down to `error`, by straight lines in the logarithms; None outside it."""
+    for (a, high), (b, low) in zip(curve, curve[1:]):
+        if high >= error >= low:
+            share = 0.0 if high == low else np.log(high / error) / np.log(high / low)
+            return float(np.exp(np.log(a) + share * np.log(b / a)))
+    return None
+
+
+def markdown(header, lines):
+    return "\n".join("| " + " | ".join(str(v) for v in line) + " |" for line in [header, ["---"] * len(header)] + lines)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--fits", required=True)
+    p.add_argument("--walks", help="directory with one recording per kind (path.npz); without it only the accuracy")
+    p.add_argument("--settled", help="test.npz: random settled poses, for the steps between them")
+    args = p.parse_args(argv)
+    fits, curves, lines = read_fits(args.fits), {}, []
+    for kind, size in sorted(fits, key=lambda k: (("settled", "walk", "faces").index(k[0]), k[1])):
+        if not any(0 in runs for runs in fits[kind, size].values()):
+            continue
+        decay = chosen(fits[kind, size])
+        runs = fits[kind, size][decay]
+        tip = lambda q: [runs[k][1]["fingertip_mm"][q] for k in sorted(runs)]  # noqa: E731
+        curves.setdefault(kind, []).append((size, float(np.median(tip("q50"))), float(np.median(tip("q99")))))
+        lines.append([kind, f"{size:,}", decay, len(runs)] + [" ".join(f"{v:.{d}f}" for v in tip(q)) for q, d in (("q50", 2), ("q99", 1), ("max", 0))]
+                     + [" ".join(f"{runs[k][1]['ee_deg']['q99']:.1f}" for k in sorted(runs)), " ".join(f"{runs[k][1]['body_worst_mm']['q99']:.1f}" for k in sorted(runs))])
+    print("**Forward network by what was recorded: settled poses, or path length in the box of actuations (one rod's range is 2). Exact data; one number per recording**\n")
+    print(markdown(["recorded", "poses / path length", "weight decay", "recordings", "fingertip, mm: typical", "worst 1%", "single worst", "rotation, deg: worst 1%",
+                    "body, mm: worst 1%"], lines))
+    if not (args.walks and args.settled):
+        return
+    with np.load(args.settled) as d:
+        tips = d["tip_position"] + 0.1 * d["tip_rotation"][:, :, 2]
+    steps = 1e3 * np.linalg.norm(np.diff(tips, axis=0), axis=1)
+    travel = {}                                                 # fingertip millimetres per unit of path
+    for kind in ("walk", "faces"):
+        path = os.path.join(args.walks, kind, "path.npz")
+        if os.path.exists(path):
+            with np.load(path) as d:
+                moved = 1e3 * np.linalg.norm(np.diff(np.asarray(d["fingertip"], dtype=float), axis=0), axis=1)
+                travel[kind] = float(moved.sum() / d["walked"][-1])
+    print(f"\nRandom settled poses are {np.mean(steps):.0f} mm apart at the fingertip; one unit of path moves it "
+          + ", ".join(f"{v:.0f} mm ({k})" for k, v in travel.items()) + ".\n")
+    per_pose = {e: settling_times_settled(steps, e) / len(steps) for e in ERRORS_MM}
+    out = []
+    for size, typical, worst in curves.get("settled", []):
+        for label, column, value in (("typical", 1, typical), ("worst 1%", 2, worst)):
+            for kind in travel:
+                length = equal_size([(c[0], c[column]) for c in curves.get(kind, [])], value)
+                cells = [f"{size * per_pose[e]:,.0f} / " + ("-" if length is None else f"{settling_times_moving(length * travel[kind], e):,.0f}") for e in ERRORS_MM]
+                out.append([f"{size:,}", f"{label}, {value:.2f} mm", kind, "outside the lengths tried" if length is None else f"{length:,.0f}"] + cells)
+    print("**Settling times to record it: settled poses / in motion, for the same accuracy of the network, by how accurate each sample must be**\n")
+    print(markdown(["settled poses", "error to match", "path", "path length that matches it"] + [f"samples right within {e:g} mm" for e in ERRORS_MM], out))
+
+
+if __name__ == "__main__":
+    main()
