@@ -3,7 +3,8 @@
 `Walk` is hit-and-run: from where it is, a random direction, then a straight move to a uniformly random point of the chord that the
 box cuts from that line. Its corners are uniform in the box; what lies between them is not, and keeps away from the limits. With
 `boundary`, that share of the path runs along the box's faces instead: one input goes to its nearer limit (half of the time a second one
-too, a quarter of the time a third, and so on), stays there while the others hit and run, and is released after `STRETCH`.
+too, a quarter of the time a third, and so on), stays there while the others hit and run, and is released after `STRETCH`. `evenly` gives
+faces of every dimension the same share of that time instead: one input held as often as eight of nine.
 
 Lengths are Euclidean in normalized actuation: one input's whole range is 2, two random poses of nine inputs are 2.4 apart.
 """
@@ -22,7 +23,7 @@ def Move(x, free, rng):
     return y
 
 
-def Walk(num_inputs, length, rng, boundary=0.0):
+def Walk(num_inputs, length, rng, boundary=0.0, evenly=False):
     """Corners `[K, num_inputs]` of a path of at least `length`, from a uniformly random start; `boundary` is the share along faces."""
     if not 0.0 <= boundary < 1.0:
         raise ValueError(f"the share of the path along the boundary must be in [0, 1), not {boundary}")
@@ -32,7 +33,8 @@ def Walk(num_inputs, length, rng, boundary=0.0):
     while inside + along < length:
         free, spent, on_face = everything, 0.0, along < boundary * (inside + along)
         if on_face:
-            held = rng.choice(num_inputs, min(int(rng.geometric(0.5)), num_inputs - 1), replace=False)
+            count = int(rng.integers(1, num_inputs)) if evenly else min(int(rng.geometric(0.5)), num_inputs - 1)
+            held = rng.choice(num_inputs, count, replace=False)
             free = np.setdiff1d(everything, held)
             y = x.copy()
             y[held] = np.where(x[held] < 0.0, -1.0, 1.0)

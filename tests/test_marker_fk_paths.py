@@ -41,6 +41,15 @@ def test_the_share_along_the_faces():
     print(f"PASS {100 * (1 - share[0]):.0f}% of the path has a rod at its limit, one of them half of that time, two a quarter, and so on")
 
 
+def test_faces_of_every_dimension_can_share_evenly():
+    s = Samples(Walk(9, 40000.0, np.random.default_rng(3), 0.5, evenly=True), 0.05)
+    share = np.bincount((np.abs(s) == 1.0).sum(axis=1), minlength=10) / len(s)
+    along = share[1:9] / share[1:].sum()
+    assert 0.42 < 1.0 - share[0] < 0.52 and share[9] < 0.01 and np.allclose(along, 0.125, atol=0.03), share
+    assert np.array_equal(Walk(9, 500.0, np.random.default_rng(4), 0.5), Walk(9, 500.0, np.random.default_rng(4), 0.5, evenly=False))
+    print(f"PASS evenly: with a rod at its limit {100 * (1 - share[0]):.0f}% of the path, one to eight of them for {100 * along.min():.0f} to {100 * along.max():.0f}% of that each")
+
+
 def test_samples_are_evenly_spaced():
     corners = Walk(9, 500.0, np.random.default_rng(2), 0.5)
     s = Samples(corners, 0.05)
@@ -124,5 +133,5 @@ def test_settling_times():
 
 
 if __name__ == "__main__":
-    _tiers.run({"fast": [test_the_walk_is_uniform_and_stays_in_the_box, test_the_share_along_the_faces, test_samples_are_evenly_spaced, test_the_arm_trails_its_command,
+    _tiers.run({"fast": [test_the_walk_is_uniform_and_stays_in_the_box, test_the_share_along_the_faces, test_faces_of_every_dimension_can_share_evenly, test_samples_are_evenly_spaced, test_the_arm_trails_its_command,
                          test_whole_stretches_are_held_out, test_the_simulation_keeps_the_order, test_settling_times]})

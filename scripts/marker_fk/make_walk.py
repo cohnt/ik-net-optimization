@@ -73,6 +73,7 @@ def main():
     p.add_argument("--poses", type=int, default=0, help="random poses instead of a path")
     p.add_argument("--wait", type=float, default=0.0, help="with --poses: settling times at each")
     p.add_argument("--boundary", type=float, default=0.0, help="share of the path that runs along the box's faces")
+    p.add_argument("--evenly", action="store_true", help="with --boundary: faces of every dimension get the same share, not mostly the large ones")
     p.add_argument("--step", type=float, default=0.05, help="path length between samples")
     p.add_argument("--lag", type=float, default=0.0, help="path length by which the arm trails its command")
     p.add_argument("--seed", type=int, default=0)
@@ -86,12 +87,14 @@ def main():
     if bool(args.length) == bool(args.poses) or bool(args.poses) != bool(args.wait):
         p.error("give --length, or --poses with --wait")
     commit, arm = _commit(), Describe(LAYOUT)
-    rng = np.random.default_rng(np.random.SeedSequence([args.seed, round(1000 * args.boundary)]))
+    if args.evenly and not args.boundary:
+        p.error("--evenly is about the share of --boundary")
+    rng = np.random.default_rng(np.random.SeedSequence([args.seed, round(1000 * args.boundary)] + [1] * args.evenly))
     if args.poses:
         u = corners = rng.uniform(-1.0, 1.0, (args.poses, arm.num_inputs))
         lagged = lambda factor: Hurry(u, args.wait * np.log(50.0) / factor)  # noqa: E731
     else:
-        corners = Walk(arm.num_inputs, args.length, rng, args.boundary)
+        corners = Walk(arm.num_inputs, args.length, rng, args.boundary, args.evenly)
         u = Samples(corners, args.step)[:round(args.length / args.step)]
         lagged = lambda factor: Trail(u, factor * args.lag, args.step) if args.lag else u  # noqa: E731
     walked = args.step * np.arange(len(u))

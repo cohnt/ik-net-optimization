@@ -25,7 +25,8 @@ import numpy as np
 
 SETTLED_WITHIN = 0.02
 TAUS = np.log(1.0 / SETTLED_WITHIN)                             # lags in one settling time
-NAME = re.compile(r"(?:recipe_)?(settled|walk|faces)_[Ln](\d+)_wd([\d.e-]+)_k(\d+)$")
+KINDS = ("settled", "walk", "faces", "even")                    # `even`: faces of every dimension get the same share of the boundary's time
+NAME = re.compile(r"(?:recipe_)?(settled|walk|faces|even)_[Ln](\d+)_wd([\d.e-]+)_k(\d+)$")
 LAGGING = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)_[Ln](\d+)_(actuation|corrected_[\d.]+)_k(\d+)$")
 LEARNED_FROM = {"actuation": "the command", "corrected_1": "the command, lag known", "corrected_0.8": "the command, lag a fifth too short"}
 ERRORS_MM = (0.3, 1.0, 3.0, 6.0)
@@ -83,7 +84,7 @@ def speed_table(directory):
             with open(path) as f:
                 tip = json.load(f)["errors"]["fingertip_mm"]
             time = recording_time(how, float(value), int(size))
-            rows.append(((("settled", "walk", "faces").index(kind), -time, list(LEARNED_FROM).index(learned)),
+            rows.append(((KINDS.index(kind), -time, list(LEARNED_FROM).index(learned)),
                          [kind, f"{int(size):,}", f"waits {value} settling times" if how == "wait" else f"trails by {value}", LEARNED_FROM[learned],
                           f"{tip['q50']:.2f}", f"{tip['q99']:.1f}", f"{tip['max']:.0f}", f"{time:,.0f}"]))
     return [line for _, line in sorted(rows)]
@@ -100,7 +101,7 @@ def main(argv=None):
     p.add_argument("--settled", help="test.npz: random settled poses, for the steps between them")
     args = p.parse_args(argv)
     fits, curves, lines = read_fits(args.fits), {}, []
-    for kind, size in sorted(fits, key=lambda k: (("settled", "walk", "faces").index(k[0]), k[1])):
+    for kind, size in sorted(fits, key=lambda k: (KINDS.index(k[0]), k[1])):
         if not any(0 in runs for runs in fits[kind, size].values()):
             continue
         decay = chosen(fits[kind, size])
@@ -122,7 +123,7 @@ def main(argv=None):
         tips = d["tip_position"] + 0.1 * d["tip_rotation"][:, :, 2]
     steps = 1e3 * np.linalg.norm(np.diff(tips, axis=0), axis=1)
     travel = {}                                                 # fingertip millimetres per unit of path
-    for kind in ("walk", "faces"):
+    for kind in KINDS[1:]:
         path = os.path.join(args.walks, kind, "path.npz")
         if os.path.exists(path):
             with np.load(path) as d:
