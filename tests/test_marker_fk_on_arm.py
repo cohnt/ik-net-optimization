@@ -433,12 +433,16 @@ def test_summary_tables():
             tables[heading := line.strip("*")] = {}
         elif line.startswith("| ") and "---" not in line:
             cells = [c.strip() for c in line.split("|")[1:-1]]
-            if "margins" in cells[:3]:                          # a header; a row is named by its cells up to the start
+            if "start" in cells[:5]:                            # a header; a row is named by its cells up to the start
                 naming = cells.index("start") + 1
             else:
                 tables[heading][tuple(cells[:naming])] = cells[naming:]
     find = lambda start: next(t for heading, t in tables.items() if heading.startswith(start))  # noqa: E731
     shared, A, B = "shared (1 of 64 particles)", "end-effector, flow A", "end-effector, flow B"
+    assert find("Overview") == {
+        (A, "AL-SVGD", shared): ["100.0 / 100.0", "50.0 / 50.0", "-", "-"], (A + "; knows only the mug's position", "AL-SVGD", shared): ["50.0 / 50.0", "-", "-", "-"],
+        (B, "AL-SVGD", shared): ["100.0 / 100.0", "25.0 / 25.0", "-", "75.0 / 75.0"],
+        ("actuation; svgd_gn_lm=100", "AL-SVGD", "either"): ["75.0 / 75.0", "50.0 / 50.0", "-", "-"]}, find("Overview")
     main = find("Solved and holding")
     assert {k: (v[0], v[4], v[8]) for k, v in main.items() if k[0] == "AL-SVGD"} == {
         ("AL-SVGD", "full", A, shared): ("100.0", "50.0", "no"),

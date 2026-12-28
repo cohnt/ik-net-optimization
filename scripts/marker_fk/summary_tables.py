@@ -118,6 +118,22 @@ def both_tasks(tasks):
     return line + ["yes" if len(works) == len(TASKS) and all(works) else "no" if not all(works) else "one task only"]
 
 
+def overview(table):
+    """One line per method and start: holding with no contact / contact up to 5 mm, by margin level and task."""
+    levels = [level for level in LEVELS if any(key[1] == level for key in table)]
+    columns = [(level, task) for level in levels for task in TASKS]
+    methods = {}
+    for (solver, level, space, start, control, changed), tasks in table.items():
+        for task, row in tasks.items():
+            methods.setdefault((SPACES.index(space), control, list(SOLVER).index(solver), not start.startswith("shared"), start, changed), {})[level, task] = row
+    lines = []
+    for (space, control, solver, _, start, changed), found in sorted(methods.items()):
+        lines.append(["; ".join(v for v in (SPACES[space], control and "knows only the mug's position", changed) if v), list(SOLVER.values())[solver], start]
+                     + [f"{percent(found[c]['curve']['0']['10'])} / {percent(found[c]['curve']['5']['10'])}" if c in found else "-" for c in columns])
+    return markdown(["space", "solver", "start"] + [f"{TASKS[task]}, {level} margins" if level != "none" else f"{TASKS[task]}, no margins"
+                                                   for level, task in columns], lines)
+
+
 def main_table(table):
     """Holding by configuration, both tasks side by side."""
     return markdown(["solver", "margins", "space", "start"] + BOTH_TASKS, [names(key) + both_tasks(tasks) for key, tasks in table.items()])
@@ -306,7 +322,8 @@ def main(argv=None):
     if len(networks) > 1:
         raise SystemExit(f"runs on several forward networks, {', '.join(networks)}: --by-recording")
     table = by_configuration([row for row, _ in pairs])
-    print("**Solved and holding, % of all cells**\n\n" + main_table(table))
+    print("**Overview: holding, % of all cells, no contact / up to 5 mm**\n\n" + overview(table))
+    print("\n**Solved and holding, % of all cells**\n\n" + main_table(table))
     print("\n" + NOTES)
     for task, name in TASKS.items():
         if any(task in tasks for tasks in table.values()):
