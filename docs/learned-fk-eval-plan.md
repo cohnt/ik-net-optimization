@@ -131,6 +131,17 @@ though a lead of one to four cells cannot pass it unless seed 3 shows far more. 
 with a gripper margin, against their default there; seed 3 uses the body-only one. For end-effector AL-SVGD the search could not tell
 settings apart: each solves every grasp and every pose target that any run solves in its scene.
 
+**Seed 3, 01:30: neither actuation-space setting passes, so both methods keep their defaults.** Cells of 320 that hold:
+
+| method | setting | seed 2, against the default | seed 3, against the default | gained / lost on seed 3 | p |
+| --- | --- | --- | --- | --- | --- |
+| actuation AL-SVGD | damping 100 | 315 / 293 | 308 / 307 | 8 / 7 | 1 |
+| actuation IPOPT | centring weight 0.01 | 238 / 237 | 249 / 255 | 12 / 18 | 0.36 |
+
+Damping 100's lead was a matter of which targets were drawn: the default lost 23 of 160 grasps on seed 2 and 9 on seed 3, damping 100 lost 1
+and 10. The 23 cells gained on seed 2 lie on 12 targets, and starts of one target are not independent, so that p-value (3e-6) claimed far more than
+it showed. **How often actuation space loses a grasp depends on the targets**, 6 to 14% here. The end-effector settings are confirmed when flow A is done.
+
 Flow B's own training is a separate search, on held-out likelihood alone (`cluster/marker_fk_flows_recorded.txt`): the 25M-sample
 recipe overfits 9,000 pairs within 1,000 steps. If flow B still fails, the statement is "these recipes were not enough".
 **Done, 17:17:** of 14 recipes the standard one, stopped at step 1,400, has the best held-out loss (-15.0); every narrower network is
