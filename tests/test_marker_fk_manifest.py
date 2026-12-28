@@ -8,6 +8,8 @@ Tiers (tests/_tiers.py): `fast` only, a second on one CPU core; no Drake.
 """
 import glob
 import os
+import re
+import subprocess
 import sys
 import tempfile
 
@@ -95,5 +97,24 @@ def test_the_reported_targets_take_only_a_confirmed_setting():
           "option alone; with the control it changes both")
 
 
+def test_the_launcher_waits_for_the_flows_of_the_items_only():
+    """`cluster/submit_bench.sh` refuses to start a list whose flows are missing. Its own line, run on every list: a header that quotes
+    `--checkpoint recorded` once made it wait for a file of that name, and the chained runs died at job start."""
+    with open(os.path.join(REPO, "cluster", "submit_bench.sh")) as f:
+        [line] = re.findall(r"^CKPTS=.*$", f.read(), flags=re.M)
+    paths, quoted = sorted(glob.glob(os.path.join(REPO, "cluster", "manifest_stageLFK*.txt"))), 0
+    script = "for LOCAL in \"$@\"; do " + line + "; echo \"$LOCAL $CKPTS\"; done"
+    out = subprocess.run(["bash", "-c", script, "launcher", *paths], capture_output=True, text=True, check=True).stdout
+    for path, found in zip(paths, out.splitlines()):
+        with open(path) as f:
+            text = f.read()
+        items = [row.split("|")[3].split() for row in text.splitlines() if row.strip() and not row.startswith("#")]
+        assert found.split() == [path, *sorted({words[words.index("--checkpoint") + 1] for words in items if "--checkpoint" in words})], found
+        quoted += "--checkpoint recorded" in text
+    assert quoted, "no list quotes the shorthand any more: this test checks nothing"
+    print(f"PASS the launcher looks for the items' own flows in {len(paths)} lists, {quoted} of which quote a shorthand in their header")
+
+
 if __name__ == "__main__":
-    _tiers.run({"fast": [test_every_list_is_what_its_header_says, test_the_reported_targets_take_only_a_confirmed_setting]})
+    _tiers.run({"fast": [test_every_list_is_what_its_header_says, test_the_reported_targets_take_only_a_confirmed_setting,
+                         test_the_launcher_waits_for_the_flows_of_the_items_only]})

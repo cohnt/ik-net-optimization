@@ -125,7 +125,9 @@ fi
 ## that into a shell syntax error at job start.  It bit on 2026-09-10 -- the four benchA
 ## jobs (two distinct checkpoints, hence one newline) died in under a second, and the next
 ## training rung took the nodes.  A one-checkpoint manifest has no newline and hid it.
-CKPTS=$(grep -o -- '--checkpoint[= ][^ ]*' "$LOCAL" | sed 's/^--checkpoint[= ]//' | sort -u | tr '\n' ' ')
+## Items only: a list's header may quote the command that wrote it, and on 2026-12-28 its `--checkpoint recorded` was looked for as a
+## file at job start, so a chained benchmark died in a second.
+CKPTS=$(grep -vE '^[[:space:]]*(#|$)' "$LOCAL" | grep -o -- '--checkpoint[= ][^ ]*' | sed 's/^--checkpoint[= ]//' | sort -u | tr '\n' ' ')
 if [ -z "$DEPENDENCY" ]; then
     for c in $CKPTS; do
         sc_run "test -f ~/$SC_ROOT/repo/$c" || {

@@ -122,5 +122,35 @@ def test_a_broken_step_fails_the_job():
     print("PASS a failed export, an older flow under the same name or a bad setting fails the job, so nothing that waits for it starts")
 
 
+def test_flows_are_copied_between_trees():
+    """cluster/marker_fk_copy_flows_job.sh, the link between the job that trains in one tree and the runs staged in another."""
+    with tempfile.TemporaryDirectory() as there, tempfile.TemporaryDirectory() as here:
+        assert run(there)[0] == 0
+        for path in (here + "/repo/cluster", here + "/venv/bin"):
+            os.makedirs(path)
+        os.symlink(os.path.join(REPO, "cluster", "marker_fk_copy_flows_job.sh"), here + "/repo/cluster/marker_fk_copy_flows_job.sh")
+        for name in ("repo/cluster/verify_staged_tree.sh", "venv/bin/python"):
+            os.symlink(f"{there}/{name}", f"{here}/{name}")
+
+        def copy(bundles):
+            done = subprocess.run(["bash", "cluster/marker_fk_copy_flows_job.sh"], cwd=here + "/repo", capture_output=True, text=True, timeout=60, env=dict(
+                os.environ, LEARNED_IK_ROOT=here, FROM=there, BUNDLES=bundles, CALLS=here + "/calls.txt"))
+            return done.returncode, done.stdout + done.stderr
+        for _ in range(2):                                      # a second copy finds the same files and is content
+            code, output = copy("a,b,c")
+            assert code == 0 and output.count("HAVE ") == 3, output
+        for end in ("npz", "arch.json"):
+            name = f"repo/models/robot_b_rec/robot_b_rec__n6__stepbest.{end}"
+            with open(f"{there}/{name}") as f, open(f"{here}/{name}") as g:
+                assert f.read() == g.read()
+        code, output = copy("a,unknown")
+        assert code != 0 and "has no models/robot_unknown_rec" in output, output
+        with open(f"{here}/repo/models/robot_c_rec/robot_c_rec__n6__stepbest.npz", "w") as f:
+            f.write("another flow")
+        code, output = copy("c")
+        assert code != 0 and "is another file than" in output, output
+    print("PASS flows are copied to the tree that runs them, whole and under their network's name; a missing or a different one fails the job")
+
+
 if __name__ == "__main__":
-    _tiers.run({"fast": [test_the_winner_is_repeated_and_exported, test_a_broken_step_fails_the_job]})
+    _tiers.run({"fast": [test_the_winner_is_repeated_and_exported, test_a_broken_step_fails_the_job, test_flows_are_copied_between_trees]})
