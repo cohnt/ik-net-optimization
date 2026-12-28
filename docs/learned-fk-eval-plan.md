@@ -189,7 +189,7 @@ recording, since its forward network and its flow both come from it, and the flo
   recording 0 keeps the flow it has (step 1,400).
 - **Rows** (seed 1, 480 cells, the reported targets): the headline's setting, AL-SVGD at full margins from the shared start, on grasp and pose,
   and the control that knows only the mug's position, for every recording (stages LFKM1, LFKM3, LFKM10, LFKM30). On recording 0 also: no margins; IPOPT
-  from both starts (LFKMI); actuation space under AL-SVGD (LFKMQ; under IPOPT it exists, LFKNC and LFKNP); flow A's recipe at 3,000 and 30,000.
+  from both starts (LFKMI); actuation space under AL-SVGD (LFKMQ; under IPOPT it exists, LFKNC and LFKNP); flow A's recipe at 3,000 and 30,000 (LFKMA).
 - **Reading.** Every recording is printed, not an average. The method works at a count if at least 95% of all cells hold on both tasks **with each
   of the three recordings**. If one fails, the count is not enough, whatever the other two do. For 10,000 poses this is a test the headline row can
   still fail. Nothing is picked: the table is for Tommy's choice of a count.
