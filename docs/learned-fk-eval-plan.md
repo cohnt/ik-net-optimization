@@ -237,10 +237,13 @@ in terms of the settling time of the arm to achieve that accuracy."*
   third, ...) while the others go on walking, for 10 units at a time. Compared at equal total length, so the boundary's share is paid for (`src/marker_fk/paths.py`).
 - **Exact data in every kind**, as he asked: no lag, no marker noise, no force error. The settled recordings so far had noise and force error, so settled poses are fitted again with exact
   data: **settled**, the baseline here. Rows of E3 to E5 are not comparable with these.
-- **Networks**: path lengths 1,000, 3,000, 10,000 and 30,000 against as many settled poses; the chained network at width 512, the weight decay of each kind and size chosen on recording 0 by
+- **Networks**: path lengths 1,000, 3,000, 10,000 and 30,000 (300 added after the first fits) against as many settled poses; the chained network at width 512, the weight decay of each kind and size chosen on recording 0 by
   validation loss (whole stretches of a path are held out, not single samples), then recordings 1 and 2 with that one.
-- **The whole chain** (flow from the recording by the recipe that won at every count, margins, the headline's solves on grasp, pose and the control, the check on the arm), for every kind at
-  sizes chosen from the networks' accuracy, three recordings each.
+- **The whole chain** (flow from the recording by the recipe that won at every count, AL-SVGD from the shared start on grasp, pose and the control, the check on the arm): Tommy, 12:37:
+  *"train everything all the way through and do eval for both options, for varying amounts of data"*. Path lengths 300, 1,000, 3,000 and 10,000 for both walks, 1,000, 3,000 and 10,000 settled poses,
+  three recordings each.
+- **Margins: the fixed 6 mm of E5 in every row** (decided at 12:45, before any solve on these networks). Measured margins shrink with the network's error, to 1.6 mm for the best network here, and a
+  thinner margin leaves less room for an arm that lands elsewhere: better networks would have looked worse there.
 - **Time**, in settling times T (a step is within 2% after T; one lag, so T is 3.9 lags): waiting at settled poses until each is right within e, against moving so slowly that the shape trails
   its command by no more than e. For the lengths at which the networks are equally accurate. No correction for the lag. (`report_motion.py`.)
 
