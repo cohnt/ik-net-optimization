@@ -60,6 +60,7 @@ csail_tree_root() { echo "$CS_ROOT/roots/${1:?csail_tree_root <12 hex>}"; }
 csail_gpu_args() {
     local common="-q shared-if-available --requeue --open-mode=append"
     case "${1:?gpu kind}" in
+        rtx2080ti) echo "-A csail -p csail-shared-rtx2080ti $common --constraint=nvidia_geforce_rtx_2080_ti" ;;
         rtx3090) echo "-A csail -p csail-shared-rtx3090 $common --constraint=nvidia_geforce_rtx_3090" ;;
         rtx4090) echo "-A csail -p csail-shared-rtx4090 $common --constraint=nvidia_geforce_rtx_4090" ;;
         rtx6000ada) echo "-A csail -p csail-shared-rtx6000ada $common --constraint=nvidia_rtx_6000_ada_generation" ;;
@@ -68,7 +69,7 @@ csail_gpu_args() {
         a100)    echo "-A csail -p csail-shared-a100 $common --constraint=nvidia_a100-sxm4-80gb" ;;
         h100)    echo "-A csail -p csail-shared-h100 $common --constraint=nvidia_h100_80gb_hbm3" ;;
         h200|csail-h200) echo "-A csail -p csail-shared-h200 $common --constraint=nvidia_h200 --exclude=tedrake-h200-1" ;;
-        *) echo "unknown GPU kind '$1' (rtx3090 rtx4090 rtx6000ada v100 l40s a100 h100 h200)" >&2; return 2 ;;
+        *) echo "unknown GPU kind '$1' (rtx2080ti rtx3090 rtx4090 rtx6000ada v100 l40s a100 h100 h200)" >&2; return 2 ;;
     esac
 }
 

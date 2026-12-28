@@ -29,7 +29,7 @@ csail_sbatch() {
 
 ## GPU-kind -> regex on nvidia-smi's device name, so a job on the wrong hardware fails closed.
 csail_gpu_regex() {
-    case "$1" in rtx3090) echo "3090" ;; rtx4090) echo "4090" ;; rtx6000ada) echo "6000.Ada" ;; v100) echo "V100" ;; l40s) echo "L40S" ;; a100) echo "A100" ;; h100) echo "H100" ;; h200|csail-h200) echo "H200" ;; *) return 2 ;; esac
+    case "$1" in rtx2080ti) echo "2080.Ti" ;; rtx3090) echo "3090" ;; rtx4090) echo "4090" ;; rtx6000ada) echo "6000.Ada" ;; v100) echo "V100" ;; l40s) echo "L40S" ;; a100) echo "A100" ;; h100) echo "H100" ;; h200|csail-h200) echo "H200" ;; *) return 2 ;; esac
 }
 
 ## The image's sha256 is ANCHORED ON THE LAPTOP (logs/staged/csail-image-<name>.sha256, written by
