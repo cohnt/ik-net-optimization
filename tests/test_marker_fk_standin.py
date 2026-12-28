@@ -267,7 +267,7 @@ def test_workers_draw_different_data():
 
 
 def test_adopting_a_fit_writes_solvable_scenes():
-    from scripts.marker_fk.adopt import TIP_CAP, adopt
+    from scripts.marker_fk.adopt import SCENES, TIP_CAP, add_scenes, adopt, save
     from src.marker_fk.network import ForwardNetwork, save_bundle
     from src.utils import BuildEnv
     arm = Describe("plates")
@@ -281,10 +281,16 @@ def test_adopting_a_fit_writes_solvable_scenes():
             fit = save_bundle(os.path.join(root, "fit_" + name), network, arm, margins=margins)
             bundle = adopt(fit.directory, name, root=root)
             scenes = bundle.info["scenes"]
-            assert bundle.sha == fit.sha and set(scenes) == {"plain", "margin50", "margin100"}
+            assert bundle.sha == fit.sha and set(scenes) == set(SCENES) == {"plain", "margin50", "margin100", "body50", "body100"}
             for record in scenes.values():
                 BuildEnv(meshcat=None, directives_file=os.path.join(bundle.directory, record["scene"]))
             assert scenes["plain"]["collision_bound"] == 1e-3
+            ## The scenes for poses: the same margins on the arm's body, none on the gripper, whose place the target prescribes.
+            for level in ("50", "100"):
+                both, body = scenes["margin" + level], scenes["body" + level]
+                assert body["body_margins"] == both["body_margins"] and max(body["body_margins"]) > 0
+                assert body["tip_margin"] == body["asked"]["tip"] == body["cut"]["tip"] == 0 < both["tip_margin"]
+                assert body["cut"]["spheres"] == both["cut"]["spheres"]
             if name == "fine":
                 assert scenes["margin50"]["tip_margin"] == 0.002 and scenes["margin100"]["tip_margin"] == 0.004
                 assert not any(scenes[f"margin{l}"]["cut"][k] for l in (50, 100) for k in ("tip", "spheres"))
@@ -293,6 +299,10 @@ def test_adopting_a_fit_writes_solvable_scenes():
                 assert full["tip_margin"] == TIP_CAP and abs(full["cut"]["tip"] - 0.111) < 1e-12
                 assert full["cut"]["spheres"] == sum(m > 0.016 for m in poor["body"]) == 20
                 assert max(full["body_margins"]) == 0.016 and full["asked"]["tip"] == 0.117
+        ## A model adopted before the scenes for poses existed gets them, and keeps the scenes its runs used.
+        older = {name: record for name, record in scenes.items() if not name.startswith("body")}
+        save(bundle.directory, dict(bundle.info, scenes=older))
+        assert add_scenes("poor", root=root).info["scenes"] == scenes
         ## Runs name an adopted model's scenes, so nothing may rewrite them: not even the same weights
         ## with other margins.
         fit = save_bundle(os.path.join(root, "fit_again"), network, arm, margins=poor)
@@ -304,8 +314,8 @@ def test_adopting_a_fit_writes_solvable_scenes():
             raise AssertionError("an adopted model was overwritten")
 
     _in_scene_directory(check)
-    print("PASS an adopted fit has plain, 50% and 100% margin scenes that build; impossible margins are cut "
-          "and the cut is recorded")
+    print("PASS an adopted fit has scenes without margins, with 50% and 100%, and with those on the arm's body only; all build; "
+          "impossible margins are cut and the cut is recorded; an older model gets the scenes it lacks")
 
 
 def test_make_data_end_to_end():
