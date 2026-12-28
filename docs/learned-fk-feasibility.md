@@ -197,6 +197,25 @@ repeatability matters more than the network's accuracy**: 10,000 poses stay with
 while going from 0 to 7.6 mm costs both about 35 points with no contact allowed and 20 with 5 mm. (Without margins the
 network matters more: 39 against 98% at 0 mm.)
 
+### Actuation space by number of recorded poses, on the chained and tuned networks
+
+Stages LFKNC and LFKNP: IPOPT directly over the actuation, 480 cells per row, one recording per count (0.3 mm marker noise, 0.5% force error).
+Opened at 23:32 on 2026-12-27, after the headline row of the evaluation was named (`docs/learned-fk-eval-plan.md`). Share of all cells that hold on the
+simulated arm, with no contact / with contact up to 5 mm; margins on grasps are the full ones, on poses the arm's body only:
+
+| recorded poses | grasp, margins | grasp, none | grasp, margins, lands about 4 mm off | pose, margins | pose, none |
+| --- | --- | --- | --- | --- | --- |
+| 1,000 | 84.6 / 90.4% | 45.8 / 78.8% | 73.3 / 85.4% | 52.9% | 50.8% |
+| 3,000 | 93.8 / 93.8% | 58.5 / 97.9% | 86.2 / 92.3% | 64.6% | 64.8% |
+| 10,000 | 95.4 / 95.4% | 84.6 / 97.5% | 91.1 / 94.8% | 66.0% | 66.2% |
+| 30,000 | 95.8 / 95.8% | 94.6 / 96.9% | 92.4 / 95.4% | 64.0% | 64.8% |
+
+- **With margins, a solution found on the network is nearly always good on the arm from 3,000 poses up**: 450 of 455 solved grasps hold at 3,000 and
+  every one at 10,000 and 30,000. At 1,000 it is 406 of 462.
+- **What is lost beyond that is the solver's.** IPOPT in actuation space leaves 4-5% of grasps and about a third of poses unsolved at every count, so
+  no amount of recording lifts the pose rows.
+- Without margins the network's error shows directly: grasps with no contact go from 46 to 95% between 1,000 and 30,000 poses.
+
 ## Measured while planning (2026-12-27)
 
 All on the stand-in, with perfect marker readings. Percentages of force are of each rod's maximum and mean
