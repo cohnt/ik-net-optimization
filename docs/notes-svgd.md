@@ -65,11 +65,11 @@ what each stage ran unnamed and every manifest regenerates byte-identically.
 
 **The result, as a double contribution (Thomas, 2026-10-18: the formulation and the optimizer; metrics
 success, cost, wall and the time-matched axis -- no iterations, svgd counts outer steps, not majors).**
-Proposed = learned + AL-SVGD; ablation A = the learned formulation under IPOPT / SNOPT / NLopt; ablation
+Proposed = learned + AL-SVGD; ablation A = the learned formulation under IPOPT / SNOPT; ablation
 B = joint space under AL-SVGD; baselines = joint space under the Drake solvers. Tables:
 `docs/svgd-2x2-tables.md`.
 - **Success: the proposed method is 480 / 480 on all 16 rows with zero clock or step-cap stops**, 8 / 8 / 0
-  against A-IPOPT (395-480), 14 / 2 / 0 against A-SNOPT (233-479), 16 / 0 / 0 against A-NLopt (3-360),
+  against A-IPOPT (395-480), 14 / 2 / 0 against A-SNOPT (233-479),
   2 / 14 / 0 against B (463-480; the screw arm's clock stops, 16-17 grasp and 4 pose cells, under the
   24-cell threshold), 16 / 0 / 0 against every baseline (joint space under IPOPT 200-472). Under IPOPT
   the formulation is worth +8 to +280 cells over joint space; under joint space the optimizer is worth
@@ -84,11 +84,11 @@ B = joint space under AL-SVGD; baselines = joint space under the Drake solvers. 
   formulation under IPOPT, by selecting the best of a 42-58-particle feasible swarm.** Residual at stop
   4e-6 to 3e-5 against IPOPT's 1e-8, both inside the 1e-3 gate.
 - **Wall** (cap-clamped mean) 0.70-2.00 s on every row: faster than A-IPOPT on 12 rows (slower on soft PCS
-  grasp and pose native), than A-SNOPT and every SNOPT / NLopt corner on all 16, than B on 12 (slower on
+  grasp and pose native), than every SNOPT corner on all 16, than B on 12 (slower on
   Panda grasp); joint space under IPOPT is faster on 10 rows (every pose row at 0.1-0.5 s).
 - **Time-matched** (the corner restarts from the target's recorded starts inside the proposed method's wall
   on that cell, the running solve finishing): A-IPOPT 84.6-100% (7 rows at >= 99%), joint space under
-  IPOPT 83.1-99.6% (2), the SNOPT corners 51-94%, NLopt 0-75%; the proposed 100% everywhere.
+  IPOPT 83.1-99.6% (2), the SNOPT corners 51-94%; the proposed 100% everywhere.
 - **The fair one-line characterisation** (agreed 2026-10-18): on success and on wall at matched time the
   ordering is AL-SVGD >= ablations > baselines under interior point, the proposed method at the ceiling on
   every row; on solution cost the learned formulation pays a premium on grasp and on the soft PCS arm

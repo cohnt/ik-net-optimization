@@ -195,7 +195,7 @@ climbs **280 -> 334 -> 441**: extra redundancy is worth 161 cells to the arm tha
 the learned arm has none left to show it in. The one loss,
 `soft16` pose paired, is now ESTABLISHED (407 v 441, p = 7.7e-04, 0 cells at the budget).
 
-Stage SOFTCAP (NLopt grasp cap ladder) ran on the defective scene and is void, and `soft12_n6`'s
+`soft12_n6`'s
 exact two-stage reproduction: `docs/soft-arm-ladders.md`.
 
 **One caveat that must travel with this robot's runtime table.** The joint-space arm here is not
@@ -314,8 +314,7 @@ budget-bound; no rung separates. Tables, time-matched columns and acceptance:
 `docs/gvs-arm-tables.md`.
 
 **What is queued and what is not.** Stage `GVS` (`cluster/gen_manifest.py`: two trained rungs x two
-experiments x two protocols x **IPOPT and SNOPT, no NLopt** -- Thomas, 2026-10-02: *"it's a waste of
-time"*) is status-quo-shaped. **Its two columns -- time-matched joint space and iterations
+experiments x two protocols x **IPOPT and SNOPT**) is status-quo-shaped. **Its two columns -- time-matched joint space and iterations
 on mutual successes -- and their predictions are PRE-REGISTERED in `docs/gvs-arm.md`** (written
 before any trained chart existed); `scripts/report_gvs.py` reads both stages.
 `o0` is spec-only. **Learned FK is closed for the paper on this robot too** (the soft PCS arm's section says why; this arm is
@@ -329,7 +328,7 @@ pipeline can be smoked without training, and was: both tasks, both arms, end to 
 **MERGED TO MAIN 2026-10-02 from branch `non-analytic-arm` (closed). All five charts trained, stages
 SCREW / SCREWCHART / SCREWPITCH / SCREWCAP measured**; results below.
 `cluster/SCREW_ARM_RUNBOOK.md` holds the operations and the screens. **The record's screw rows are
-stage REMEASURE's** (IPOPT and SNOPT) and REMEASURE_NLOPT's (NLopt).
+stage REMEASURE's** (IPOPT and SNOPT).
 Stage SCREW's grasp numbers below ran on the defective wsg scene and are void; its pose numbers stand.
 
 **The identifiers say `screw` everywhere, as the prose does** -- robot `screw7_p*`, `src/screw_arm/`,
@@ -586,7 +585,7 @@ paper's DH product, torch == Drake, `det J`), `tests/test_cusp_arm_program.py`. 
 `cusp7_n6` pre-registered and fielded, `cusp7_n4` measured, no n8 (gain-ceiling rule).
 
 **Measured (2026-11-28; stages CUSP, SVGD_CUSP, CUSPCHART; tables `docs/cusp-arm-tables.md`).** The
-record's conditions, IPOPT + SNOPT + AL-SVGD (no NLopt), one solve per V100, Drake 1.58.0.
+record's conditions, IPOPT + SNOPT + AL-SVGD, one solve per V100, Drake 1.58.0.
 - **Success, chart n6, single start**: learned wins 11 of 12 solver x row cells and loses none
   (IPOPT 4/4; SNOPT 3 + a tie on grasp paired; AL-SVGD 4/4). Joint space is weak on this arm: IPOPT
   391 (grasp) and 172 (pose) of 480.

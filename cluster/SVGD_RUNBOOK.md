@@ -102,7 +102,7 @@ git -C $STAGE log -1 --oneline                       # must be the svgd tip you 
 - **A: `~/learned-ik`, the default `SC_ROOT`.** It has the venv, Drake pin, caches and the Panda
   `n6` checkpoint already.
   - `stage_code.sh` refuses while any job of that tree is queued or running, for example a pending
-    `REMEASURE_NLOPT`. **Do not `FORCE_STAGE=1` over a live campaign.**
+    one. **Do not `FORCE_STAGE=1` over a live campaign.**
   - `svgd` contains `main` (34497a7), so the tree only gains code. But every later run from that
     tree runs svgd's `generic_program.py` / `benchmark.py` until main is restaged.
 - **B: an isolated tree, `SC_ROOT=learned-ik-svgd` (job prefix `svgd`).** Export it in every
@@ -163,7 +163,7 @@ lifted budgets, record flags), re-tagged `sc_PAPER_` in place of `sc_REMEASURE_`
 suffix. It covers four robots: Panda `n6`, iiwa `n4`, soft PCS `soft12` `n6` and screw
 `screw7_p050` `n6`. Each runs grasp and pose, both protocols, under IPOPT and SNOPT. That is 32
 runs, minus the 4 Panda IPOPT runs that `SVGD_R2` already measures: **28 logical runs, 224 items**,
-sharded 8-way as REMEASURE was. It excludes GVS, NLopt and the LEGACY / RULE controls. The selftest
+sharded 8-way as REMEASURE was. It excludes GVS and the LEGACY / RULE controls. The selftest
 holds every item equal to its REMEASURE item apart from the tag.
 
 The claim order is:
@@ -392,7 +392,7 @@ gained exactly `drake @ file://...crc.15a2c97...whl`, `Mosek==11.1.2` and `pydot
 nothing else (`~/learned-ik/venv-crc-build/freeze.*.txt`; 5892040 was the same build stopped by a
 bad import check, rebuilt from scratch). It is 7.7 GB; `home-crc`'s drake_models cache is 74 MB and
 carries the same key as `home`'s. Job 5892228 (`debug-cpu`, no internet) passed every check in
-`verify_venv_crc.sh`. That covers the SNOPT, IPOPT and NLopt solves, the plant step, all four
+`verify_venv_crc.sh`. That covers the SNOPT and IPOPT solves, the plant step, all four
 svgd-context scenes built offline, and `tests/test_collision_clearances.py` ALL PASS at 16 Drake
 threads under `OMP_NUM_THREADS=1`: values bitwise, gradients within 4.1e-14 relative, 16 threads ==
 1 thread bitwise. Job 5892222 passed at only 1 thread, because `nproc` honours `OMP_NUM_THREADS`,
@@ -1535,5 +1535,5 @@ so `--reclaim` and any resubmission skip them; the manifest reads 4224 / 4224 do
 `results/<robot>/benchmark/sc_SVGD_R29_*_pin4` (learned, the V4 pin), `sc_SVGD_R30_*_pin4kq` (joint
 space) and `sc_SVGD_R30_*_pin4s2` (seed 2). The result against ablations and baselines:
 `python scripts/report_svgd_2x2.py --write docs/svgd-2x2-tables.md` (no cluster work; reads the promoted
-runs and the IPOPT / SNOPT / NLopt twins). The record's time-matched table: `scripts/report_time_matched.py`
+runs and the IPOPT / SNOPT twins). The record's time-matched table: `scripts/report_time_matched.py`
 with the three prefixes CLAUDE.md names, under the finish-the-current-solve rule.

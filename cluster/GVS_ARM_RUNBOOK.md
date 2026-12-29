@@ -34,7 +34,7 @@ What moved where:
 ## GVS DOES NOT REPLACE THE SOFT PCS ARM (Thomas). Nothing queued or running.
 
 Node budget for the 2026-10-02 session: up to 4 `xeon-g6-volta` nodes. That is TEMPORARY; ask
-again next session. Solvers: **IPOPT and SNOPT, no NLopt**. **PROCS=2 for every GVS stage.**
+again next session. Solvers: **IPOPT and SNOPT**. **PROCS=2 for every GVS stage.**
 
 | job | what | state |
 | --- | --- | --- |

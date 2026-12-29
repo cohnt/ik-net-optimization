@@ -23,11 +23,16 @@ def load(path):
         return json.load(f)
 
 
+def removed_solver(data):
+    """A run under NLopt (removed 2026-12-29, tag `archive/nlopt`): still on disk, never collated."""
+    return (data.get("metadata") or {}).get("solver") == "nlopt"
+
+
 def pair(arm, paths):
     runs = []
     for path in paths:
         data = load(path)
-        if arm not in data["summary"]:
+        if removed_solver(data) or arm not in data["summary"]:
             continue
         runs.append((os.path.basename(os.path.dirname(path)), data))
     if len(runs) < 2:
@@ -124,6 +129,8 @@ def main(patterns):
         except Exception as exc:
             print(f"skipping {path}: {exc}")
             continue
+        if removed_solver(data):
+            continue
         meta = data.get("metadata", {})
         name = os.path.basename(os.path.dirname(path))
         for arm, s in data["summary"].items():
@@ -137,11 +144,8 @@ def main(patterns):
                 solver_ok=s["solver_successes"], timeouts=s["timeouts"],
                 icap=s.get("iteration_capped", 0),
                 iters=s["mean_iterations"], jac=s["mean_jacobian_evals"],
-                ## The cross-solver cost column. NLopt reports no iteration count at all
-                ## (no log, and a details struct with one status field), so under it
-                ## `iters` and `jac` are nan by construction and THIS is what the run is
-                ## read by. Counted by the program itself, so it is comparable across
-                ## solvers and across arms.
+                ## The cross-solver cost column, counted by the program itself, so it is
+                ## comparable across solvers and across arms.
                 mapjac=s.get("mean_map_jacobians", float("nan")),
                 ## Seconds are this machine's; iterations are the formulation's. Reporting
                 ## both is a standing rule (see CLAUDE.md, "Iterations alongside wall
@@ -159,9 +163,8 @@ def main(patterns):
                 gain=s.get("relaxation_gain"),
                 maxviol=s.get("median_max_violation")))
 
-    ## A solver that reports no iteration count must print as "--", never as nan or 0.
-    ## NLopt genuinely has none, and a 0 in this column would read as "converged instantly"
-    ## rather than "this solver does not tell us".
+    ## A run that reports no iteration count must print as "--", never as nan or 0: a 0 in
+    ## this column would read as "converged instantly" rather than "not reported".
     def num(value, width, places):
         if value is None or value != value:
             return f"{'--':>{width}}"

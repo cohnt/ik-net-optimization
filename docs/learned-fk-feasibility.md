@@ -540,7 +540,7 @@ are right on either side, but a solver step across it lands elsewhere. On this a
 of a half-turn. The exact-model rows still solve 480 of 480 from the native start, so it costs nothing visible there.
 
 **On the other robots it costs a little time and no solutions** (2026-12-27, saved pose rows of every fielded stage under
-IPOPT, SNOPT and NLopt, `scripts/probe_half_turns.py`). Targets near a half-turn against the rest, per distinct target,
+IPOPT, SNOPT and the since removed NLopt, `scripts/probe_half_turns.py`). Targets near a half-turn against the rest, per distinct target,
 relative to each row's mean; joint space on the same cells is the control, since nothing in it jumps:
 
 | start | targets within | learned: failures | learned: iterations | joint space: failures | joint space: iterations |

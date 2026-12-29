@@ -143,10 +143,10 @@ running or requeued job. Only what the staging and build create is ever written 
 trees.
 
 **The whole tree was deleted 2026-12-21** (Tommy: "Clean up CSAIL"; scratch at 99%). Inventory job 3670850 (tig-cpu,
-find + sha256) showed every result, log and state file already held locally, except 262 data files (NLOPTSPLIT shard
+find + sha256) showed every result, log and state file already held locally, except 262 data files (shard
 summaries, results written under `repo/results`, image build logs, `bad_nodes.log`), copied to
 `results/_csail_lik_final/` and hash-verified with the inventory. Job 3670861 then removed 6.86 GB: roots
-`d26ffd70be97` (SEGV) and `d22c398a9611` (NLOPTSPLIT), the image `lik-noble-4a75fb482944-3203882.sif`, and `cache/`
+`d26ffd70be97` (SEGV) and `d22c398a9611`, the image `lik-noble-4a75fb482944-3203882.sif`, and `cache/`
 (Drake 1.58.0 tarball, apptainer blobs). **The next CSAIL campaign rebuilds the image first** (`build_image.sh`); `submit_lib.sh`
 excludes no nodes until `$CS_ROOT/bad_nodes.log` exists again (the old faults are in `results/_csail_lik_final/bad_nodes.log`).
 

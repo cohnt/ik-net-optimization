@@ -25,8 +25,8 @@ problem:
 iiwa Faria S-R-S on 8; shared code `src/analytic_program.py`) is **a reference target, possibly not in
 the paper** (Thomas, 2026-10-13); the paper's case is robots with no closed form, so **learned v joint
 space is the comparison of record**. Measured (stages ANALYTIC*, 2026-10-14) it is **not an upper
-bound**: single start it loses success to learned on every IPOPT and most SNOPT rows, leads under
-NLopt; its failures are targets the cell's fixed branch cannot reach. Rulings `memory/analytic-baseline-rulings.md`; ops
+bound**: single start it loses success to learned on every IPOPT and most SNOPT rows; its
+failures are targets the cell's fixed branch cannot reach. Rulings `memory/analytic-baseline-rulings.md`; ops
 `cluster/ANALYTIC_RUNBOOK.md`; tables `docs/analytic-arm-tables.md`.
 
 All formulations share `IKFlowProgram`, so a change to constraints/costs affects all of them.
@@ -231,25 +231,26 @@ is a budget for the arm that evaluates a network: baselines are flat across caps
 
 ## The solver axis (long form: `docs/notes-solver-axis.md`; evidence `docs/closed-axes.md`)
 
-**Three METHOD CLASSES**: `--solver ipopt` (interior point), `snopt` (SQP), `nlopt` = **`LD_AUGLAG`**
-(augmented Lagrangian; not `_EQ`, which leaves inequalities to the inner solver). Thomas: *"we test
-interior point, augmented lagrangian, and SQP."* **A reporting axis, never a choice**; shared across
-arms within a run. **The whole axis is CLOSED. Do not re-sweep it.**
+**Three METHOD CLASSES** (Thomas: *"we test interior point, augmented lagrangian, and SQP."*): the
+Drake solvers `--solver ipopt` (interior point) and `snopt` (SQP) are **a reporting axis, never a
+choice**, shared across arms within a run; **that axis is CLOSED, do not re-sweep it.** The augmented
+Lagrangian class is `svgd` = AL-SVGD, the proposed solver (next section), with joint space under it
+as ablation B. **NLopt removed 2026-12-29** (Thomas: dropped outright; AL-SVGD and ablation B cover
+the AL class): code at tag `archive/nlopt`, final numbers in `docs/closed-axes.md`; **do not
+reintroduce or propose it.**
 
 - **Each solver at its own defaults**; never transplant one solver's option values onto another.
   IPOPT's `tol`/`constr_viol_tol`/`dual_inf_tol`/`compl_inf_tol` are now plumbed. Per-solver tuning is
   permitted, per-problem is not; a setting qualifies only by winning **uniformly by row, never pooled**.
-- **Fielded settings, exactly two** (2026-09-19): SNOPT `snopt_major_step_limit = 0.5` (adopted for
+- **Fielded setting, exactly one** (2026-09-19): SNOPT `snopt_major_step_limit = 0.5` (adopted for
   **fairness**, zero verdict flips — **do not present it as helping the learned arm**; "Drake defaults"
-  now means `--set snopt_major_step_limit=None`); NLopt `LD_AUGLAG` + `LD_MMA` inner + inner
-  `xtol_rel = ftol_rel = 1e-3` (Thomas: *"Feasibility is the name of the game"*; report with it that
-  it failed NLOPTTUNE's gate, regresses Panda pose native, flips one verdict).
-- **Result IPOPT > SNOPT >>> NLopt — a confirmation of Thomas's prediction**, a property of the
+  now means `--set snopt_major_step_limit=None`).
+- **Result IPOPT > SNOPT — a confirmation of Thomas's prediction**, a property of the
   problem (joint space degrades too). SNOPT's failures are ~87% convergence (INFO 13, INFO 41 = badly
   scaled exact derivatives), not budget.
-- **No solver reports iterations through Drake**: IPOPT's from its print file, SNOPT majors, NLopt
-  none. The program counts evaluations in `QAndPose` (`map_jacobian`; not comparable across arms).
-  **Status is decoded numerically**, never from log text. NLopt status 5 = `hit_eval_cap`.
+- **No solver reports iterations through Drake**: IPOPT's from its print file, SNOPT majors. The
+  program counts evaluations in `QAndPose` (`map_jacobian`; not comparable across arms).
+  **Status is decoded numerically**, never from log text.
 - **Step rejection refuted** (stage STEP). Its real finding: **per-cell outcomes are unstable** — one
   filter change recovers ~70% of failures and breaks 6-8% of successes. Report it; it points at
   multi-start, which is **out of scope** (below). At 480 cells a same-config re-run moves up to 7 net /
@@ -257,24 +258,16 @@ arms within a run. **The whole axis is CLOSED. Do not re-sweep it.**
 - **Traps**: an option can be accepted and inert (check the solver's own echo; SNOPT is
   case-sensitive on the second word; `Nonderivative linesearch` is valueless, so 0 turns it ON; no
   `mumps`, Drake's IPOPT uses SPRAL). Read defaults out of the solver (IPOPT `acceptable_dual_inf_tol`
-  is 1e10). Drake's NLopt `max_eval` defaults to 1000 — set it. **Luksan trap**: `LD_LBFGS`, `LD_VAR*`,
-  `LD_TNEWTON*` are listed but refused inside the solve (0.5 s cells, `q=None`); `LD_MMA`, `LD_CCSAQ`,
-  `LD_SLSQP`, `LN_COBYLA`, `LN_BOBYQA` work. Unknown NLopt names raise inside `Solve`, hence
-  `ProgramOptions.__post_init__` checks (`tests/test_solver_plumbing.py`). `local_optimizer_*` applies
-  only when an inner algorithm is named. **Do not extend Drake for instrumentation** (Thomas).
-- **`LD_AUGLAG`'s justification is in NLopt's source** (bound-constrained inner subproblem, every
-  constraint in the AL penalty) — never the old Drake-side argument. Switching to `_EQ` is a
-  method-class decision and Thomas's.
+  is 1e10). **Do not extend Drake for instrumentation** (Thomas).
 - **Grasp containment is closed** on both axes; the containment verdicts stand as measured under IPOPT.
 
-**ONE DRAKE, AND IT IS THE PIN: release 1.58.0** (Thomas, 2026-11-25; has PR 25002's NLopt options
-and #25073 `CalcRobotClearances`): CSAIL/Engaging images and `setup_supercloud.sh` use its
+**ONE DRAKE, AND IT IS THE PIN: release 1.58.0** (Thomas, 2026-11-25; has #25073
+`CalcRobotClearances`): CSAIL/Engaging images and `setup_supercloud.sh` use its
 tarball and published sha256 (live move: `cluster/README.md`, "Moving SuperCloud's Drake").
 A regression is reported upstream, never pinned around; **results never come from a non-default
-Drake** (Thomas, 10-20), **except NLopt rows** (12-18): 1.58.0 + NLopt wrapper fixes #25079, #25424,
-#25426, tagged as that Drake; rerun once merged if needed. Testing other versions is fine (12-13).
+Drake** (Thomas, 10-20). Testing other versions is fine (12-13).
 
-## AL-SVGD, the fourth method class (long form: `docs/notes-svgd.md`; evidence `docs/svgd-solver.md`)
+## AL-SVGD, the augmented-Lagrangian method (long form: `docs/notes-svgd.md`; evidence `docs/svgd-solver.md`)
 
 A batch-parallel particle method (`--solver svgd`) on exactly the existing programs; branch
 `svgd-tune` merged (0efb579), **the push is CLOSED (2026-10-18).** Ops `cluster/SVGD_RUNBOOK.md`; tables `docs/svgd-2x2-tables.md`
@@ -323,31 +316,28 @@ for both tasks, **180 s**, 480 cells = 60 targets x 8 guesses, seed 1, `--compil
 flow_cuda_graph=True`, lifted budgets, rungs Panda `n6` / iiwa `n4` / soft PCS `soft12 n6` / screw
 `screw7_p050 n6`, arms `learned,numerical`, both protocols, Drake nightly. Wall clocks at paper
 conditions (one solve per V100) from stages PAPER + SVGD_R2 (success identical within one cell). **The
-record is 64 logical runs: four robots x grasp/pose x two protocols x IPOPT / SNOPT / NLopt
-(REMEASURE_NLOPT) / AL-SVGD.**
+record is 48 logical runs: four robots x grasp/pose x two protocols x IPOPT / SNOPT /
+AL-SVGD.**
 Tables, tally and flag criteria: **`docs/status-quo-tables.md`** (`scripts/report_statusquo.py`;
 `--paper`, `--legacy`); attribution `scripts/report_remeasure.py`; pairing `scripts/report_paper.py`.
 Layout: rows experiments, each solver a block, learned and joint space adjacent, better starred,
 every row printed.
 
-- **Success tally (learned / tie / joint space)**: IPOPT 15/1/0, SNOPT 10/1/5, NLopt 11/3/2, AL-SVGD
+- **Success tally (learned / tie / joint space)**: IPOPT 15/1/0, SNOPT 10/1/5, AL-SVGD
   2/14/0. Interior point loses nothing. SQP losses survive only from the paired start (plus Panda grasp
-  paired and iiwa pose paired). NLopt is extraordinarily start-sensitive: native learned wins all
-  eight; paired learned grasp collapses to 3-11 of 480; joint space solves nothing on iiwa/Panda grasp.
-  **Read NLopt per protocol, never pooled.**
+  paired and iiwa pose paired).
 - **Cost (shared cells)**: learned dearer on grasp under IPOPT (1.9-5.1x, all four robots), near-level
   under SNOPT; cheaper on rigid-arm pose (10 of 12 rows).
 - **Wall**: joint space faster on most IPOPT rows; learned faster on Panda grasp and soft PCS grasp
-  native under IPOPT. **Iterations**: NLopt and AL-SVGD columns are `N/A` by construction.
+  native under IPOPT. **Iterations**: the AL-SVGD column is `N/A` by construction.
 - **Time-matched joint space** (`scripts/report_time_matched.py`; restarts from the target's 8 starts
   inside the learned wall; **rule since 2026-10-18: the running solve finishes and counts**, Thomas):
   IPOPT grasp **level** on all four robots; IPOPT pose native **survives** on all four; IPOPT pose
-  paired goes to joint space on the rigid arms; SNOPT paired rows all go to joint space; NLopt native
-  survives everywhere. **State single-start wins as single-start; rest a time-matched claim only on the
+  paired goes to joint space on the rigid arms; SNOPT paired rows all go to joint space. **State single-start wins as single-start; rest a time-matched claim only on the
   "survives" rows.**
-- **Cap check: no row is budget-bound.** NLopt is clock-bound everywhere, at the fielded clock.
+- **Cap check: no row is budget-bound.**
 - **Acceptance checks pass**: one `scene_fingerprint` per robot x task, joint space bit-identical
-  between protocols on 42/42 pairs, the Panda reproduces the old record under legacy settings.
+  between protocols on 34/34 pairs, the Panda reproduces the old record under legacy settings.
 
 **The caveat everywhere is per-iteration cost**, an implementation property to report, not a constant.
 
@@ -355,7 +345,7 @@ every row printed.
 `free` only as an archive reproducer); the status quo itself; and **multi-start** — Thomas: *"Let's
 not go into multi-starting yet, treat it as somewhat out-of-scope for now, and possibly for this
 project altogether."* Do not build it, propose it as the next step, or lead a report with it. Thomas's
-roadmap: (1) iiwa checkpoints DONE, (2) SNOPT/NLopt DONE, (3) performance tuning and formulation
+roadmap: (1) iiwa checkpoints DONE, (2) SNOPT DONE, (3) performance tuning and formulation
 tweaks live — **not a standing licence to invent formulations.**
 
 **Settled negative knobs — do not re-sweep**: collision shaping (`collision_influence_offset`,
@@ -459,7 +449,7 @@ claimed by atomic `mkdir <id>.claim`. **Timing is never compared across machines
 come from `cluster/calibrate.sh`; CPU and GPU contention are measured quantities. **Benchmarks run on
 the GPU partition** (Thomas: *"benchmarks have to use GPU"*); the lever when saturated is queue order.
 Exceptions on `xeon-p8`: datagen, and arms that never touch the GPU (the analytic arm's
-IPOPT/SNOPT/NLopt; `submit_bench.sh` refuses learned/compile/svgd there). PyTorch's cu128 wheels drop
+IPOPT/SNOPT; `submit_bench.sh` refuses learned/compile/svgd there). PyTorch's cu128 wheels drop
 sm_70 — use cu126 (`cluster/smoke.sh` launches a real kernel). `--shard K/N` splits target-major and
 the merger re-runs `summarise`; **run `bash cluster/verify_sharding.sh` after any change to sharding,
 the merger or grid construction.** Collect with `collect_results.sh --stage <token>`. **Staging is temporary** (2026-11-09): collections end in

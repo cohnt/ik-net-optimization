@@ -15,7 +15,7 @@ mapped onto Drake's own solver-neutral `SolutionResult` by `SvgdResult.get_solut
 so a record can be read without knowing which solver ran (the `solver_diagnostics`
 contract). `timed_out` and `hit_iteration_cap` are carried as booleans on the details,
 decoded numerically rather than from log text -- the same rule that made SNOPT's INFO 34
-and NLopt's status 6 readable.
+readable.
 
 The text log is written by `write_log` and parsed by `src/benchmark.py`'s
 `_LOG_PATTERNS["svgd"]` / `_EXIT_PATTERNS["svgd"]`; its line formats live HERE, in
@@ -45,7 +45,7 @@ STATUS_NAMES = {
 }
 
 ## Which Drake verdict each status reads as. `kSolverSpecificError` is what Drake itself
-## reports for NLopt's "returned nothing" cells, so a NaN swarm lands in the same bucket
+## reports for a Drake solver's "returned nothing" cells, so a NaN swarm lands in the same bucket
 ## `_recover_from_last_iterate` already knows how to score.
 _SOLUTION_RESULT = {
     STATUS_CONVERGED: SolutionResult.kSolutionFound,

@@ -49,7 +49,7 @@ from report_time_matched import row_stats  # noqa: E402
 
 CELLS = 480
 ROW_NAME = {"mugshelf": "grasp", "posetip": "pose"}
-ORDER = {"ipopt": 0, "snopt": 1, "nlopt": 2}
+ORDER = {"ipopt": 0, "snopt": 1}
 
 
 def load_any(prefix):
@@ -63,7 +63,9 @@ def load_any(prefix):
             if "_shard" in tag:
                 continue
             with open(f) as fh:
-                out[tag] = json.load(fh)
+                s = json.load(fh)
+            if s["metadata"].get("solver") != "nlopt":   # removed 2026-12-29
+                out[tag] = s
     return out
 
 
