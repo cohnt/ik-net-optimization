@@ -41,9 +41,13 @@ def RegisterBundle(directory):
 
 
 def Register():
-    """Register every readable bundle under `models/marker_fk/`; a broken one is skipped with a warning."""
+    """Register every bundle under `models/marker_fk/` whose weights are here. They are not in git, so a checkout
+    lacks most of them: those are left out without a word (`RegisterBundle` on one says what is missing). A broken
+    bundle is skipped with a warning."""
     names = []
     for manifest in sorted(glob.glob(os.path.join(MODELS, "*", MANIFEST))):
+        if not os.path.isfile(os.path.join(os.path.dirname(manifest), WEIGHTS)):
+            continue
         try:
             names += RegisterBundle(os.path.dirname(manifest))
         except (OSError, ValueError, KeyError, TypeError) as error:

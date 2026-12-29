@@ -84,8 +84,11 @@ def test_names_and_registration():
     assert name == f"{bundle.arm.name}_{bundle.sha[:8]}"
     assert {name, name + "_rec"} <= set(registered)
     skipped = " ".join(str(w.message) for w in caught)
-    for label in ("truncated", "list", "no_arm", "no_weights"):
+    for label in ("truncated", "list", "no_arm"):
         assert os.path.basename(broken[label]) in skipped, label
+    ## Weights are not in git: a checkout without them is no fault, and saying so for each bundle would drown every log.
+    assert os.path.basename(broken["no_weights"]) not in skipped, skipped
+    _raises(ValueError, lambda: register.RegisterBundle(broken["no_weights"]), f"has no {WEIGHTS}")
     for directory in broken.values():
         _raises((OSError, ValueError, KeyError, TypeError), lambda: register.RegisterBundle(directory))
         shutil.rmtree(directory)
@@ -119,7 +122,7 @@ def test_names_and_registration():
     out = subprocess.run(["bash", "-c", f"eval \"$(sed -n '/^smoke_latent_arg()/,/^}}/p' {ladder})\"; "
                           f"smoke_latent_arg {name}_rec"], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "--dim_latent_space=9", out.stdout
-    print(f"PASS {name} and {name}_rec register; broken directories are skipped")
+    print(f"PASS {name} and {name}_rec register; broken directories are skipped with a warning, those without weights silently")
 
 
 def _check_kinematics(bundle, U, label):
