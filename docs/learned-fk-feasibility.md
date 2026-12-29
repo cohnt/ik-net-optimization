@@ -206,6 +206,20 @@ then assess the time needed to collect that data in terms of the settling time o
   middle of the box than uniform poses do), and that is where its large errors are.
 - **A unit of path with the faces is worth about 1.5 settled poses, a unit of the plain walk 0.3 to 1.** That is geometry: in nine dimensions a path of N units covers the box about as well as N poses.
 
+**Solved and checked on the arm**, end-effector space, AL-SVGD from the shared start, a flow trained on the same recording, the fixed 6 mm margin; % of all 480 cells that hold with no contact, by recording:
+
+| path length | walk: grasps | poses | knows only the mug's position | walk and faces: grasps | poses | knows only the mug's position |
+| --- | --- | --- | --- | --- | --- | --- |
+| 300 | 96.9, 98.1, 99.0 | (running), 90.8, 98.5 | 97.7, 98.8, 99.0 | 95.2, 94.0, 94.8 | 89.8, 82.7, 95.0 | 95.0, 95.8, 93.5 |
+| 1,000 | running | running | running | running | running | running |
+| 3,000 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 |
+| 10,000 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 |
+
+- **Both pass from 3,000 on, with every recording and every cell, and nothing separates them there**; so do 10,000 settled poses.
+- **At 300 neither passes** (both tasks at 95% with every recording), and **the plain walk is the better one in all eight comparisons made, by 1.7 to 8 points**: so short a path cannot spare half of itself for the boundary, although
+  the networks' errors look alike (5.7 / 46 against 6.7 / 45 mm). Part of the loss is in the solving: two to four of the 60 pose targets cannot be reached at all on some of these networks.
+- What a network of 6 / 46 mm loses on grasps is little. The error over the whole box says less about the solutions than its typical value does; the worst 1% lies where few solutions are.
+
 **How long it takes depends on what is known about the arm's lag.** The arm is taken to follow its command with one lag; after one settling time T a step is within 2%. Recorded: the boundary walk by an arm that
 moves so fast that the fingertip trails its command by so much, and settled poses before they are quite reached; learned from the command as sent, or from the command passed through the lag as it is judged.
 The need: networks off by 4.5 / 18 mm pass on both tasks (3,000 poses of a realistic recording, above); at 6 / 46 mm (path 300) poses miss the bar. The cheapest recordings tried that come near it, one of each:
