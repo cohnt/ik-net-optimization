@@ -399,6 +399,42 @@ def test_region_scale_and_validation():
           "refused on a fixed base, fixed-base spaces refused on a base")
 
 
+def test_isolate_q_max():
+    """`svgd_isolate_q_max` (the FCL guard's 1e3 on the CONFIGURATION, stage SOFTDIAG). Joint space,
+    one particle with an arm coordinate at 2e3. On a rigid arm the plant vector is that
+    configuration, so the FCL guard already flags the particle and the option changes nothing. On
+    the soft PCS arm the plant vector is sub-link poses: the particle stays FINITE without the
+    option, and is flagged and infeasible with it. Every other row is bitwise untouched, and the
+    threshold is part of the structure signature (a compiled step bakes it in)."""
+    for bad in (0.0, -1.0):
+        try:
+            ProgramOptions(which_solver="svgd", svgd_isolate_q_max=bad)
+        except ValueError as exc:
+            assert "svgd_isolate_q_max" in str(exc)
+        else:
+            raise AssertionError(f"svgd_isolate_q_max={bad} accepted")
+    assert ProgramOptions().svgd_isolate_q_max is None, "off by default"
+    for robot, seen_without in (("panda", True), ("soft", False)):
+        bp = batched(robot, "pose", "numerical")
+        X = torch.tensor(_draw_batch(bp, np.random.default_rng(5), 4), dtype=torch.float64)
+        X[2, 3] = 2e3
+        out = bp.evaluate(X)
+        assert float(out.q[2].abs().max()) == 2e3 and float(out.q[[0, 1, 3]].abs().max()) < 1e3
+        off, on = _target(bp), _Target(bp, 1e-4, isolate_q_max=1e3)
+        h0, g0, fin0, v0 = off.scale(out)
+        h1, g1, fin1, v1 = on.scale(out)
+        assert bool(fin0[2]) != seen_without, (robot, fin0)
+        assert fin1.tolist() == [True, True, False, True], (robot, fin1)
+        assert float(v1[2]) == np.inf
+        keep = torch.tensor([0, 1, 3])
+        assert torch.equal(h0, h1) and torch.equal(torch.nan_to_num(g0), torch.nan_to_num(g1))
+        assert torch.equal(fin0[keep], fin1[keep]) and torch.equal(v0[keep], v1[keep])
+        sigs = {fused.structure_signature(_Target(bp, 1e-4, isolate_q_max=t))[0] for t in (None, 1e3, 1e4)}
+        assert len(sigs) == 3, "the threshold must separate the compiled-step templates"
+    print("PASS svgd_isolate_q_max: flags the soft PCS runaway the FCL guard misses, a no-op on a "
+          "rigid arm, off by default, part of the structure signature")
+
+
 def _autograd_repulsion(tg, X, kernel, cfg_fn):
     """`-1/2 d (sum_ab K_ab) / d y` at frozen bandwidths, in the normalised coordinates y."""
     sc = fused.StepConfig.from_options(replace(tg.bp.options, svgd_kernel=kernel))
@@ -650,7 +686,8 @@ GROUPS = {"fast": [test_layout_and_formulation, test_row_parity, test_local_pose
                    test_eager_steps_are_finite_and_descend,
                    test_structure_signature_separates_mobile_from_fixed,
                    test_clearances_backend_covers_the_platform,
-                   test_particle_reach_matches_the_program],
+                   test_particle_reach_matches_the_program,
+                   test_isolate_q_max],
           "slow": [test_compiled_step_matches_eager]}
 
 
