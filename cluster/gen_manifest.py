@@ -743,10 +743,11 @@ ADOPTED_RUNGS = (("panda", "n6", "models/panda/panda__n6__step620000.pkl"),
                  ("iiwa", "n4", "models/iiwa14/iiwa14__n4__step620000.pkl"))
 
 ## The solver axis: three METHOD CLASSES, not three vendors. ipopt is interior point, snopt
-## is SQP, nlopt is an augmented Lagrangian (LD_AUGLAG -- LD_SLSQP would be a second SQP
-## column and no AL column). `ipopt` is included so the run carries its own baseline on its
+## is SQP. The augmented-Lagrangian class is AL-SVGD (stages SVGD_*), not a Drake solver;
+## NLopt was removed on 2026-12-29 (tag `archive/nlopt`), so its stages are gone from this
+## generator and the committed manifests that name it are records only. `ipopt` is included so the run carries its own baseline on its
 ## own grid rather than being pointed at an archived column measured on different code.
-SOLVER_CLASSES = {"ipopt": "interior point", "snopt": "SQP", "nlopt": "augmented Lagrangian"}
+SOLVER_CLASSES = {"ipopt": "interior point", "snopt": "SQP"}
 
 
 def stage_SOLVER(wall, targets, guesses, shards, only=None, tag="SOLVER", seed=1,
@@ -830,7 +831,7 @@ SOLVER2_ROWS = (("mug", "mugfree", ["--target-placement", "free"]),
 
 
 def stage_SOLVER2(wall, targets, guesses, shards, only=None, tag="SOLVER2", seed=1,
-                  solvers="snopt", triage_solvers="nlopt",
+                  solvers="snopt", triage_solvers="",
                   triage_targets=15, triage_guesses=4, triage_shards=2):
     """The solver axis at campaign scale, on the adopted rungs and the adopted defaults.
 
@@ -841,10 +842,7 @@ def stage_SOLVER2(wall, targets, guesses, shards, only=None, tag="SOLVER2", seed
 
     Two grid sizes, which is why the cell count is in the tag. `solvers` run at full scale;
     `triage_solvers` run at 15 x 4 -- stage SOLVER's own grid, so those columns are
-    cell-comparable with the IPOPT and SNOPT triage columns already on disk. NLopt is there
-    because the axis stands for three METHOD CLASSES and the augmented Lagrangian has only
-    ever run in local smoke tests, where it solved nothing; a cheap honest column beats an
-    expensive one for a result that may well be empty.
+    cell-comparable with the IPOPT and SNOPT triage columns already on disk.
 
     `ipopt` always rides along at full scale rather than being read off the archived
     sc_GRASPFREE / sc_FINGER columns. That costs half the compute and buys two things worth
@@ -1141,8 +1139,8 @@ STEP_IPOPT = [
     ("soc0", ["ipopt_max_soc=0"]),
 ]
 
-## SNOPT's counterparts. Secondary by decision -- the axis is settled, IPOPT > SNOPT >>>
-## NLopt at 480 cells on both arms -- but one hypothesis here is real rather than a fishing
+## SNOPT's counterparts. Secondary by decision -- the axis is settled, IPOPT > SNOPT at
+## 480 cells on both arms -- but one hypothesis here is real rather than a fishing
 ## expedition. SNOPT's failures under `paired` are 36.2% INFO 41 `current point cannot be
 ## improved`, which IS a line search that cannot find an acceptable step, so a SMALLER
 ## `Major step limit` may let it succeed; mstep10 is the control in the other direction.
@@ -1552,229 +1550,13 @@ def stage_SNOPTCOMBO(wall, targets, guesses, shards, only=None, tag="SNOPTCOMBO"
     return items
 
 
-## ----------------------------------------------------------------------------- NLOPTTUNE --
-##
-## The augmented-Lagrangian column, reopened because Drake finally exposes the options it
-## needs. CLAUDE.md carried this as future work BY DECISION (Thomas: "Store testing NLOPT
-## settings as future work") with a standing TODO: the AL's inner local optimizer was not
-## selectable on the cluster's Drake at all. Drake PR 25002 (merged 2026-09-17) completes the
-## surface at sixteen options against 1.56.0's six, and 1.57.0 was cut before it, so these
-## rows require a Drake carrying that PR. It is now the PROJECT'S PIN (2026-09-19), so the
-## items name no Drake at all: there is one install and it is the pin. The `DRAKE=nightly`
-## per-item sentinel these rows used to carry is gone, along with stage DRAKEBUMP -- every arm
-## of every campaign runs on the current pin, and a version-induced regression is reported and
-## fixed rather than pinned around.
-##
-## TWO THINGS SHAPE THIS TABLE, both read out of Drake rather than assumed.
-##
-## First, nlopt_solver.cc:546-564 applies every `local_optimizer_*` option only inside
-## `if (!parsed_options.local_optimizer_algorithm.empty())`, so an inner budget or tolerance
-## set without naming the inner algorithm is ACCEPTED AND INERT. Every inner arm below names
-## the algorithm; ProgramOptions refuses the combination that would not.
-##
-## Second, and it is not a settings question at all: NLopt's failure here is the WALL CLOCK.
-## Of the twelve archived 60-cell columns the learned arm times out on 60 of 60 cells in four
-## of them and 52-58 in two more. CLAUDE.md's own cap rule says a losing arm with significant
-## timeouts is measuring throughput rather than method, so `cap180` is in the table by that
-## rule, not as an afterthought.
-##
-## `stopval` is plumbed but absent from this table on purpose: this program minimises a cost
-## with no known optimum, and stopping on cost returns iterates the task gate then rejects.
-## Inner algorithms Drake's NLopt can ACTUALLY RUN. Drake's build omits the LGPL Luksan
-## sources, so LD_LBFGS, the LD_VAR* family and every LD_TNEWTON* variant are listed by
-## ParseNloptAlgorithm as valid choices and then refused at solve time with
-## "attempting to use NLOPT_LD_LBFGS, but Luksan code disabled", returning kInvalidInput and
-## status 0. A local smoke run caught it: six settings returned 0.5 s cells with q=None and no
-## violation, which reads like a harness bug rather than a missing algorithm. So the
-## gradient-based inner choices here are LD_MMA, LD_CCSAQ and LD_SLSQP, and there is no
-## "name what NLopt already picks" control available -- whatever it picks when unset, it is
-## not LD_LBFGS, because naming that fails while leaving it unset solves.
-##
-## The inner-BUDGET arms are based on LD_MMA, with one LD_SLSQP counterpart: the budget lever
-## and the algorithm choice are separate questions, and testing the budget against a single
-## algorithm would let "the budget does not matter" be an artefact of that one algorithm.
-##
-## Top-level `ftol_rel`/`ftol_abs` are plumbed but absent here on purpose. They are STOPPING
-## criteria on the objective, and this column's problem is that it never reaches feasibility:
-## a looser one stops earlier at a point the task gate then rejects, and a tighter one is
-## inert because Drake's default of 0 already means "never stop on the objective". PR 25002's
-## contribution that CAN help is the INNER ftol, which `mmaloose` uses.
-## Kept in step with src.generic_program.NLOPT_LUKSAN_DISABLED, which is the source of truth
-## and carries the full explanation. Duplicated rather than imported because gen_manifest.py
-## runs on a login node with no pydrake and no torch on the path, and importing src pulls both.
-NLOPT_LUKSAN_DISABLED = frozenset({
-    "LD_LBFGS", "NLOPT_LD_LBFGS_NOCEDAL", "LD_VAR1", "LD_VAR2",
-    "LD_TNEWTON", "LD_TNEWTON_RESTART", "LD_TNEWTON_PRECOND",
-    "LD_TNEWTON_PRECOND_RESTART",
-})
-
-NLOPTTUNE_NLOPT = [
-    ## EVERY ENTRY NOW RESTORES THE INNER TOLERANCES EXPLICITLY. Three of these fields became
-    ## the ADOPTED NLopt defaults on 2026-09-19 (LD_MMA, local xtol_rel = ftol_rel = 1e-3), so
-    ## "set only the algorithm" no longer means "the algorithm at Drake's inner defaults" --
-    ## re-generating `innermma` without the resets below would measure `mmaloose` instead. The
-    ## `=None` form emits the option not at all, which is what Drake's own default is.
-    ("default", ["nlopt_local_optimizer_algorithm=None",
-                 "nlopt_local_optimizer_xtol_rel=None",
-                 "nlopt_local_optimizer_ftol_rel=None"]),
-    ("innermma", ["nlopt_local_optimizer_algorithm=LD_MMA",
-                "nlopt_local_optimizer_xtol_rel=None",
-                "nlopt_local_optimizer_ftol_rel=None"]),
-    ("innerccsaq", ["nlopt_local_optimizer_algorithm=LD_CCSAQ",
-                  "nlopt_local_optimizer_xtol_rel=None",
-                  "nlopt_local_optimizer_ftol_rel=None"]),
-    ## FLAGGED FOR THOMAS, not decided here: this puts an SQP method inside the augmented
-    ## Lagrangian. The outer method is still AL and the inner subproblem is bound-constrained
-    ## only, so it reads as an AL column rather than a duplicate of SNOPT's -- but the
-    ## three-method-classes rule is his, so the reporter carries the caveat and this row is
-    ## excluded from any adoption recommendation if he disagrees.
-    ("innerslsqp", ["nlopt_local_optimizer_algorithm=LD_SLSQP",
-                  "nlopt_local_optimizer_xtol_rel=None",
-                  "nlopt_local_optimizer_ftol_rel=None"]),
-    ## The one inner knob with a mechanism rather than a tolerance behind it. A positive cap
-    ## TRUNCATES each subproblem, so the outer AL updates its multipliers far more often
-    ## instead of driving the first subproblem to convergence -- the classic AL tuning, and the
-    ## most plausible answer to burning 4,900-6,100 network Jacobians in a single cell.
-    ("mma50", ["nlopt_local_optimizer_algorithm=LD_MMA",
-             "nlopt_local_optimizer_max_eval=50",
-             "nlopt_local_optimizer_xtol_rel=None",
-             "nlopt_local_optimizer_ftol_rel=None"]),
-    ("mma200", ["nlopt_local_optimizer_algorithm=LD_MMA",
-              "nlopt_local_optimizer_max_eval=200",
-              "nlopt_local_optimizer_xtol_rel=None",
-              "nlopt_local_optimizer_ftol_rel=None"]),
-    ("slsqp50", ["nlopt_local_optimizer_algorithm=LD_SLSQP",
-               "nlopt_local_optimizer_max_eval=50",
-               "nlopt_local_optimizer_xtol_rel=None",
-               "nlopt_local_optimizer_ftol_rel=None"]),
-    ## Loose early inner solves, standard AL practice. Uses a PR-25002 option
-    ## (local_optimizer_ftol_rel), so this row also proves the newest half of the surface
-    ## reaches the solver on the cluster.
-    ("mmaloose", ["nlopt_local_optimizer_algorithm=LD_MMA",
-                "nlopt_local_optimizer_xtol_rel=1e-3",
-                "nlopt_local_optimizer_ftol_rel=1e-3"]),
-    ## Rung-2 tolerance, never swept on this column. It cannot be gamed: the task gate stays
-    ## at task_tol=1e-3 and success is re-verified from the returned point, so a looser AL
-    ## constraint tolerance that returns worse points simply fails the gate.
-    ## Names no inner option, so it needs the resets too: it measured Drake's own inner
-    ## solver, which is no longer what an unset field gives.
-    ("ctol1em04", ["nlopt_constraint_tol=1e-4",
-                   "nlopt_local_optimizer_algorithm=None",
-                   "nlopt_local_optimizer_xtol_rel=None",
-                   "nlopt_local_optimizer_ftol_rel=None"]),
-]
-## The cap arm is a WALL-TIME change rather than an option, so it cannot live in the table
-## above -- and it needs its own sharding, because 60 cells x 2 arms x 180 s is ~6 h against
-## run_items.sh's 4 h ITEM_TIMEOUT, which would kill the item and leave a stale .claim.
-NLOPTTUNE_CAP_WALL = 180.0
-NLOPTTUNE_CAP_SHARDS = 4
-
-
-def stage_NLOPTTUNE(wall, targets, guesses, shards, only=None, tag="NLOPTTUNE", seed=1,
-                    settings=None, starts="paired,native", cap=True):
-    """Every NLopt option Drake now exposes, on the 60-cell triage grid, plus a cap arm.
-
-    Screened at 60 rather than 480 for the reason stage_SOLVER2 triaged NLopt in the first
-    place: a column that may be empty does not need campaign scale to be honest. The archived
-    learned-arm counts are 0, 1, 0, 0, 39, 8 (iiwa) and 27, 1, 12, 0, 38, 8 (Panda) of 60, so
-    most rows are at the floor and a 480-cell sweep of twelve settings would spend ~1,700
-    core-hours to answer what 60 cells answer. The grid IS stage_SOLVER2's triage grid, so
-    every cell pairs against those archived columns as well as against this run's own default.
-
-    PRE-REGISTERED PROMOTION GATE, fixed before any result is read: a setting advances to 480
-    cells only if, on the learned arm, it beats `default` by >= +8 cells of 60 on >= 6 of the
-    12 rows, or takes any single row from <= 2/60 to >= 20/60. At most three advance. A NULL
-    IS A COMPLETE RESULT -- "every option Drake now exposes, measured, and the augmented
-    Lagrangian is still not competitive" is what closes this axis.
-
-    Needs a Drake carrying PR 25002, which is the project's pin as of 2026-09-19, so the items
-    carry no version selector. On an older Drake ProgramOptions refuses these options up front
-    rather than letting Drake fail every cell with fail_reason="error".
-    """
-    wanted = set(only.split(",")) if only else None
-    want_starts = [x.strip() for x in starts.split(",") if x.strip()]
-    for st in want_starts:
-        if st not in ("paired", "native"):
-            raise SystemExit(f"--starts: unknown protocol {st!r}; expected paired or native")
-    keep = set(settings.split(",")) if settings else None
-    for name, sets in NLOPTTUNE_NLOPT:
-        for knob in sets:
-            if not knob.startswith("nlopt_"):
-                raise SystemExit(
-                    f"stage_NLOPTTUNE entry {name!r} names {knob.split('=')[0]!r}, which is "
-                    "not an NLopt option -- this stage decides NLopt's column alone")
-        ## Drake's NLopt cannot run the Luksan family (LD_LBFGS, LD_VAR*, LD_TNEWTON*): it
-        ## accepts the NAME and then returns kInvalidInput from every solve. Refused here as
-        ## well as in ProgramOptions, because this is the copy that fails on a laptop in
-        ## milliseconds instead of after a cluster submission.
-        for knob in sets:
-            if knob.split("=", 1)[0].endswith("algorithm"):
-                algo = knob.split("=", 1)[1]
-                if algo in NLOPT_LUKSAN_DISABLED:
-                    raise SystemExit(
-                        f"stage_NLOPTTUNE entry {name!r} names {algo}, which Drake's NLopt "
-                        "lists as valid and cannot run -- the Luksan sources are LGPL and "
-                        "Drake does not bundle them, so the solve returns kInvalidInput on "
-                        "every cell. Usable gradient-based choices: LD_MMA, LD_CCSAQ, "
-                        "LD_SLSQP.")
-        ## The inert-combination guard, mirrored here for the same reason.
-        inner = [k for k in sets if k.startswith("nlopt_local_optimizer_")
-                 and not k.startswith("nlopt_local_optimizer_algorithm")]
-        if inner and not any(k.startswith("nlopt_local_optimizer_algorithm=") and
-                             k.split("=", 1)[1] for k in sets):
-            raise SystemExit(
-                f"stage_NLOPTTUNE entry {name!r} sets {inner} without naming "
-                "nlopt_local_optimizer_algorithm. Drake applies local_optimizer_* options "
-                "only when the inner algorithm is non-empty (nlopt_solver.cc:546-564), so "
-                "this row would measure the default inner solver while claiming a tuned one.")
-    if keep is not None:
-        known = {n for n, _ in NLOPTTUNE_NLOPT}
-        unknown = keep - known
-        if unknown:
-            raise SystemExit(f"--settings: no such token(s) {sorted(unknown)}; "
-                             f"expected from {sorted(known)}")
-        if "default" not in keep:
-            raise SystemExit("--settings must include 'default': without its own baseline "
-                             "column a run pairs against an archived one, i.e. across code "
-                             "versions, Drake versions and node contention")
-    items = []
-    for robot, label, ckpt in ADOPTED_RUNGS:
-        if wanted is not None and label not in wanted and f"{robot}:{label}" not in wanted:
-            continue
-        base = (["--config", "latent", "--set", f"correction_cost_weight={CORR_COST}",
-                 "--scene", "hardened", "--shelf-inset", str(HARD_SHELF_INSET)]
-                + (["--checkpoint", ckpt] if ckpt else []))
-        ## (name, knobs, wall, shards) -- the cap arm differs in wall and sharding, not in
-        ## options, so it is appended here rather than smuggled into the settings table.
-        arms = [(n, sets, wall, shards) for n, sets in NLOPTTUNE_NLOPT
-                if keep is None or n in keep]
-        if cap and (keep is None or "cap180" in keep):
-            ## Drake's NLopt defaults at a longer wall clock -- so it carries the same
-            ## resets as the `default` column, for the same reason.
-            arms.append(("cap180", ["nlopt_local_optimizer_algorithm=None", "nlopt_local_optimizer_xtol_rel=None", "nlopt_local_optimizer_ftol_rel=None"],
-                         NLOPTTUNE_CAP_WALL, NLOPTTUNE_CAP_SHARDS))
-        for name, sets, item_wall, item_shards in arms:
-            for task, token, placement in SOLVER2_ROWS:
-                for start in want_starts:
-                    args = (["--task", task, "--start", start, "--solver", "nlopt"]
-                            + placement + base)
-                    for knob in sets:
-                        args += ["--set", knob]
-                    items += item(robot,
-                                  f"sc_{tag}_{robot}_{label}_nlopt_{token}"
-                                  f"_{targets * guesses}_{int(item_wall)}_{start}_{name}",
-                                  args, targets, guesses, LADDER_ARMS, item_wall,
-                                  item_shards, seed=seed)
-    return items
-
-
 ## ----------------------------------------------------------------------------- STATUSQUO --
 ##
 ## THE STATUS-QUO ESTABLISHMENT BENCHMARK. Four decisions landed on 2026-09-19 and every
 ## results table in CLAUDE.md predates them: grasp targets are now shelf-contained (they were
 ## free), pose stays shelf-contained at the fingertips (that was the last open placement
-## question and it is now decided), the campaign cap is 180 s (it was 45 s), and SNOPT and
-## NLopt each field an adopted configuration where they used to run Drake's defaults. This
+## question and it is now decided), the campaign cap is 180 s (it was 45 s), and SNOPT
+## fields an adopted configuration where it used to run Drake's defaults. This
 ## stage is the measurement that replaces those tables. Thomas:
 ##
 ##   "Why don't we set grasp fingertips in shelf as default, use the 180s timeout, run the
@@ -1788,16 +1570,11 @@ def stage_NLOPTTUNE(wall, targets, guesses, shards, only=None, tag="NLOPTTUNE", 
 ## ties with ZERO timeouts, and a 360 s column reproduces 180 s exactly. Adopting containment
 ## at 45 s would have fielded a cap artefact as a result.
 ##
-## ALL THREE SOLVERS AT THE SAME SCALE, 480 cells, so the solver axis is like-for-like
-## (Thomas, 2026-09-19: "NLOPT should still get the full 480 solves for the campaign. Evaluate
-## at the same scale as IPOPT and SNOPT."). NLopt needs much heavier sharding because nearly
-## every one of its cells runs the full cap on both arms: ~44 h of solve per logical run
-## against IPOPT's ~3.8 h, which is why STATUSQUO_SHARD_SCALE exists.
+## BOTH SOLVERS AT THE SAME SCALE, 480 cells, so the solver axis is like-for-like.
 ##
 ## NO SETTINGS AXIS. Every solver runs its adopted configuration, which is the default now --
-## IPOPT's acceptable-point early stop, SNOPT's `Major step limit = 0.5`, NLopt's LD_AUGLAG +
-## LD_MMA inner + inner xtol_rel = ftol_rel = 1e-3. The solver-settings question is closed on
-## all three method classes (stages SWEEP, SNOPTTUNE, SNOPTCOMBO, STEP, NLOPTTUNE); this stage
+## IPOPT's acceptable-point early stop, SNOPT's `Major step limit = 0.5`. The solver-settings
+## question is closed (stages SWEEP, SNOPTTUNE, SNOPTCOMBO, STEP); this stage
 ## must not reopen it, hence the guard refusing any solver knob in its argument vectors.
 ##
 ## NO ANALYTIC ARMS. LADDER_ARMS throughout, matching every archived solver-axis column.
@@ -1812,12 +1589,11 @@ def stage_NLOPTTUNE(wall, targets, guesses, shards, only=None, tag="NLOPTTUNE", 
 ## Per-solver shard counts. The binding constraint is run_items.sh's ITEM_TIMEOUT (8 h): an
 ## item must finish inside it, and the job wall must exceed it. Measured mean wall clock per
 ## cell at a 180 s cap, summed over both arms: IPOPT ~29 s (iiwa contained grasp, the
-## expensive IPOPT row), SNOPT ~30 s, NLopt ~330 s -- so one 480-cell NLopt run is ~44 h and
-## needs 24 shards to sit at ~1.8 h per item, while IPOPT and SNOPT are comfortable at 8.
+## expensive IPOPT row), SNOPT ~30 s, so both are comfortable at 8.
 ## Sizing shards is a THROUGHPUT question, not a data-integrity one: a killed item reads as
 ## absent rather than truncated (partial writes go to summary.json.partial, and run_items.sh
 ## publishes only on exit 0), and merge_shard_summaries.py refuses a missing shard index.
-STATUSQUO_SHARD_SCALE = {"ipopt": 1, "snopt": 1, "nlopt": 3}
+STATUSQUO_SHARD_SCALE = {"ipopt": 1, "snopt": 1}
 STATUSQUO_WALL = 180.0
 
 ## THE STATUS QUO HAS EXACTLY TWO EXPERIMENTS PER ROBOT: grasp and pose, both shelf-contained at
@@ -1868,10 +1644,8 @@ GVS_ADOPTED = {rung: ("n6", f"models/{rung}/{rung}__n6__step620000.pkl")
 GVS_TRAINED_RUNGS = ("gvs_pushrod9_o1", "gvs_pushrod9_o2")
 
 
-#: Stage GVS's solvers: interior point and SQP at their adopted settings, NO augmented
-#: Lagrangian. Thomas, 2026-10-02: "IPOPT and SNOPT, no more NLOPT (it's a waste of time)".
-#: Two classes rather than SOFT12's three, so these rows replace the soft PCS arm's IPOPT
-#: and SNOPT rows and have no NLopt counterpart. Not a re-sweep: each solver keeps its
+#: Stage GVS's solvers: interior point and SQP at their adopted settings. These rows replace
+#: the soft PCS arm's IPOPT and SNOPT rows. Not a re-sweep: each solver keeps its
 #: fielded configuration (`snopt_major_step_limit=0.5` is the ProgramOptions default).
 GVS_SOLVERS = "ipopt,snopt"
 
@@ -1898,7 +1672,7 @@ def stage_GVS(wall, targets, guesses, shards, only=None, tag="GVS", seed=1,
     want_solvers = [x.strip() for x in solvers.split(",") if x.strip()]
     for sv in want_solvers:
         if sv not in SOLVER_CLASSES:
-            raise SystemExit(f"--solvers: {sv!r} is not one of the three method classes")
+            raise SystemExit(f"--solvers: {sv!r} is not one of the Drake method classes")
     want_starts = [x.strip() for x in starts.split(",") if x.strip()]
     if float(wall) != STATUSQUO_WALL:
         raise SystemExit(f"--wall-time must be {STATUSQUO_WALL:g} to stand beside the status "
@@ -1985,8 +1759,8 @@ def stage_GVSL(wall, targets, guesses, shards, only=None, seed=1, solvers=GVS_SO
 
 
 def stage_SOFT12(wall, targets, guesses, shards, only=None, tag="SOFT12", seed=1,
-                 solvers="ipopt,snopt,nlopt", starts="paired,native"):
-    """The soft PCS arm's status-quo-shaped rows: 2 experiments x 2 protocols x 3 solvers.
+                 solvers="ipopt,snopt", starts="paired,native"):
+    """The soft PCS arm's status-quo-shaped rows: 2 experiments x 2 protocols x 2 solvers.
 
     Deliberately the same shape, cap and seed as stage_STATUSQUO so the soft PCS arm's rows can
     stand beside the record's without a caveat about conditions. It is a SEPARATE stage
@@ -1997,7 +1771,7 @@ def stage_SOFT12(wall, targets, guesses, shards, only=None, tag="SOFT12", seed=1
     want_solvers = [x.strip() for x in solvers.split(",") if x.strip()]
     for sv in want_solvers:
         if sv not in SOLVER_CLASSES:
-            raise SystemExit(f"--solvers: {sv!r} is not one of the three method classes")
+            raise SystemExit(f"--solvers: {sv!r} is not one of the Drake method classes")
     want_starts = [x.strip() for x in starts.split(",") if x.strip()]
     if float(wall) != STATUSQUO_WALL:
         raise SystemExit(f"--wall-time must be {STATUSQUO_WALL:g} to stand beside the status "
@@ -2021,66 +1795,6 @@ def stage_SOFT12(wall, targets, guesses, shards, only=None, tag="SOFT12", seed=1
                               ["--task", task, "--start", start, "--solver", solver]
                               + placement + base,
                               targets, guesses, ALL_ARMS[rung], wall, item_shards, seed=seed)
-    return items
-
-
-def stage_SOFTCAP(wall, targets, guesses, shards, only=None, tag="SOFTCAP", seed=1,
-                  starts="paired,native"):
-    """The cap ladder the two NLopt grasp rows are owed before they mean anything.
-
-    Stage SOFT12 returned `nlopt` x grasp at 0/480 native and 2/480 paired, with 478-480
-    cells cap-bound ON BOTH ARMS and `median_max_violation` around 4 cm. That is the exact
-    shape the cap rule refuses to read: a row where both arms sit at the floor is measuring
-    the wall clock, not the formulation, so it carries no verdict until the cap is moved and
-    the answer re-measured. The record's own precedent is iiwa `n4` contained grasp, which
-    read as a clear loss at 45 s with 88 timeouts and was a TIE at 180 s with none.
-
-    `wall` is ignored; CAP_SWEEP supplies the caps, and it is the tree's existing ladder
-    rather than a new one. The 180 s rung is REGENERATED rather than reused from SOFT12,
-    even though the grid is identical -- the cap does not enter target sampling, so it pairs
-    cell for cell -- because that makes this stage self-contained and turns the middle rung
-    into a same-configuration reproducibility control, which this robot does not otherwise
-    have. Stage STEP measured that control at up to 7 net and 19 discordant cells of 480
-    where cells are cap-bound, so it is worth having on the row where EVERY cell is.
-
-    GRASP ONLY, and that is the cap rule's own scope rather than a trim: the four NLopt pose
-    rows already have decisive verdicts with the joint-space arm, not the learned one, at the
-    floor. The rule asks whether a LOSING or floored arm is budget-bound; it does not ask for
-    a ladder under a row that is already settled.
-
-    Sharded harder at 360 s. A shard of 480/24 = 20 cells that mostly times out costs
-    20 x 2 arms x 360 s = 4 h, which is inside run_items.sh's 8 h ITEM_TIMEOUT but close
-    enough that one slow node would lose the item and take its siblings' claims with it. The
-    top rung therefore doubles again, to 2 h worst case.
-    """
-    wanted = set(only.split(",")) if only else None
-    want_starts = [x.strip() for x in starts.split(",") if x.strip()]
-    rung = "soft12"
-    if wanted is not None and rung not in wanted:
-        return []
-    label, ckpt = SOFT_ADOPTED[rung]
-    ## The grasp row of the status quo, by lookup rather than by literal, so that a change to
-    ## the placement convention cannot leave this ladder measuring a different experiment
-    ## from the rows it exists to adjudicate.
-    grasp_rows = [r for r in STATUSQUO_ROWS if r[0] == "mug"]
-    assert len(grasp_rows) == 1, f"expected exactly one contained grasp row, got {grasp_rows}"
-    task, token, placement = grasp_rows[0]
-
-    base = ["--config", "latent", "--set", f"correction_cost_weight={CORR_COST}",
-            "--scene", "hardened", "--shelf-inset", str(HARD_SHELF_INSET),
-            "--rung", rung, "--checkpoint", ckpt]
-    items = []
-    for cap in CAP_SWEEP:
-        item_shards = shards * STATUSQUO_SHARD_SCALE["nlopt"]
-        if cap > STATUSQUO_WALL:
-            item_shards *= 2
-        for start in want_starts:
-            items += item(rung,
-                          f"sc_{tag}_{rung}_{label}_nlopt_{token}"
-                          f"_{targets * guesses}_{int(cap)}_{start}",
-                          ["--task", task, "--start", start, "--solver", "nlopt"]
-                          + placement + base,
-                          targets, guesses, ALL_ARMS[rung], cap, item_shards, seed=seed)
     return items
 
 
@@ -2208,20 +1922,18 @@ def stage_SOFTDOF(wall, targets, guesses, shards, only=None, tag="SOFTDOF", seed
 
 
 def stage_STATUSQUO(wall, targets, guesses, shards, only=None, tag="STATUSQUO", seed=1,
-                    solvers="ipopt,snopt,nlopt", starts="paired,native"):
-    """The campaign of record at the new status quo: contained targets, 180 s, three solvers.
+                    solvers="ipopt,snopt", starts="paired,native"):
+    """The campaign of record at the new status quo: contained targets, 180 s, two Drake solvers.
 
     Eight rows -- both adopted rungs x STATUSQUO_ROWS x both protocols -- under each of the
-    three method classes at their adopted configurations. Two of the three rows ARE the status
+    two Drake method classes at their adopted configurations. Two of the three rows ARE the status
     quo; `mugfree` is a legacy column included only for completeness, because iiwa free grasp
     is unmeasured above 45 s where it has 35/27 timeouts. Report it as a legacy row, never as a
     status-quo one.
 
     The cap does not enter target sampling, so every row pairs cell-for-cell against its own
     45 s counterpart on an identical grid_hash: IPOPT against sc_SOLVER2_*_ipopt_*_480_45_*,
-    SNOPT against sc_SNOPTCOMBO_*_mstep0p5. NLopt's adopted configuration was only ever
-    measured at 60 cells, so that column compares on direction and magnitude rather than cell
-    for cell -- say so rather than implying a pairing. And iiwa n4 contained grasp under IPOPT
+    SNOPT against sc_SNOPTCOMBO_*_mstep0p5. And iiwa n4 contained grasp under IPOPT
     must reproduce sc_CAP_iiwa_n4_mug_180_{native,paired} outright, which makes it a direct
     check on this stage, the raised item cap and the Drake pin at once.
     """
@@ -2229,7 +1941,7 @@ def stage_STATUSQUO(wall, targets, guesses, shards, only=None, tag="STATUSQUO", 
     want_solvers = [x.strip() for x in solvers.split(",") if x.strip()]
     for sv in want_solvers:
         if sv not in SOLVER_CLASSES:
-            raise SystemExit(f"--solvers: {sv!r} is not one of the three method classes "
+            raise SystemExit(f"--solvers: {sv!r} is not one of the Drake method classes "
                              f"{sorted(SOLVER_CLASSES)}")
     if len(set(want_solvers)) != len(want_solvers):
         raise SystemExit("--solvers names a solver twice; each column is measured once")
@@ -2311,11 +2023,11 @@ def _screw_require_statusquo_wall(wall, stage):
 
 
 def stage_SCREW(wall, targets, guesses, shards, only=None, tag="SCREW", seed=1,
-                solvers="ipopt,snopt,nlopt", starts="paired,native", primary=SCREW_PRIMARY,
+                solvers="ipopt,snopt", starts="paired,native", primary=SCREW_PRIMARY,
                 adopted=SCREW_ADOPTED):
-    """The screw arm's status-quo-shaped rows: 2 experiments x 2 protocols x 3 solvers.
+    """The screw arm's status-quo-shaped rows: 2 experiments x 2 protocols x 2 solvers.
 
-    Twelve logical runs on the primary rung at its adopted chart, deliberately the same
+    Eight logical runs on the primary rung at its adopted chart, deliberately the same
     shape, cap and seed as stage_STATUSQUO so the rows are directly comparable with the
     record's. Each solver at its own adopted configuration and NO settings axis: the solver
     axis is closed, and this stage is about a robot.
@@ -2324,7 +2036,7 @@ def stage_SCREW(wall, targets, guesses, shards, only=None, tag="SCREW", seed=1,
     want_solvers = [x.strip() for x in solvers.split(",") if x.strip()]
     for name in want_solvers:
         if name not in SOLVER_CLASSES:
-            raise SystemExit(f"--solvers: {name!r} is not one of the three method classes "
+            raise SystemExit(f"--solvers: {name!r} is not one of the Drake method classes "
                              f"{sorted(SOLVER_CLASSES)}")
     want_starts = [x.strip() for x in starts.split(",") if x.strip()]
     wall = _screw_require_statusquo_wall(wall, f"stage {tag}")
@@ -2353,7 +2065,7 @@ def stage_SCREW(wall, targets, guesses, shards, only=None, tag="SCREW", seed=1,
 #: pre-registered cap rule (cluster/SCREW_ARM_RUNBOOK.md): either arm has >= 24 of 480 cells
 #: stopped at a budget. Listed here rather than derived, so the manifest cannot move when a
 #: results file does. All are iteration-cap-bound (IPOPT's default 3000, SNOPT's 3000 majors
-#: or its total minor budget); the NLopt rows are wall-clock-bound and are NOT here, because
+#: or its total minor budget); wall-clock-bound rows are NOT here, because
 #: the clock stays at 180 s (Thomas: "Don't raise the wall clock timeout. If it's that slow,
 #: it's not usable."). The p050_n6 IPOPT grasp rows were measured in all three stages and
 #: appear once.
@@ -2385,8 +2097,7 @@ def stage_SCREWCAP(wall, targets, guesses, shards, only=None, tag="SCREWCAP", se
     SNOPT, its total iteration budget) raised past anything reachable in 180 s. So the wall
     clock is the ONLY budget, which is what ProgramOptions' own note says was intended, and
     the rows pair cell-for-cell with their originals on `grid_hash`. `max_iter` is one field
-    feeding three solvers (IPOPT max_iter, SNOPT majors, NLopt max_eval), which is safe here
-    only because every row is IPOPT or SNOPT; the selftest holds that.
+    feeding both solvers (IPOPT max_iter, SNOPT majors).
     """
     wall = _screw_require_statusquo_wall(wall, "stage SCREWCAP")
     wanted = set(only.split(",")) if only else None
@@ -2542,21 +2253,13 @@ def stage_CUDAGRAPH(suffix=""):
 ## base flags plus:
 ##   - `--set flow_cuda_graph=True` (requires --compile, which item() always emits);
 ##   - the LIFTED iteration budgets everywhere, `_itcap_extra`: IPOPT max_iter 1e6, SNOPT
-##     1e5 majors / 1e8 minors, NLopt untouched (its eval cap was unset in the record and the
-##     clock binds). Starting at the lifted budgets is what stage ITCAP's lesson buys: no row
+##     1e5 majors / 1e8 minors. Starting at the lifted budgets is what stage ITCAP's lesson buys: no row
 ##     needs a second pass to lift a budget it turns out to have been sitting at.
 ## The clock stays at 180 s (Thomas: "Don't raise the wall clock timeout").
 ##
 ## THREE SUB-STAGES, three manifests, so the controls can be queued AFTER the primary rows:
 ##   REMEASURE         the primary: 5 robots x 2 rows x 2 starts x 2 solvers = 40 logical
-##                     runs, `--config latent`. IPOPT and SNOPT only (Thomas, 2026-10-08:
-##                     "Skip remeasuring NLopt, it's way too slow" -- its rows run to the 180 s
-##                     clock on both arms and were ~85 of the 102 node-hours).
-##   REMEASURE_NLOPT   the primary's NLopt rows, 4 record robots x 2 x 2 = 16 logical runs,
-##                     same tag family, queued LAST with a dependency on every other job so
-##                     they run only if the nodes would otherwise idle, and may be killed
-##                     unrun. Until they complete the record's NLopt columns stand as measured
-##                     on the old scene and are reported with that caveat.
+##                     runs, `--config latent`. IPOPT and SNOPT.
 ##   REMEASURE_LEGACY  IPOPT only, all five robots, `--set legacy_robot_settings=True`:
 ##                     the fixed scene under the OLD settings, so against the primary it
 ##                     attributes settings-vs-scene (both arms, since the unification touched
@@ -2573,17 +2276,16 @@ def stage_CUDAGRAPH(suffix=""):
 ##
 ## ORDER (render()'s `order` key, claimed in file order): the grasp rows on the four wsg
 ## robots first -- the rows the yaw defect sat under -- then Panda grasp, then every pose
-## row, IPOPT before SNOPT throughout. (The NLopt-last rank in `_remeasure_order` is kept so
-## the function stays total over SOLVER_CLASSES; no REMEASURE item carries it.)
+## row, IPOPT before SNOPT throughout.
 
 #: One entry per robot of the re-measurement: (robot, builder, only-filter, solvers, wsg?).
 #: `wsg` marks the robots whose gripper SDF carried the yaw defect -- their grasp rows go first.
 REMEASURE_ROBOTS = (
-    ("iiwa", "STATUSQUO", "iiwa:n4", "ipopt,snopt,nlopt", True),
-    ("soft12", "SOFT12", "soft12", "ipopt,snopt,nlopt", True),
-    (SCREW_PRIMARY, "SCREW", SCREW_PRIMARY, "ipopt,snopt,nlopt", True),
+    ("iiwa", "STATUSQUO", "iiwa:n4", "ipopt,snopt", True),
+    ("soft12", "SOFT12", "soft12", "ipopt,snopt", True),
+    (SCREW_PRIMARY, "SCREW", SCREW_PRIMARY, "ipopt,snopt", True),
     (GVS_PRIMARY, "GVS", GVS_PRIMARY, GVS_SOLVERS, True),
-    ("panda", "STATUSQUO", "panda:n6", "ipopt,snopt,nlopt", False),
+    ("panda", "STATUSQUO", "panda:n6", "ipopt,snopt", False),
 )
 REMEASURE_VARIANTS = {
     ## name: (tag, solvers fielded, robots restricted to, extra --set, config)
@@ -2591,12 +2293,6 @@ REMEASURE_VARIANTS = {
     "REMEASURE_LEGACY": ("REMEASURE_LEGACY", ("ipopt",), None,
                          ["--set", "legacy_robot_settings=True"], "latent"),
     "REMEASURE_RULE": ("REMEASURE_RULE", ("ipopt",), ("panda", "iiwa"), [], "latent_rule"),
-    ## The primary's NLopt rows, split out so they queue LAST and can be killed unrun
-    ## (Thomas, 2026-10-08: "queue up the NLopt jobs at the very end of all this, just so they
-    ## get run if there's nothing else"). Same tag family as the primary -- they ARE its NLopt
-    ## rows -- so the reporter reads them as such if they complete. GVS never ran NLopt.
-    "REMEASURE_NLOPT": ("REMEASURE", ("nlopt",), ("iiwa", "soft12", SCREW_PRIMARY, "panda"),
-                        [], "latent"),
 }
 REMEASURE_GRAPH = ["--set", "flow_cuda_graph=True"]
 #: The only `--set` names a REMEASURE item may carry, by sub-stage. Anything else would make
@@ -2608,7 +2304,6 @@ REMEASURE_ALLOWED_SETS = {
                          "snopt_iterations_limit", "legacy_robot_settings"},
     "REMEASURE_RULE": {"correction_cost_weight", "flow_cuda_graph", "max_iter",
                        "snopt_iterations_limit"},
-    "REMEASURE_NLOPT": {"correction_cost_weight", "flow_cuda_graph"},
 }
 _REMEASURE_BUILDERS = {"STATUSQUO": lambda **kw: stage_STATUSQUO(180, 60, 8, 8, **kw),
                        "SOFT12": lambda **kw: stage_SOFT12(180, 60, 8, 8, **kw),
@@ -2617,16 +2312,13 @@ _REMEASURE_BUILDERS = {"STATUSQUO": lambda **kw: stage_STATUSQUO(180, 60, 8, 8, 
 
 
 def _remeasure_order(solver, task, wsg):
-    """The claim schedule: wsg grasp (IPOPT, SNOPT), Panda grasp (IPOPT, SNOPT), then pose, NLopt last.
+    """The claim schedule: wsg grasp (IPOPT, SNOPT), Panda grasp (IPOPT, SNOPT), then pose.
 
     Robot before solver within the grasp rows, because the yaw defect sat under the wsg rows and
     they are what the stage exists to answer; the Panda grasp rows next, being the control the
-    defect never touched; pose last of the informative rows. NLopt runs to the clock on both
-    arms on most rows, so it carries the least information per node-hour.
+    defect never touched; pose last.
     """
-    solver_rank = {"ipopt": 0, "snopt": 1, "nlopt": 2}[solver]
-    if solver == "nlopt":
-        return 100 + (0 if task == "mug" else 10)
+    solver_rank = {"ipopt": 0, "snopt": 1}[solver]
     task_rank = 0 if task == "mug" else 1
     robot_rank = 0 if wsg else 1
     return task_rank * 10 + robot_rank * 2 + solver_rank
@@ -2678,7 +2370,7 @@ def stage_GVSO2():
 
 #: The cuspidal arm (`cusp7`, branch cuspidal-arm, 2026-11-25) at record conditions: stage SCREW's
 #: rows (2 tasks x 2 starts, 180 s, 60 x 8, seed 1, hardened, shelf-contained, correction weight 10)
-#: through REMEASURE's transform (CUDA graphs, lifted budgets), IPOPT and SNOPT only (no NLopt on new
+#: through REMEASURE's transform (CUDA graphs, lifted budgets), IPOPT and SNOPT only (on new
 #: robots). Outside the record until Tommy accepts the robot. The fielded chart is PRE-REGISTERED at
 #: n6; CUSPCHART is the n4 rung, reported, never selected from. Allotment estimate borrows the screw
 #: arm's record walls (cusp7 has none yet).
@@ -2711,22 +2403,22 @@ def stage_CUSPCHART():
 #: These constants are the allotment's BASE and are not read from results/, so the arithmetic
 #: is the same on a machine without the record.
 RECORD_MEAN_WALL = {
-    ("iiwa", "mug", "native"):  {"ipopt": (28.66, 2.14), "nlopt": (180.00, 180.00), "snopt": (24.00, 19.42)},
-    ("iiwa", "mug", "paired"):  {"ipopt": (26.56, 2.14), "nlopt": (179.25, 180.00), "snopt": (27.54, 19.42)},
-    ("iiwa", "pose", "native"): {"ipopt": (2.19, 0.09), "nlopt": (79.99, 174.21), "snopt": (2.61, 0.25)},
-    ("iiwa", "pose", "paired"): {"ipopt": (4.51, 0.09), "nlopt": (140.93, 174.21), "snopt": (15.64, 1.03)},
-    ("panda", "mug", "native"):  {"ipopt": (11.62, 8.11), "nlopt": (57.79, 180.00), "snopt": (5.46, 13.05)},
-    ("panda", "mug", "paired"):  {"ipopt": (18.79, 7.95), "nlopt": (180.00, 180.00), "snopt": (20.51, 13.05)},
-    ("panda", "pose", "native"): {"ipopt": (2.20, 0.29), "nlopt": (81.85, 177.10), "snopt": (3.18, 0.26)},
-    ("panda", "pose", "paired"): {"ipopt": (7.04, 0.29), "nlopt": (143.39, 177.09), "snopt": (10.82, 0.26)},
-    ("screw7_p050", "mug", "native"):  {"ipopt": (55.56, 2.37), "nlopt": (180.00, 180.00), "snopt": (28.54, 15.10)},
-    ("screw7_p050", "mug", "paired"):  {"ipopt": (54.77, 2.37), "nlopt": (178.88, 180.00), "snopt": (24.17, 15.06)},
-    ("screw7_p050", "pose", "native"): {"ipopt": (3.88, 0.11), "nlopt": (78.84, 173.25), "snopt": (5.30, 0.23)},
-    ("screw7_p050", "pose", "paired"): {"ipopt": (6.91, 0.11), "nlopt": (152.72, 173.21), "snopt": (10.52, 0.23)},
-    ("soft12", "mug", "native"):  {"ipopt": (12.33, 10.31), "nlopt": (180.00, 180.00), "snopt": (30.39, 22.92)},
-    ("soft12", "mug", "paired"):  {"ipopt": (16.24, 10.60), "nlopt": (179.29, 180.00), "snopt": (34.69, 22.96)},
-    ("soft12", "pose", "native"): {"ipopt": (2.21, 0.36), "nlopt": (50.78, 178.68), "snopt": (6.52, 1.48)},
-    ("soft12", "pose", "paired"): {"ipopt": (10.27, 0.36), "nlopt": (65.01, 178.63), "snopt": (28.10, 1.47)},
+    ("iiwa", "mug", "native"):  {"ipopt": (28.66, 2.14), "snopt": (24.00, 19.42)},
+    ("iiwa", "mug", "paired"):  {"ipopt": (26.56, 2.14), "snopt": (27.54, 19.42)},
+    ("iiwa", "pose", "native"): {"ipopt": (2.19, 0.09), "snopt": (2.61, 0.25)},
+    ("iiwa", "pose", "paired"): {"ipopt": (4.51, 0.09), "snopt": (15.64, 1.03)},
+    ("panda", "mug", "native"):  {"ipopt": (11.62, 8.11), "snopt": (5.46, 13.05)},
+    ("panda", "mug", "paired"):  {"ipopt": (18.79, 7.95), "snopt": (20.51, 13.05)},
+    ("panda", "pose", "native"): {"ipopt": (2.20, 0.29), "snopt": (3.18, 0.26)},
+    ("panda", "pose", "paired"): {"ipopt": (7.04, 0.29), "snopt": (10.82, 0.26)},
+    ("screw7_p050", "mug", "native"):  {"ipopt": (55.56, 2.37), "snopt": (28.54, 15.10)},
+    ("screw7_p050", "mug", "paired"):  {"ipopt": (54.77, 2.37), "snopt": (24.17, 15.06)},
+    ("screw7_p050", "pose", "native"): {"ipopt": (3.88, 0.11), "snopt": (5.30, 0.23)},
+    ("screw7_p050", "pose", "paired"): {"ipopt": (6.91, 0.11), "snopt": (10.52, 0.23)},
+    ("soft12", "mug", "native"):  {"ipopt": (12.33, 10.31), "snopt": (30.39, 22.92)},
+    ("soft12", "mug", "paired"):  {"ipopt": (16.24, 10.60), "snopt": (34.69, 22.96)},
+    ("soft12", "pose", "native"): {"ipopt": (2.21, 0.36), "snopt": (6.52, 1.48)},
+    ("soft12", "pose", "paired"): {"ipopt": (10.27, 0.36), "snopt": (28.10, 1.47)},
     ("gvs_pushrod9_o1", "mug", "native"):  {"ipopt": (25.97, 12.24), "snopt": (51.35, 35.79)},
     ("gvs_pushrod9_o1", "mug", "paired"):  {"ipopt": (23.36, 12.25), "snopt": (56.07, 35.75)},
     ("gvs_pushrod9_o1", "pose", "native"): {"ipopt": (1.41, 1.40), "snopt": (3.68, 2.23)},
@@ -2764,9 +2456,8 @@ RECORD_SNOPT_UNCLAMPED = {
 #: 1.31-1.48x, the rest the equilibrium solve). The rest of a learned iteration and the whole
 #: joint-space arm are CPU-bound and pay only the CPU contention PROCS=8 costs (1.07x, charged
 #: to the GVS rows, which were measured at PROCS=2).
-#: NLopt rows stay at the record's values: they run to the clock on both arms on most rows, and
-#: a cell at the clock does not finish sooner because its iterations got cheaper. The same is
-#: true of every timed-out cell on IPOPT and SNOPT, so those rows are slightly optimistic.
+#: Timed-out cells do not finish sooner under graphs, so rows with many of them are slightly
+#: optimistic.
 REMEASURE_GRAPH_SPEEDUP = 2.45
 REMEASURE_MPS_PREMIUM = 1.155
 REMEASURE_RECORD_GPU_CONTENTION = {"P8": 1.225, "P2": 1.0}
@@ -2787,8 +2478,6 @@ def _remeasure_mean_wall(robot, task, start, solver):
     L, J = RECORD_MEAN_WALL[key][solver]
     if solver == "snopt" and key in RECORD_SNOPT_UNCLAMPED:
         L, J = RECORD_SNOPT_UNCLAMPED[key]
-    if solver == "nlopt":
-        return L, J
     p2 = robot == GVS_PRIMARY            # stage GVS ran PROCS=2; the record PROCS=8, no MPS
     cpu = REMEASURE_CPU_CONTENTION if p2 else 1.0
     gpu = REMEASURE_RECORD_GPU_CONTENTION["P2" if p2 else "P8"]
@@ -2805,8 +2494,7 @@ def _remeasure_seconds(robot, task, solver, args):
     return 480 * (L + J) / shards + REMEASURE_ITEM_OVERHEAD_S
 
 
-def remeasure_allotment(variants=("REMEASURE", "REMEASURE_LEGACY", "REMEASURE_RULE",
-                                  "REMEASURE_NLOPT"),
+def remeasure_allotment(variants=("REMEASURE", "REMEASURE_LEGACY", "REMEASURE_RULE"),
                         detail=True):
     """Print the node-hour arithmetic: per logical run, then per sub-stage and in total."""
     print("ALLOTMENT -- base: the record's mean wall per cell, both arms (docs/status-quo-tables.md")
@@ -2815,8 +2503,8 @@ def remeasure_allotment(variants=("REMEASURE", "REMEASURE_LEGACY", "REMEASURE_RU
     print(f"learned arm's flow share is rescaled: / {REMEASURE_RECORD_GPU_CONTENTION['P8']:g} "
           f"(the record's PROCS=8-without-MPS contention), / {REMEASURE_GRAPH_SPEEDUP:g} (CUDA "
           f"graphs), x {REMEASURE_MPS_PREMIUM:g}")
-    print(f"(PROCS=8 under MPS); flow share 0.96 rigid, 0.75 soft PCS, 0.29 GVS. NLopt rows at the")
-    print(f"record's values. +{REMEASURE_ITEM_OVERHEAD_S:g} s per item. {REMEASURE_PROCS} solves in "
+    print(f"(PROCS=8 under MPS); flow share 0.96 rigid, 0.75 soft PCS, 0.29 GVS.")
+    print(f"+{REMEASURE_ITEM_OVERHEAD_S:g} s per item. {REMEASURE_PROCS} solves in "
           f"flight per node (PROCS={REMEASURE_PROCS} MPS=1, 2 V100s), {REMEASURE_NODES} nodes.")
     print("Optimistic where cells sit at the clock (they do not finish sooner under graphs); a floor")
     print("on SNOPT rows the record never lifted, which may now cycle too.")
@@ -3982,7 +3670,7 @@ def svgd_allotment():
 ## of sc_REMEASURE_ (same suffix), to be submitted at PROCS=2 with NO MPS.
 ##   The record's 32 logical runs: Panda n6, iiwa n4, soft12 n6, screw7_p050 n6 x mugshelf /
 ##   posetip x paired / native x IPOPT / SNOPT. GVS is outside the record and is not here;
-##   neither are the LEGACY / RULE controls nor NLopt. MINUS the 4 Panda IPOPT runs, which stage
+##   neither are the LEGACY / RULE controls. MINUS the 4 Panda IPOPT runs, which stage
 ##   SVGD_R2 already measures at this condition (its items are those runs, re-tagged sc_SVGD_R2_):
 ##   28 logical runs, sharded as REMEASURE did (8 per run).
 ## Claim order (the coordinator, 2026-10-10): Panda SNOPT, iiwa IPOPT, iiwa SNOPT, screw IPOPT,
@@ -4419,31 +4107,27 @@ def _cvae_selftest():
 ## the screw record's learned rows are redone with it. No sweep: the record's rows only.
 ##
 ## Each item is its RECORD TWIN with only the chart swapped, built by the record's own
-## constructors: stage PAPER (IPOPT, SNOPT at paper conditions), stage REMEASURE_NLOPT (NLopt) and
+## constructors: stage PAPER (IPOPT, SNOPT at paper conditions) and
 ## stage SVGD_R29 `pin4` (AL-SVGD, seed 1). What changes, and nothing else (the selftest holds it):
 ##   * `--arms learned` (the record's joint-space columns pair on the same cells);
 ##   * `--checkpoint models/screw7_p050/screw7_p050__n6r__step620000.pkl`;
 ##   * the tag `sc_SCREWREDO_screw7_p050_n6r_<solver>_<row>_480_180_<start>`: rung token `n6r`, no
 ##     `_pin4` suffix on the svgd rows (parse_tag's six-token tail, as stage CVAE).
-## Same sharding as the twins (8 / 24 / 24 per run).
+## Same sharding as the twins (8 / 24 per run).
 ##
-## THREE MANIFESTS, because PROCS / MPS are per submission and the twins ran under three:
+## TWO MANIFESTS, because PROCS / MPS are per submission (a third, NLopt's, went with NLopt):
 ##   SCREWREDO        IPOPT + SNOPT, 8 runs x 8 shards, PROCS=2 no MPS (stage PAPER's condition);
-##   SCREWREDO_NLOPT  NLopt, 4 runs x 24 shards, PROCS=8 MPS=1 (stage REMEASURE_NLOPT's condition;
-##                    NLopt is clock-bound, so its learned wall must be measured where the record's was);
 ##   SCREWREDO_SVGD   AL-SVGD, 4 runs x 24 shards, PROCS=2 (R29's condition).
 
 SCREWREDO_RUNG = "n6r"
 SCREWREDO_CKPT = f"models/{SCREW_PRIMARY}/{SCREW_PRIMARY}__{SCREWREDO_RUNG}__step620000.pkl"
-SCREWREDO_STAGES = ("SCREWREDO", "SCREWREDO_NLOPT", "SCREWREDO_SVGD")
+SCREWREDO_STAGES = ("SCREWREDO", "SCREWREDO_SVGD")
 
 
 def _screwredo_twins(which):
     """The screw record's items for one SCREWREDO manifest, verbatim from the record's stages."""
     if which == "SCREWREDO":
         src = stage_PAPER()
-    elif which == "SCREWREDO_NLOPT":
-        src = stage_REMEASURE("REMEASURE_NLOPT")
     else:
         src = [it for it in stage_SVGD(CVAE_SVGD_ROUND)
                if _svgd_flag(it["args"], "--tag").endswith(f"_{CVAE_SVGD_VARIANT}")
@@ -4458,15 +4142,13 @@ def _screwredo_seconds(it):
     shards = int(_svgd_flag(a, "--shard").split("/")[1]) if "--shard" in a else 1
     if solver == "svgd":
         per_cell = CVAE_SVGD_CELL_S
-    elif solver == "nlopt":
-        per_cell = _remeasure_mean_wall(it["robot"], task, start, solver)[0]
     else:
         per_cell = _paper_mean_wall(it["robot"], task, start, solver)[0]
     return 480 * per_cell / shards + REMEASURE_ITEM_OVERHEAD_S
 
 
 def stage_SCREWREDO(which="SCREWREDO"):
-    """SCREWREDO (IPOPT + SNOPT), SCREWREDO_NLOPT, SCREWREDO_SVGD (see the section header)."""
+    """SCREWREDO (IPOPT + SNOPT), SCREWREDO_SVGD (see the section header)."""
     items = []
     for it in _screwredo_twins(which):
         a = list(it["args"])
@@ -4486,41 +4168,6 @@ def stage_SCREWREDO(which="SCREWREDO"):
 
 
 
-## ------------------------------------------------------------------------------ NLOPTD --
-## The record's NLopt rows re-run on the NLopt-rows Drake (Thomas 2026-12-18, CLAUDE.md "ONE DRAKE ...
-## except NLopt rows": v1.58.0 + drake#25079 / #25424 / #25426, run_items.sh NLOPT_DRAKE=1). Every item is
-## its stage REMEASURE_NLOPT twin, both arms, with only the tag changed to sc_NLOPTD_<robot>_<rung>_nlopt_
-## <row>_480_180_<start>, except the screw arm, whose learned chart is the record's current one (n6r, as
-## stage SCREWREDO). No separate_collision_binding: #25424 fixes the bug it worked around, so the program
-## is the record's. NLOPTDSMOKE: one shrunken Panda grasp item, a plumbing check of the patched Drake on a GPU.
-NLOPTD_STAGES = ("NLOPTD", "NLOPTDSMOKE")
-
-
-def stage_NLOPTD(which="NLOPTD"):
-    items = []
-    for it in stage_REMEASURE("REMEASURE_NLOPT"):
-        a = list(it["args"])
-        old = _svgd_flag(a, "--tag")
-        assert old.startswith("sc_REMEASURE_") and _svgd_flag(a, "--solver") == "nlopt", old
-        new = "sc_NLOPTD_" + old[len("sc_REMEASURE_"):]
-        if it["robot"] == SCREW_PRIMARY:
-            a[a.index("--checkpoint") + 1] = SCREWREDO_CKPT
-            new = new.replace(f"_{SCREW_PRIMARY}_n6_", f"_{SCREW_PRIMARY}_{SCREWREDO_RUNG}_", 1)
-            assert f"_{SCREWREDO_RUNG}_" in new, new
-        a[a.index("--tag") + 1] = new
-        items.append(dict(it, args=a, id=it["id"].replace(old, new, 1)))
-    if which == "NLOPTDSMOKE":
-        it = next(i for i in items if i["robot"] == "panda" and "_mugshelf_" in i["id"]
-                  and i["id"].endswith("_native_shard0of24"))
-        a = list(it["args"])
-        for k, v in (("--targets", "2"), ("--guesses", "1"), ("--wall-time", "30.0")):
-            a[a.index(k) + 1] = v
-        i = a.index("--shard"); del a[i:i + 2]
-        tag = "sc_NLOPTDSMOKE_panda_n6_nlopt_mugshelf_2_30_native"
-        a[a.index("--tag") + 1] = tag
-        items = [dict(it, args=a, id=tag, seconds=300)]
-    return items
-
 def _screwredo_selftest():
     """Every SCREWREDO item is its screw record twin with only arms, checkpoint and tag changed."""
     fails = []
@@ -4539,10 +4186,9 @@ def _screwredo_selftest():
         a = it["args"]
         return tuple(_svgd_flag(a, f) for f in ("--task", "--start", "--solver", "--shard"))
 
-    tag_re = re.compile(rf"^sc_SCREWREDO_{SCREW_PRIMARY}_{SCREWREDO_RUNG}_(ipopt|snopt|nlopt|svgd)_"
+    tag_re = re.compile(rf"^sc_SCREWREDO_{SCREW_PRIMARY}_{SCREWREDO_RUNG}_(ipopt|snopt|svgd)_"
                         r"(mugshelf|posetip)_480_180_(paired|native)$")
-    want = {"SCREWREDO": (8, 64, {"ipopt", "snopt"}), "SCREWREDO_NLOPT": (4, 96, {"nlopt"}),
-            "SCREWREDO_SVGD": (4, 96, {"svgd"})}
+    want = {"SCREWREDO": (8, 64, {"ipopt", "snopt"}), "SCREWREDO_SVGD": (4, 96, {"svgd"})}
     here = os.path.dirname(os.path.abspath(__file__))
     for which in SCREWREDO_STAGES:
         items = stage_SCREWREDO(which)
@@ -4603,14 +4249,13 @@ def _screwredo_selftest():
 ##
 ## TWO CLIP LADDERS, both measured (Thomas, 2026-10-12, "measure both"): the default
 ## 1e-4 / 1e-3 (../codebase's), tag token ANALYTIC; the tight 1e-8 / 1.1e-4, tag token
-## ANALYTICT. Conditions as the record: IPOPT / SNOPT at PAPER conditions (PROCS=2, no MPS);
-## NLopt at PROCS=8 like the record's own NLopt rows (Thomas), under its own tag tokens
-## (ANALYTICN / ANALYTICNT) because PROCS is a submit-time setting and lives in the tag.
-## Not submitted before Thomas says go.
+## ANALYTICT. Conditions as the record: IPOPT / SNOPT at PAPER conditions (PROCS=2, no MPS).
+## (The NLopt variant, ANALYTIC_NLOPT, was removed with NLopt.) Not submitted before Thomas
+## says go.
 ##
 ## ON CPU NODES (Thomas, 2026-10-13: "the analytic baseline doesn't use GPU (except AL-SVGD), so
 ## those cells should be sent to CPU nodes if available, leaving GPU nodes for GPU work"). The
-## IPOPT / SNOPT / NLopt items (and their smoke) are submitted with PARTITION=xeon-p8, and so drop
+## IPOPT / SNOPT items (and their smoke) are submitted with PARTITION=xeon-p8, and so drop
 ## the two learned-only GPU switches the record's items carry -- `--compile` (the flow's compiled
 ## jacrev) and `flow_cuda_graph=True` -- which no analytic arm reaches and which a GPU-less node
 ## cannot honour. Neither touches the grid, the scene or the tag. submit_bench.sh refuses either
@@ -4622,7 +4267,7 @@ ANALYTIC_LADDERS = {
     "": [],
     "T": ["--set", "analytic_clip_stepback=1e-08", "--set", "analytic_reach_stepback=0.00011"],
 }
-ANALYTIC_PROCS = {"ANALYTIC": 2, "ANALYTIC_NLOPT": 8}
+ANALYTIC_PROCS = {"ANALYTIC": 2}
 #: MEASURED mean seconds per cell, summed over the run's analytic arms, per (robot, task, start,
 #: solver). Laptop sample 2026-10-13: 12 cells of each record grid at the record's lifted budgets,
 #: joint space timed alongside (cluster/laptop wall on its cells 0.95-1.13, so unscaled); a cell
@@ -4638,7 +4283,6 @@ ANALYTIC_CELL_S = {
     ("iiwa", "mug", "native", "snopt"): 15.5, ("iiwa", "mug", "paired", "snopt"): 16.0,
     ("iiwa", "pose", "native", "snopt"): 0.1, ("iiwa", "pose", "paired", "snopt"): 0.1,
 }
-#: NLopt is not sampled: charged the clock per arm (its record joint space sits at it), an upper bound.
 #: The record's learned-only GPU switches, dropped from the CPU-node items (header).
 ANALYTIC_GPU_ONLY = (["--compile"], ["--set", "flow_cuda_graph=True"])
 
@@ -4655,8 +4299,7 @@ def _strip_gpu_only(args):
 
 def stage_ANALYTIC(variant="ANALYTIC"):
     """The analytic arms on the record's Panda and iiwa rows, both clip ladders."""
-    source = {"ANALYTIC": "REMEASURE", "ANALYTIC_NLOPT": "REMEASURE_NLOPT"}[variant]
-    stem = {"ANALYTIC": "ANALYTIC", "ANALYTIC_NLOPT": "ANALYTICN"}[variant]
+    source, stem = {"ANALYTIC": ("REMEASURE", "ANALYTIC")}[variant]
     items = []
     for ladder, extra in ANALYTIC_LADDERS.items():
         token = stem + ladder
@@ -4672,9 +4315,7 @@ def stage_ANALYTIC(variant="ANALYTIC"):
             a += extra
             task, start, solver = (a[a.index(k) + 1] for k in ("--task", "--start", "--solver"))
             shards = int(a[a.index("--shard") + 1].split("/")[1]) if "--shard" in a else 1
-            n_arms = len(ANALYTIC_ARMS[it["robot"]].split(","))
-            per_cell = (n_arms * 180.0 if solver == "nlopt"
-                        else ANALYTIC_CELL_S[(it["robot"], task, start, solver)])
+            per_cell = ANALYTIC_CELL_S[(it["robot"], task, start, solver)]
             seconds = 480 * per_cell / shards + REMEASURE_ITEM_OVERHEAD_S
             items.append(dict(it, args=a, id=it["id"].replace(old, new, 1), seconds=seconds,
                               order=it["order"] + (0 if ladder == "" else 1000)))
@@ -4684,7 +4325,7 @@ def stage_ANALYTIC(variant="ANALYTIC"):
 def stage_ANALYTIC_CPP():
     """The default clip ladder's IPOPT / SNOPT items again on the C++ backend (Thomas,
     2026-10-13: measure both backends). Tag token ANALYTICC; one extra --set. The tight ladder,
-    NLopt and AL-SVGD (which never calls this map: it has its own torch twins) stay on the
+    AL-SVGD (which never calls this map: it has its own torch twins) stays on the
     Python reference. Needs cluster/build_cpp_job.sh's sentinel (submit_bench.sh checks)."""
     items = []
     for it in stage_ANALYTIC("ANALYTIC"):
@@ -4703,7 +4344,7 @@ def stage_ANALYTIC_SMOKE():
     """2 targets x 2 guesses at 60 s: every robot x task x protocol x solver x ladder, one item
     each, unsharded -- the cluster pipeline end to end before the real stages."""
     items = []
-    for it in stage_ANALYTIC("ANALYTIC") + stage_ANALYTIC("ANALYTIC_NLOPT") + stage_ANALYTIC_CPP():
+    for it in stage_ANALYTIC("ANALYTIC") + stage_ANALYTIC_CPP():
         a = list(it["args"])
         if "--shard" in a:
             k = a.index("--shard")
@@ -4784,9 +4425,9 @@ def stage_ANALYTIC_SVGD_SMOKE():
 def analytic_allotment():
     print("ANALYTIC ALLOTMENT -- the analytic arms, both clip ladders, per robot x solver.")
     print("  Seconds per cell: MEASURED on the laptop 2026-10-13 (ANALYTIC_CELL_S, ANALYTIC_SVGD_CELL_S;")
-    print(f"  clock stops charged 180 s); NLopt charged the clock; +{REMEASURE_ITEM_OVERHEAD_S:g} s per item.")
+    print(f"  clock stops charged 180 s); +{REMEASURE_ITEM_OVERHEAD_S:g} s per item.")
     print(f"\n  {'stage':<16}{'PROCS':>6}{'runs':>6}{'items':>7}{'solve-h':>9}{'node-h':>8}")
-    for variant in ("ANALYTIC", "ANALYTIC_NLOPT"):
+    for variant in ("ANALYTIC",):
         its = stage_ANALYTIC(variant)
         runs = {i["id"].rsplit("_shard", 1)[0] for i in its}
         secs = sum(i["seconds"] for i in its)
@@ -5057,8 +4698,7 @@ def stage_TRAJ(wall, targets, guesses, shards, only=None, tag="TRAJ", seed=1):
 
 def _mergechk_pick(items, shards):
     """Items of a stage of record restricted to IPOPT/SNOPT rows of the record's two experiments,
-    and to the named 8-way shards. NLopt is left out: its cells mostly run to the clock, and only
-    converged cells are compared."""
+    and to the named 8-way shards."""
     keep = tuple(f"_shard{k}of8" for k in shards)
     out = []
     for it in items:
@@ -5216,7 +4856,7 @@ def stage_OVR(which):
 ## the obstacle arguments appended (OBST) or the `--scene` value swapped (PILLAR) and the tag/id
 ## prefix changed. IPOPT rows: stage PAPER (iiwa, screw, soft PCS) and SVGD_R2 (Panda); AL-SVGD
 ## rows: SVGD_R29 `pin4` (learned) and SVGD_R30 `pin4kq` (joint space). NOT the seed-2 `pin4s2`
-## items, NOT the paired protocol, NOT SNOPT/NLopt. `seconds` is the RECORD item's estimate, a
+## items, NOT the paired protocol, NOT SNOPT. `seconds` is the RECORD item's estimate, a
 ## record-difficulty LOWER bound (obstacles add collision rows and rejected candidates).
 OBST_RUNGS = (0, 8, 16, 32, 64)
 PILLAR_RUNGS = (("000", None), ("040", "pillars_r040"), ("080", "pillars_r080"),
@@ -5540,7 +5180,7 @@ def selftest():
                          ("POSE2", stage_POSE2(45, 60, 8, 8)),
                          ("CAP", stage_CAP(45, 60, 8, 16)),
                          ("SOLVER", stage_SOLVER(45, 15, 4, 4)),
-                         ("SOLVER-all", stage_SOLVER(45, 15, 4, 4, solvers="snopt,nlopt")),
+                         ("SOLVER-all", stage_SOLVER(45, 15, 4, 4, solvers="snopt")),
                          ("SOLVER2", stage_SOLVER2(45, 60, 8, 8)),
                          ("SWEEP", stage_SWEEP(45, 15, 4, 1,
                                                solvers="ipopt,snopt")),
@@ -5556,8 +5196,6 @@ def selftest():
                          ("STATUSQUO", stage_STATUSQUO(180, 60, 8, 8)),
                          ("STATUSQUO-ipopt", stage_STATUSQUO(180, 60, 8, 8, solvers="ipopt",
                                                              starts="paired")),
-                         ("NLOPTTUNE", stage_NLOPTTUNE(45, 15, 4, 1)),
-                         ("NLOPTTUNE-nocap", stage_NLOPTTUNE(45, 15, 4, 1, cap=False)),
                          ("STEP480", stage_STEP(45, 60, 8, 8, solvers="ipopt",
                                                 settings="default,theta1",
                                                 starts="paired,native", tag="STEP480")),
@@ -5641,9 +5279,9 @@ def selftest():
     ## different measurements and would otherwise resolve to the same summary.json and
     ## overwrite each other. The iiwa script had exactly that bug for the solver field.
     solver_fails = []
-    runs = stage_SOLVER(45, 15, 4, 1, solvers="snopt,nlopt")
-    if len(runs) != 24:
-        solver_fails.append("should be 24 logical runs (2 robots x 3 solvers x 2 tasks "
+    runs = stage_SOLVER(45, 15, 4, 1, solvers="snopt")
+    if len(runs) != 16:
+        solver_fails.append("should be 16 logical runs (2 robots x 2 solvers x 2 tasks "
                             "x 2 starts), got %d" % len(runs))
     seen_solvers, seen_rungs = set(), set()
     for it in runs:
@@ -5666,8 +5304,8 @@ def selftest():
     if "ipopt" not in seen_solvers:
         solver_fails.append("no ipopt baseline generated -- the new solvers would have "
                             "nothing on this grid to be read against")
-    if seen_solvers != {"ipopt", "snopt", "nlopt"}:
-        solver_fails.append("fielded solvers %r, expected all three method classes"
+    if seen_solvers != {"ipopt", "snopt"}:
+        solver_fails.append("fielded solvers %r, expected both Drake method classes"
                             % sorted(seen_solvers))
     if len(seen_rungs) != 2:
         solver_fails.append("should field exactly the two adopted rungs, got %r" % seen_rungs)
@@ -5679,7 +5317,7 @@ def selftest():
     for msg in solver_fails:
         print(f"FAIL stage SOLVER: {msg}")
     if not solver_fails:
-        print("ok   stage SOLVER: 24 runs, all three method classes, solver in every tag, "
+        print("ok   stage SOLVER: 16 runs, both Drake method classes, solver in every tag, "
               "adopted rungs and adopted placements")
     fails += len(solver_fails)
 
@@ -5687,10 +5325,10 @@ def selftest():
     ## three placements per robot (the contained grasp rows are the addition), and the
     ## triage solvers drawn on a DIFFERENT and correctly-labelled grid.
     s2_fails = []
-    runs2 = stage_SOLVER2(45, 60, 8, 1, solvers="snopt", triage_solvers="nlopt",
+    runs2 = stage_SOLVER2(45, 60, 8, 1, solvers="ipopt", triage_solvers="snopt",
                           triage_targets=15, triage_guesses=4, triage_shards=1)
-    if len(runs2) != 36:
-        s2_fails.append("should be 36 logical runs (2 robots x 3 solvers x 3 placements "
+    if len(runs2) != 24:
+        s2_fails.append("should be 24 logical runs (2 robots x 2 solvers x 3 placements "
                         "x 2 starts), got %d" % len(runs2))
     scales, placements = {}, set()
     for it in runs2:
@@ -5717,9 +5355,9 @@ def selftest():
                             "a no-op" % it["id"])
         if task == "pose" and a[a.index("--placement-point") + 1] != "fingertips":
             s2_fails.append("%s: pose should use the adopted fingertip containment" % it["id"])
-    if scales.get("ipopt") != {480} or scales.get("snopt") != {480}:
+    if scales.get("ipopt") != {480}:
         s2_fails.append("full-scale solvers are not all at 480 cells: %r" % scales)
-    if scales.get("nlopt") != {60}:
+    if scales.get("snopt") != {60}:
         s2_fails.append("the triage solver is not at the 60-cell grid: %r" % scales)
     for robot in ("panda", "iiwa"):
         want = {(robot, "mug", "free"), (robot, "mug", "shelf"), (robot, "pose", "shelf")}
@@ -5733,7 +5371,7 @@ def selftest():
     for msg in s2_fails:
         print(f"FAIL stage SOLVER2: {msg}")
     if not s2_fails:
-        print("ok   stage SOLVER2: 36 runs, 480 cells for ipopt/snopt and 60 for nlopt, "
+        print("ok   stage SOLVER2: 24 runs, 480 cells for ipopt and 60 for the triage solver, "
               "three placements per robot, cell count and solver in every tag")
     fails += len(s2_fails)
 
@@ -5860,7 +5498,7 @@ def selftest():
     if {it["args"][it["args"].index("--start") + 1] for it in conf} != {"paired", "native"}:
         st_fails.append("the confirmation form does not field both protocols")
     ## Every guard must FIRE, not merely be present.
-    for bad, why in ((dict(solvers="nlopt"), "a solver with no step-rejection table"),
+    for bad, why in ((dict(solvers="svgd"), "a solver with no step-rejection table"),
                      (dict(starts="warmstart"), "an unknown start protocol"),
                      (dict(settings="default,nosuchtoken"), "an unknown setting token"),
                      (dict(settings="theta1"), "a settings filter with no default baseline")):
@@ -6052,12 +5690,11 @@ def selftest():
     ## Stage STATUSQUO. This is the campaign of record, so its invariants are about what must
     ## NOT vary: one cap (180 s), one configuration per solver (no settings axis at all -- that
     ## question is closed and reopening it here would silently make this a tuning stage), the
-    ## adopted arms, and the hardened scene. Per-solver sharding is checked because NLopt's
-    ## ~44 h logical run is the one thing here that can exceed run_items.sh's ITEM_TIMEOUT.
+    ## adopted arms, and the hardened scene, with each solver sharded at its own scale.
     sq_fails = []
     runs_sq = stage_STATUSQUO(180, 60, 8, 8)
     want_sq = 2 * len(STATUSQUO_ROWS) * 2 * sum(8 * STATUSQUO_SHARD_SCALE[s]
-                                                for s in ("ipopt", "snopt", "nlopt"))
+                                                for s in ("ipopt", "snopt"))
     if len(runs_sq) != want_sq:
         sq_fails.append("expected %d items, got %d" % (want_sq, len(runs_sq)))
     seen_sq = {}
@@ -6106,7 +5743,7 @@ def selftest():
         seen_sq.setdefault(base, 0)
         seen_sq[base] += 1
     ## Every solver must reach all twelve rows, and each logical run must be sharded at its
-    ## solver's own scale -- the check that NLopt did not silently inherit IPOPT's 8.
+    ## solver's own scale.
     for solver, scale in STATUSQUO_SHARD_SCALE.items():
         rows = [b for b in seen_sq if f"_{solver}_" in b]
         if len(rows) != 2 * len(STATUSQUO_ROWS) * 2:
@@ -6127,7 +5764,7 @@ def selftest():
     ## And the guards must fire.
     for kwargs, why in ((dict(wall=45), "a 45 s cap, where contained grasp is a cap artefact"),
                         (dict(solvers="ipopt,ipopt"), "a solver named twice"),
-                        (dict(solvers="ipopt,gurobi"), "a solver outside the three classes"),
+                        (dict(solvers="ipopt,gurobi"), "a solver outside the two classes"),
                         (dict(starts="warmstart"), "an unknown start protocol")):
         kw = dict(wall=180, targets=60, guesses=8, shards=8)
         kw.update(kwargs)
@@ -6139,119 +5776,9 @@ def selftest():
     for msg in sq_fails:
         print(f"FAIL stage STATUSQUO: {msg}")
     if not sq_fails:
-        print("ok   stage STATUSQUO: %d items, 3 solvers x 8 rows at 480 cells / 180 s, "
-              "seed 1, adopted configurations only, NLopt sharded %dx"
-              % (want_sq, STATUSQUO_SHARD_SCALE["nlopt"]))
+        print("ok   stage STATUSQUO: %d items, 2 solvers x 8 rows at 480 cells / 180 s, "
+              "seed 1, adopted configurations only" % want_sq)
     fails += len(sq_fails)
-
-    ## Stage NLOPTTUNE. The invariant that matters here is that its options are silently inert
-    ## if mis-specified: no inner option may appear without an inner algorithm. Its items must
-    ## also name no Drake -- there is one install and it is the pin -- and the cap arm must be
-    ## sharded or it exceeds run_items.sh's ITEM_TIMEOUT.
-    nl_fails = []
-    runs_nl = stage_NLOPTTUNE(45, 15, 4, 1)
-    want_nl = 2 * 3 * 2 * (len(NLOPTTUNE_NLOPT) + NLOPTTUNE_CAP_SHARDS)
-    if len(runs_nl) != want_nl:
-        nl_fails.append("expected %d items, got %d" % (want_nl, len(runs_nl)))
-    names_nl = [n for n, _ in NLOPTTUNE_NLOPT]
-    if len(set(names_nl)) != len(names_nl):
-        nl_fails.append("duplicate setting token in NLOPTTUNE_NLOPT")
-    if "default" not in names_nl:
-        nl_fails.append("no `default` column")
-    if "cap180" in names_nl:
-        nl_fails.append("`cap180` is a wall-time arm and must not be in the settings table -- "
-                        "in it, it would run at the screen's 45 s and measure nothing new")
-    ## `stopval` is plumbed and deliberately unswept; keep it out by test, not by memory.
-    for _n, _sets in NLOPTTUNE_NLOPT:
-        for _k in _sets:
-            if _k.split("=", 1)[0].endswith("algorithm") \
-                    and _k.split("=", 1)[1] in NLOPT_LUKSAN_DISABLED:
-                nl_fails.append("%s names %s, which Drake's NLopt cannot run"
-                                % (_n, _k.split("=", 1)[1]))
-    if any(any("nlopt_stopval" in k for k in sets) for _, sets in NLOPTTUNE_NLOPT):
-        nl_fails.append("nlopt_stopval is deliberately not swept: this cost has no known "
-                        "optimum and stopping on it returns points the task gate rejects")
-    seen_nl, caps = set(), set()
-    for it in runs_nl:
-        a = it["args"]
-        task = a[a.index("--task") + 1]
-        setting = re.sub(r"_shard\d+of\d+$", "", it["id"]).rsplit("_", 1)[-1]
-        if a[a.index("--seed") + 1] != "1":
-            nl_fails.append("%s is not on the out-of-sample seed 1" % it["id"])
-        if a[a.index("--solver") + 1] != "nlopt":
-            nl_fails.append("%s is not an NLopt run" % it["id"])
-        if it["env"] != "-":
-            nl_fails.append("%s names a Drake version; there is one install and it is the "
-                            "project's pin" % it["id"])
-        if a[a.index("--scene") + 1] != "hardened":
-            nl_fails.append("%s is not on the hardened scene" % it["id"])
-        if task == "mug" and "--placement-point" in a:
-            nl_fails.append("%s passes --placement-point on a grasp row" % it["id"])
-        ## Every emitted inner option must be accompanied by a non-empty inner algorithm.
-        inner = [a[i + 1] for i, x in enumerate(a) if x == "--set"
-                 and a[i + 1].startswith("nlopt_local_optimizer_")
-                 and not a[i + 1].startswith("nlopt_local_optimizer_algorithm")]
-        named = [a[i + 1].split("=", 1)[1] for i, x in enumerate(a) if x == "--set"
-                 and a[i + 1].startswith("nlopt_local_optimizer_algorithm=")]
-        if inner and not any(named):
-            nl_fails.append("%s sets %s with no inner algorithm -- Drake would accept it and "
-                            "discard it" % (it["id"], inner))
-        if setting == "cap180":
-            caps.add(it["id"])
-            if a[a.index("--wall-time") + 1] != str(NLOPTTUNE_CAP_WALL):
-                nl_fails.append("%s is the cap arm but not at %s s"
-                                % (it["id"], NLOPTTUNE_CAP_WALL))
-        seen_nl.add((it["robot"], task, a[a.index("--target-placement") + 1],
-                     a[a.index("--start") + 1], setting))
-    for name in names_nl + ["cap180"]:
-        rows_for = {k[:4] for k in seen_nl if k[4] == name}
-        if len(rows_for) != 12:
-            nl_fails.append("setting %r reaches %d of the 12 rows" % (name, len(rows_for)))
-    if len(caps) != 12 * NLOPTTUNE_CAP_SHARDS:
-        nl_fails.append("the cap arm expands to %d items, not 12 x %d -- at 180 s an "
-                        "unsharded 60-cell item is ~6 h against a 4 h ITEM_TIMEOUT"
-                        % (len(caps), NLOPTTUNE_CAP_SHARDS))
-    if NLOPTTUNE_CAP_SHARDS < 2:
-        nl_fails.append("the cap arm must be sharded")
-    if not stage_NLOPTTUNE(45, 15, 4, 1, cap=False):
-        nl_fails.append("cap=False produced nothing")
-    if any("cap180" in i["id"] for i in stage_NLOPTTUNE(45, 15, 4, 1, cap=False)):
-        nl_fails.append("cap=False still emitted the cap arm")
-    for bad, why in ((dict(starts="warmstart"), "an unknown start protocol"),
-                     (dict(settings="default,nosuchtoken"), "an unknown setting token"),
-                     (dict(settings="innerlbfgs"), "a filter with no default baseline")):
-        try:
-            stage_NLOPTTUNE(45, 15, 4, 1, **bad)
-            nl_fails.append("%s was accepted" % why)
-        except SystemExit:
-            pass
-    for smuggled, why in ((("smuggled", ["snopt_major_step_limit=0.5"]), "a SNOPT knob"),
-                          (("inert", ["nlopt_local_optimizer_max_eval=50"]),
-                           "an inner option with no inner algorithm"),
-                          (("inertempty", ["nlopt_local_optimizer_algorithm=",
-                                           "nlopt_local_optimizer_max_eval=50"]),
-                           "an inner option with an EMPTY inner algorithm"),
-                          (("luksan", ["nlopt_local_optimizer_algorithm=LD_LBFGS"]),
-                           "an inner algorithm Drake lists and cannot run"),
-                          (("luksanouter", ["nlopt_algorithm=LD_TNEWTON_PRECOND_RESTART"]),
-                           "an OUTER algorithm Drake lists and cannot run")):
-        try:
-            NLOPTTUNE_NLOPT.append(smuggled)
-            stage_NLOPTTUNE(45, 15, 4, 1)
-            nl_fails.append("%s was accepted into NLOPTTUNE's table" % why)
-        except SystemExit:
-            pass
-        finally:
-            NLOPTTUNE_NLOPT[:] = [e for e in NLOPTTUNE_NLOPT
-                                  if e[0] not in ("smuggled", "inert", "inertempty",
-                                                  "luksan", "luksanouter")]
-    for msg in nl_fails:
-        print(f"FAIL stage NLOPTTUNE: {msg}")
-    if not nl_fails:
-        print("ok   stage NLOPTTUNE: %d items, %d settings + a sharded 180 s cap arm x 12 "
-              "rows each, seed 1, NLopt only, no per-item Drake selector"
-              % (want_nl, len(NLOPTTUNE_NLOPT)))
-    fails += len(nl_fails)
 
     for msg in hard_fails:
         print(f"FAIL stage HARD: {msg}")
@@ -6284,7 +5811,7 @@ def selftest():
     ## silently: a missing checkpoint (a column of zeros, not an error) and a stage that
     ## quietly fields the retired `free` placement.
     screw_fails = []
-    screw_expected = {"SCREW": 12, "SCREWCHART": 12, "SCREWPITCH": 12}
+    screw_expected = {"SCREW": 8, "SCREWCHART": 12, "SCREWPITCH": 12}
     screw_stages = {"SCREW": stage_SCREW, "SCREWCHART": stage_SCREWCHART,
                     "SCREWPITCH": stage_SCREWPITCH}
     for name, builder in sorted(screw_stages.items()):
@@ -6360,7 +5887,7 @@ def selftest():
 
     ## Stage SCREWCAP: exactly the listed rows, each IDENTICAL to its original item apart
     ## from the tag and the lifted iteration budgets -- so it re-measures that row and
-    ## nothing else -- and never an NLopt row, where max_iter would become max_eval.
+    ## nothing else.
     cap = stage_SCREWCAP(STATUSQUO_WALL, 60, 8, 8)
     cap_runs = {r["id"].split("_shard")[0] for r in cap}
     if cap_runs != {f"sc_SCREWCAP_{run}" for run in SCREWCAP_ROWS}:
@@ -6385,8 +5912,6 @@ def selftest():
         if a != b + extra:
             screw_fails.append("stage SCREWCAP: %s differs from its original by more than the "
                                "iteration budgets" % r["id"])
-        if solver == "nlopt":
-            screw_fails.append("stage SCREWCAP: %s is NLopt, where max_iter is max_eval" % r["id"])
     if not any(f.startswith("stage SCREWCAP") for f in screw_fails):
         print("ok   stage SCREWCAP: %d runs / %d items, each its original row plus lifted "
               "iteration budgets, wall clock unchanged" % (len(cap_runs), len(cap)))
@@ -6394,7 +5919,7 @@ def selftest():
     for line in screw_fails:
         print("FAIL " + line)
     if not screw_fails:
-        print("ok   stages SCREW/SCREWCHART/SCREWPITCH: 12/12/12 logical runs, contained "
+        print("ok   stages SCREW/SCREWCHART/SCREWPITCH: 8/12/12 logical runs, contained "
               "placement, every item carrying its own rung's chart")
     fails += len(screw_fails)
 
@@ -6416,10 +5941,10 @@ def selftest():
         ids = [r["id"] for r in runs]
         if len(set(ids)) != len(ids):
             soft_fails.append(f"stage {name}: duplicate item ids")
-        ## Per stage, because they are not the same shape: SOFT12 is 3 solvers x 2
+        ## Per stage, because they are not the same shape: SOFT12 is 2 solvers x 2
         ## experiments x 2 protocols, the two ladders are 3 rungs x 2 x 2 at one solver,
         ## and SOFTFK is 2 forward models x 2 x 2.
-        expected_runs = {"SOFT12": 12, "SOFTDOF": 12, "SOFTCHART": 12, "SOFTFK": 8}[name]
+        expected_runs = {"SOFT12": 8, "SOFTDOF": 12, "SOFTCHART": 12, "SOFTFK": 8}[name]
         logical = len({i.rsplit("_shard", 1)[0] for i in ids})
         if logical != expected_runs:
             soft_fails.append(f"stage {name}: {logical} logical runs, "
@@ -6443,66 +5968,16 @@ def selftest():
         if name == "SOFT12":
             solvers = {r["args"][r["args"].index("--solver") + 1] for r in runs}
             if solvers != set(SOLVER_CLASSES):
-                soft_fails.append(f"stage SOFT12: solvers {sorted(solvers)}, expected all three")
+                soft_fails.append(f"stage SOFT12: solvers {sorted(solvers)}, expected both")
     for msg in soft_fails:
         print(f"FAIL {msg}")
     fails += len(soft_fails)
     if not soft_fails:
-        print("ok   stages SOFT12/SOFTDOF/SOFTCHART: 12 logical runs each, contained rows "
+        print("ok   stages SOFT12/SOFTDOF/SOFTCHART: 8/12/12 logical runs, contained rows "
               "only, status-quo cap, rung and checkpoint on every item, ladders IPOPT-only")
 
-    ## SOFTCAP is checked SEPARATELY, because it breaks two of the invariants above BY
-    ## DESIGN: it is not at the status-quo cap (sweeping the cap is the entire question) and
-    ## it is NLopt, not IPOPT (it adjudicates the NLopt grasp floor). Folding it into the
-    ## loop above would mean weakening two checks that are unqualified statements about every
-    ## other soft stage, so it gets its own, with the things that DO have to hold.
-    cap_fails = []
-    cap_runs = stage_SOFTCAP(180, 60, 8, 8)
-    cap_ids = [r["id"] for r in cap_runs]
-    if len(set(cap_ids)) != len(cap_ids):
-        cap_fails.append("duplicate item ids")
-    logical = len({i.rsplit("_shard", 1)[0] for i in cap_ids})
-    if logical != 2 * len(CAP_SWEEP):
-        cap_fails.append(f"{logical} logical runs, expected {2 * len(CAP_SWEEP)} "
-                         f"({len(CAP_SWEEP)} caps x 2 protocols)")
-    caps_seen = {float(r["args"][r["args"].index("--wall-time") + 1]) for r in cap_runs}
-    if caps_seen != set(CAP_SWEEP):
-        cap_fails.append(f"caps {sorted(caps_seen)}, expected {sorted(CAP_SWEEP)}")
-    ## The middle rung must be the status-quo cap, or it is not a ladder THROUGH the row it
-    ## is adjudicating and the 180 s column is not a reproducibility control on SOFT12.
-    if STATUSQUO_WALL not in caps_seen:
-        cap_fails.append(f"ladder does not pass through the status-quo cap {STATUSQUO_WALL:g}")
-    for r in cap_runs:
-        args = r["args"]
-        if r["script"] != "scripts/soft_arm/soft_arm_benchmark.py":
-            cap_fails.append(f"{r['id']} does not use the soft driver")
-        if args[args.index("--solver") + 1] != "nlopt":
-            cap_fails.append(f"{r['id']} is not the NLopt column it exists to adjudicate")
-        if args[args.index("--task") + 1] != "mug" or "free" in args:
-            cap_fails.append(f"{r['id']} is not the contained grasp row")
-        if args[args.index("--arms") + 1] != "learned,numerical":
-            cap_fails.append(f"{r['id']} does not field exactly two arms")
-        if "--rung" not in args or "--checkpoint" not in args:
-            cap_fails.append(f"{r['id']} omits --rung or --checkpoint")
-    ## A shard at the top cap must stay well inside run_items.sh's 8 h ITEM_TIMEOUT, or a
-    ## killed item takes its node-mates' claims with it. Worst case is every cell timing out.
-    for r in cap_runs:
-        args = r["args"]
-        cap = float(args[args.index("--wall-time") + 1])
-        n_shards = int(args[args.index("--shard") + 1].split("/")[1]) if "--shard" in args else 1
-        cells = int(args[args.index("--targets") + 1]) * int(args[args.index("--guesses") + 1])
-        worst_h = (cells / n_shards) * 2 * cap / 3600.0
-        if worst_h > 4.0:
-            cap_fails.append(f"{r['id']}: worst-case shard {worst_h:.1f} h, over the 4 h bound")
-    for msg in cap_fails:
-        print(f"FAIL stage SOFTCAP: {msg}")
-    fails += len(cap_fails)
-    if not cap_fails:
-        print(f"ok   stage SOFTCAP: {2 * len(CAP_SWEEP)} logical runs over caps "
-              f"{sorted(CAP_SWEEP)}, NLopt contained grasp only, every shard inside 4 h")
-
     ## Stage GVS: the same invariants as the soft stages, on the GVS driver. Two trained
-    ## rungs x 2 experiments x 2 protocols x 2 solvers (IPOPT, SNOPT; no NLopt) = 16 logical
+    ## rungs x 2 experiments x 2 protocols x 2 solvers (IPOPT, SNOPT) = 16 logical
     ## runs; every item names a rung and a checkpoint; contained placement only; the
     ## status-quo cap. Its two derived forms are checked beside it: GVSJS (the pre-check's
     ## joint-space cells, one protocol, untrained chart) and GVSL (learned cells, joined to
@@ -6713,16 +6188,14 @@ def selftest():
     ## must hold fixed to be a re-measurement of the RECORD and not a new campaign: the
     ## record's shape (480 cells, 180 s, seed 1, hardened, inset 0.10, contained at the
     ## fingertips, arms learned,numerical), every item graphed and compiled, the lifted
-    ## iteration budgets on IPOPT and SNOPT and none on NLopt, the record's six-token tag
+    ## iteration budgets on IPOPT and SNOPT, the record's six-token tag
     ## tail, no `--set` outside the whitelist (a solver knob here would make it a tuning
-    ## run), and the queue order the rows were given. Counts: 40 / 20 / 8 logical runs;
-    ## no NLopt item anywhere (Thomas, 2026-10-08).
+    ## run), and the queue order the rows were given. Counts: 40 / 20 / 8 logical runs.
     rm_fails = []
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                     "scripts"))
     from report_statusquo import parse_tag as _sq_parse_tag
     rm_expected = {"REMEASURE": (40, 5 * 2 * 2 * (8 + 8)),
-                   "REMEASURE_NLOPT": (16, 4 * 2 * 2 * 24),
                    "REMEASURE_LEGACY": (20, 20 * 8),
                    "REMEASURE_RULE": (8, 8 * 8)}
     on_disk_rm = {}
@@ -6795,8 +6268,6 @@ def selftest():
                                       sets.get("snopt_iterations_limit")
                                       != str(ITCAP_SNOPT_ITERATIONS)):
                 rm_fails.append(f"{variant}: {it['id']} SNOPT budgets not lifted")
-            if solver == "nlopt" and ("max_iter" in sets or "nlopt_max_eval" in sets):
-                rm_fails.append(f"{variant}: {it['id']} sets a budget on NLopt")
             if variant == "REMEASURE_LEGACY" and sets.get("legacy_robot_settings") != "True":
                 rm_fails.append(f"{variant}: {it['id']} is not the legacy control")
             if variant != "REMEASURE_LEGACY" and "legacy_robot_settings" in sets:
@@ -6808,25 +6279,24 @@ def selftest():
             if it["seconds"] > 28800:
                 rm_fails.append(f"{variant}: {it['id']} estimates past ITEM_TIMEOUT")
         want_solvers = {"REMEASURE": {"ipopt", "snopt"}, "REMEASURE_LEGACY": {"ipopt"},
-                        "REMEASURE_RULE": {"ipopt"}, "REMEASURE_NLOPT": {"nlopt"}}[variant]
+                        "REMEASURE_RULE": {"ipopt"}}[variant]
         if solvers_seen != want_solvers:
             rm_fails.append(f"{variant}: solvers {sorted(solvers_seen)}, expected "
                             f"{sorted(want_solvers)}")
         want_robots = {"REMEASURE": {r for r, *_ in REMEASURE_ROBOTS},
                        "REMEASURE_LEGACY": {r for r, *_ in REMEASURE_ROBOTS},
-                       "REMEASURE_RULE": {"panda", "iiwa"},
-                       "REMEASURE_NLOPT": {r for r, *_ in REMEASURE_ROBOTS} - {GVS_PRIMARY}}[variant]
+                       "REMEASURE_RULE": {"panda", "iiwa"}}[variant]
         if robots_seen != want_robots:
             rm_fails.append(f"{variant}: robots {sorted(robots_seen)}, expected "
                             f"{sorted(want_robots)}")
-        ## GVS fields IPOPT and SNOPT only, as stage GVS did; the other four all three.
+        ## GVS fields IPOPT and SNOPT, as stage GVS did.
         gvs_solvers = {it["args"][it["args"].index("--solver") + 1] for it in items
                        if it["robot"] == GVS_PRIMARY}
         if variant == "REMEASURE" and gvs_solvers != set(GVS_SOLVERS.split(",")):
             rm_fails.append(f"{variant}: GVS solvers {sorted(gvs_solvers)}, expected "
                             f"{GVS_SOLVERS}")
         ## The ORDER is the schedule: wsg grasp before Panda grasp before pose, IPOPT before
-        ## SNOPT, NLopt last. Checked on the rendered lines, which is what run_items.sh reads.
+        ## SNOPT. Checked on the rendered lines, which is what run_items.sh reads.
         by_id = {it["id"]: it for it in items}
         wsg_of = {r: w for r, *_, w in REMEASURE_ROBOTS}
         order_seen = []
@@ -6865,7 +6335,7 @@ def selftest():
             a = list(it["args"])
             core = a[:a.index("--tag")] + a[a.index("--tag") + 2:]
             solver = a[a.index("--solver") + 1]
-            budget = _itcap_extra(solver)[1] if solver != "nlopt" else []
+            budget = _itcap_extra(solver)[1]
             suffix = REMEASURE_GRAPH + budget + list(extra_set)
             if core[-len(suffix):] != suffix:
                 rm_fails.append(f"{variant}: {it['id']} does not end in the stage's additions")
@@ -6886,8 +6356,8 @@ def selftest():
         print(f"FAIL stage REMEASURE: {msg}")
     fails += len(rm_fails)
     if not rm_fails:
-        print("ok   stages REMEASURE/LEGACY/RULE/NLOPT: 40/20/8/16 logical runs, the record's rows "
-              "re-tagged + graphs + lifted budgets, wsg grasp first, NLopt split out and last")
+        print("ok   stages REMEASURE/LEGACY/RULE: 40/20/8 logical runs, the record's rows "
+              "re-tagged + graphs + lifted budgets, wsg grasp first")
 
     ## The svgd branch's stages. What must hold: svgd is NOT a fourth SOLVER_CLASSES entry; R2 is
     ## stage REMEASURE's Panda IPOPT items verbatim but for the tag, and R7IPOPT is R2's items at
@@ -7418,7 +6888,7 @@ def selftest():
               f"(default environment)")
 
     ## Stage PAPER: stage REMEASURE's primary items, identical args modulo the tag, minus GVS and
-    ## minus Panda IPOPT (SVGD_R2 has those); 28 logical runs; no control, no NLopt; schedule.
+    ## minus Panda IPOPT (SVGD_R2 has those); 28 logical runs; no control; schedule.
     pp_fails = []
     pp = stage_PAPER()
     rm_by_id = {it["id"]: it for it in stage_REMEASURE("REMEASURE")}
@@ -7439,7 +6909,7 @@ def selftest():
         if it["robot"] == GVS_PRIMARY or solver not in ("ipopt", "snopt") or \
                 (it["robot"] == "panda" and solver == "ipopt") or \
                 any("legacy_robot_settings" in x for x in a) or a[a.index("--config") + 1] != "latent":
-            pp_fails.append(f"{it['id']} is outside the stage (GVS, NLopt, Panda IPOPT or a control)")
+            pp_fails.append(f"{it['id']} is outside the stage (GVS, Panda IPOPT or a control)")
         seen.add((it["robot"], solver))
     if seen != set(PAPER_SCHEDULE):
         pp_fails.append(f"robot x solver {sorted(seen)}, expected {sorted(PAPER_SCHEDULE)}")
@@ -7464,14 +6934,13 @@ def selftest():
     fails += len(pp_fails)
     if not pp_fails:
         print("ok   stage PAPER: 28 logical runs / 224 items, REMEASURE's primary items re-tagged "
-              "sc_PAPER_, no GVS / NLopt / controls / Panda IPOPT, Panda SNOPT first")
+              "sc_PAPER_, no GVS / controls / Panda IPOPT, Panda SNOPT first")
 
-    ## Stages ANALYTIC / ANALYTIC_NLOPT / ANALYTIC_SMOKE: each item is the record's item for the
+    ## Stages ANALYTIC / ANALYTIC_SMOKE: each item is the record's item for the
     ## same row with ONLY --arms, the tag and (tight ladder) the two clip --sets changed, so the
     ## grid and the scene fingerprint pair with the record; Panda and iiwa only; the counts.
     an_fails = []
-    for variant, source, n_runs, n_items in (("ANALYTIC", "REMEASURE", 32, 256),
-                                             ("ANALYTIC_NLOPT", "REMEASURE_NLOPT", 16, 384)):
+    for variant, source, n_runs, n_items in (("ANALYTIC", "REMEASURE", 32, 256),):
         its = stage_ANALYTIC(variant)
         src = {it["id"]: it for it in stage_REMEASURE(source)}
         runs = {it["id"].rsplit("_shard", 1)[0] for it in its}
@@ -7481,7 +6950,7 @@ def selftest():
         for it in its:
             a = it["args"]
             tag = a[a.index("--tag") + 1]
-            m = re.match(r"sc_(ANALYTICN?)(T?)_", tag)
+            m = re.match(r"sc_(ANALYTIC)(T?)_", tag)
             if m is None or it["robot"] not in ANALYTIC_ARMS:
                 an_fails.append(f"{it['id']}: bad tag or robot")
                 continue
@@ -7505,10 +6974,10 @@ def selftest():
             in i["args"] or not i["id"].startswith("sc_ANALYTICC_") for i in cpp):
         an_fails.append(f"ANALYTIC_CPP: {len(cpp)} items, expected 128 (16 runs), default ladder, "
                         f"the one --set")
-    if len(sm) != 64 or any("--shard" in i["args"] for i in sm) or \
+    if len(sm) != 48 or any("--shard" in i["args"] for i in sm) or \
             any(not i["id"].startswith("sc_ANALYTICSMOKE") for i in sm) or \
             any("--compile" in i["args"] or "flow_cuda_graph=True" in i["args"] for i in sm):
-        an_fails.append(f"ANALYTIC_SMOKE: {len(sm)} items (expected 64, unsharded, sc_ANALYTICSMOKE*, "
+        an_fails.append(f"ANALYTIC_SMOKE: {len(sm)} items (expected 48, unsharded, sc_ANALYTICSMOKE*, "
                         f"no GPU-only switch)")
     if ALL_ARMS["iiwa"] != "learned,numerical":
         an_fails.append("ALL_ARMS changed: the old stages' manifests would not regenerate")
@@ -7541,8 +7010,8 @@ def selftest():
         print(f"FAIL stage ANALYTIC: {msg}")
     fails += len(an_fails)
     if not an_fails:
-        print("ok   stages ANALYTIC / ANALYTIC_NLOPT / ANALYTIC_CPP / ANALYTIC_SMOKE / ANALYTIC_SVGD(_SMOKE): "
-              "32 / 16 / 16 / 64 / 32 / 32 runs, the record's Panda and iiwa items (svgd: R20's pin2) with only the "
+        print("ok   stages ANALYTIC / ANALYTIC_CPP / ANALYTIC_SMOKE / ANALYTIC_SVGD(_SMOKE): "
+              "32 / 16 / 48 / 32 / 32 runs, the record's Panda and iiwa items (svgd: R20's pin2) with only the "
               "arms, tag, kernel and clip ladder changed (and, on the CPU-node stages, the "
               "learned-only GPU switches dropped)")
 
@@ -7565,8 +7034,8 @@ def selftest():
         print(f"FAIL stage SCREWREDO: {msg}")
     fails += len(sr_fails)
     if not sr_fails:
-        print("ok   stages SCREWREDO / SCREWREDO_NLOPT / SCREWREDO_SVGD: 8 / 4 / 4 runs (64 / 96 / 96 "
-              "items); every item is its screw record twin (PAPER, REMEASURE_NLOPT, R29 pin4) with "
+        print("ok   stages SCREWREDO / SCREWREDO_SVGD: 8 / 4 runs (64 / 96 "
+              "items); every item is its screw record twin (PAPER, R29 pin4) with "
               "only arms, checkpoint (n6r) and tag changed; committed manifests current")
 
     ladder_fails = _ladder_paths_match_export()
@@ -7586,7 +7055,7 @@ def main():
                         "formulation cannot be paired against an archived one by accident")
     p.add_argument("--reg", default=None,
                    help="Stage H only: the G_SETTINGS name to cross-test")
-    p.add_argument("--stage", choices=["SOLVER", "SOLVER2", "SWEEP", "STEP", "SNOPTTUNE", "SNOPTCOMBO", "NLOPTTUNE", "STATUSQUO", "SCREW", "SCREWCHART", "SCREWPITCH", "SCREWCAP", "CKPT", "LADDER", "LADDERTRI", "TRAJ", "HARD", "HARDTRI", "HARDMUG", "POSE2", "FINGER", "GRASPFREE", "INSET", "CAP", "SOFT12", "SOFTDOF", "SOFTCHART", "SOFTCAP", "SOFTFK", "GVS", "GVSJS", "GVSL", "GVSPREM", "GVSPREM2", "MERGECHKGVS", "MERGECHKREC", "MERGECHKSCREW", "SEGVREP", "SEGVFIX", "WATCHCHK", "OVR_REMEASURE", "OVR_PAPER", "OVR_ANALYTIC", "OVR_ANALYTIC_CPP", "GVSO2", "CUSP", "CUSPCHART", "ITCAP", "CUDAGRAPH", "CUDAGRAPHP2", "CUDAGRAPHMPS", "REMEASURE", "REMEASURE_LEGACY", "REMEASURE_RULE", "REMEASURE_NLOPT",
+    p.add_argument("--stage", choices=["SOLVER", "SOLVER2", "SWEEP", "STEP", "SNOPTTUNE", "SNOPTCOMBO", "STATUSQUO", "SCREW", "SCREWCHART", "SCREWPITCH", "SCREWCAP", "CKPT", "LADDER", "LADDERTRI", "TRAJ", "HARD", "HARDTRI", "HARDMUG", "POSE2", "FINGER", "GRASPFREE", "INSET", "CAP", "SOFT12", "SOFTDOF", "SOFTCHART", "SOFTFK", "GVS", "GVSJS", "GVSL", "GVSPREM", "GVSPREM2", "MERGECHKGVS", "MERGECHKREC", "MERGECHKSCREW", "SEGVREP", "SEGVFIX", "WATCHCHK", "OVR_REMEASURE", "OVR_PAPER", "OVR_ANALYTIC", "OVR_ANALYTIC_CPP", "GVSO2", "CUSP", "CUSPCHART", "ITCAP", "CUDAGRAPH", "CUDAGRAPHP2", "CUDAGRAPHMPS", "REMEASURE", "REMEASURE_LEGACY", "REMEASURE_RULE",
                                  "SVGD_SMOKE", "SVGD_R2", "SVGD_R1", "SVGD_R1K", "PAPER",
                                  "SVGD_R3", "SVGD_R4", "SVGD_R5", "SVGD_R6", "SVGD_R8",
                                  "SVGD_R9", "SVGD_R10", "SVGD_R11", "SVGD_R12", "SVGD_R7",
@@ -7596,16 +7065,16 @@ def main():
                                  "SVGD_R20", "SVGD_SMOKE_R20", "SVGD_R21", "SVGD_R22", "SVGD_R23",
                                  "SVGD_R24", "SVGD_R26", "SVGD_R27", "SVGD_R28",
                                  "SVGD_R29", "SVGD_R30", "SVGD_R31", "SVGD_R31B", "SVGD_CUSP",
-                                 "ANALYTIC", "ANALYTIC_NLOPT", "ANALYTIC_CPP", "ANALYTIC_SMOKE",
+                                 "ANALYTIC", "ANALYTIC_CPP", "ANALYTIC_SMOKE",
                                  "ANALYTIC_SVGD", "ANALYTIC_SVGD_SMOKE",
                                  "CVAE", "CVAE_SVGD", "CVAESMOKE", "CVAESMOKE_SVGD",
                                  "CVAEF", "CVAEF_SVGD", "OBST", "OBSTV", "OBSTV64R", "OBSTV64RF", "PILLAR",
                                  "OBSTC", "PILLARC", "CUSPOBST", "CUSPR120",
-                                 "SCREWREDO", "SCREWREDO_NLOPT", "SCREWREDO_SVGD", "NLOPTD", "NLOPTDSMOKE",
+                                 "SCREWREDO", "SCREWREDO_SVGD",
                                  "A", "B", "B2", "B3",
                                    "C", "D", "Dbase", "E", "F", "F2", "F3", "G", "H", "FIN"])
     p.add_argument("--settings", default=None,
-                   help="STEP, SNOPTTUNE, SNOPTCOMBO and NLOPTTUNE stages: comma-separated "
+                   help="STEP, SNOPTTUNE and SNOPTCOMBO stages: comma-separated "
                         "setting tokens to field, so a confirmation runs only the screen's "
                         "survivors without a code edit. Must include 'default' (and, for "
                         "SNOPTCOMBO, 'mstep0p5', which is its second pre-registered bar).")
@@ -7617,7 +7086,7 @@ def main():
                         "looked complete. STEP's 60-cell screen is 'paired' (diagnostic) and "
                         "its confirmation is 'paired,native'; a setting measured on one "
                         "protocol cannot be fielded as SNOPT's configuration.")
-    p.add_argument("--triage-solvers", default="nlopt",
+    p.add_argument("--triage-solvers", default="",
                    help="SOLVER2 stage only: solvers fielded at the 60-cell triage grid "
                         "instead of full scale, so a column that may be near-empty costs "
                         "triage money. Must not overlap --solvers; '' fields none.")
@@ -7626,8 +7095,7 @@ def main():
                         "--starts for why this is not a literal. For the SOLVER stage these "
                         "are fielded alongside the "
                         "ipopt baseline, which is always generated. The axis is three METHOD "
-                        "CLASSES -- ipopt interior point, snopt SQP, nlopt augmented "
-                        "Lagrangian -- so adding one should be justified by the class it "
+                        "CLASSES -- ipopt interior point, snopt SQP -- so adding one should be justified by the class it "
                         "contributes.")
     p.add_argument("--rungs", default=None,
                    help="LADDER/LADDERTRI only: comma-separated rung labels to generate "
@@ -7755,7 +7223,6 @@ def main():
              "REMEASURE": lambda: stage_REMEASURE("REMEASURE"),
              "REMEASURE_LEGACY": lambda: stage_REMEASURE("REMEASURE_LEGACY"),
              "REMEASURE_RULE": lambda: stage_REMEASURE("REMEASURE_RULE"),
-             "REMEASURE_NLOPT": lambda: stage_REMEASURE("REMEASURE_NLOPT"),
              ## The svgd branch's stages take no grid arguments either: they are the record's
              ## rows in their SVGD_STAGE_CONTEXT, and the smokes' shape is SVGD_SMOKE_SHAPE.
              **{s: (lambda s=s: stage_SVGD(s)) for s in SVGD_STAGES},
@@ -7770,7 +7237,6 @@ def main():
              "CUSPOBST": lambda: stage_CUSPOBST(),
              "CUSPR120": lambda: stage_CUSPR120(),
              "ANALYTIC": lambda: stage_ANALYTIC("ANALYTIC"),
-             "ANALYTIC_NLOPT": lambda: stage_ANALYTIC("ANALYTIC_NLOPT"),
              "ANALYTIC_CPP": lambda: stage_ANALYTIC_CPP(),
              "ANALYTIC_SMOKE": lambda: stage_ANALYTIC_SMOKE(),
              "ANALYTIC_SVGD": lambda: stage_ANALYTIC_SVGD(),
@@ -7778,7 +7244,6 @@ def main():
              ## The chart ablation takes no grid arguments: it IS the record's shape.
              **{s: (lambda s=s: stage_CVAE(s)) for s in CVAE_STAGES + CVAEF_STAGES},
              **{s: (lambda s=s: stage_SCREWREDO(s)) for s in SCREWREDO_STAGES},
-             **{s: (lambda s=s: stage_NLOPTD(s)) for s in NLOPTD_STAGES},
              "GVSJS": lambda: stage_GVSJS(args.wall_time, args.targets,
                                           args.guesses, args.shards,
                                           only=args.rungs, **sv),
@@ -7800,17 +7265,9 @@ def main():
              "SOFTCHART": lambda: stage_SOFTCHART(args.wall_time, args.targets,
                                                   args.guesses, args.shards,
                                                   only=args.rungs, **st),
-             "SOFTCAP": lambda: stage_SOFTCAP(args.wall_time, args.targets,
-                                              args.guesses, args.shards,
-                                              only=args.rungs, **st),
              "SOFTFK": lambda: stage_SOFTFK(args.wall_time, args.targets,
                                             args.guesses, args.shards,
                                             only=args.rungs, **st),
-             "NLOPTTUNE": lambda: stage_NLOPTTUNE(args.wall_time, args.targets,
-                                                 args.guesses, args.shards,
-                                                 only=args.rungs,
-                                                 settings=args.settings,
-                                                 **st),
              "HARD": lambda: stage_HARD(args.wall_time, args.targets,
                                         args.guesses, args.shards, only=args.rungs),
              "HARDTRI": lambda: stage_HARD(args.wall_time, args.targets, args.guesses,

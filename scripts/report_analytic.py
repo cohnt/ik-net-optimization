@@ -4,7 +4,7 @@
     python scripts/report_analytic.py --ladder T # only the tight clip ladder
 
 The analytic arm (`analytic` and `analytic8` on the Panda, `analytic` on the iiwa) runs as its
-own stage (ANALYTIC: IPOPT and SNOPT; ANALYTICN: NLopt; a `T` suffix is the tight clip ladder),
+own stage (ANALYTIC: IPOPT and SNOPT; a `T` suffix is the tight clip ladder),
 each item the record's item with only the arms, the tag and the ladder changed. This reader
 pairs every analytic run CELL FOR CELL with the record's run on the same row -- refusing unless
 `grid_hash` and `scene_fingerprint` agree and the cells coincide -- and prints, per row:
@@ -12,13 +12,13 @@ pairs every analytic run CELL FOR CELL with the record's run on the same row -- 
   * L v JS first, the comparison of record (exact McNemar), then each analytic arm A;
   * success, and the cap check: clock stops AND iteration-budget stops (>= 24 flags the row);
   * median iterations over successes and ms per iteration (wall / iterations, median over
-    successes; NLopt has no iterations, so ms per map evaluation there);
+    successes);
   * cost on cells BOTH arms solved (median A and the other's, >= 10 shared cells), A v L, A v JS;
   * mean wall over all cells, clamped at the clock;
   * paired starts scored `unrepresentable_start`, and those solved from the clip band;
   * exact McNemar A v L and A v JS;
   * a NOTE wherever the analytic run and the record ran on different node classes (the
-    IPOPT / SNOPT / NLopt analytic stages run on CPU nodes, the record on GPU nodes), where the
+    IPOPT / SNOPT analytic stages run on CPU nodes, the record on GPU nodes), where the
     seconds columns cross machines.
 
 The analytic arm is an UPPER-BOUND REFERENCE column (Thomas, 2026-10-12): the record's verdicts
@@ -36,12 +36,12 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from scripts.report_statusquo import (BUDGET_CELLS, MIN_COST_CELLS, budget_bound,  # noqa: E402
                                       by_cell, clock_bound, load_record, load_svgd_record,
                                       mcnemar, mean,
-                                      median, map_jacobians, num, parse_tag)
+                                      median, num, parse_tag)
 
 ARMS = {"panda": ("analytic", "analytic8"), "iiwa": ("analytic",)}
 ROBOT_DIR = {"panda": "panda", "iiwa": "iiwa"}
 LADDER_NAME = {"": "clip 1e-4 / reach 1e-3 (../codebase)", "T": "clip 1e-8 / reach 1.1e-4 (tight)"}
-#: ANALYTIC (IPOPT/SNOPT), ANALYTICN (NLopt), ANALYTICS (AL-SVGD, `_pin2kx` / `_pin2kq` kernel
+#: ANALYTIC (IPOPT/SNOPT), ANALYTICS (AL-SVGD, `_pin2kx` / `_pin2kq` kernel
 #: suffix), ANALYTICC (IPOPT/SNOPT on the C++ backend, default ladder; its arms print as
 #: `analytic/cpp`); a `T` after the stage token is the tight clip ladder.
 TAG = re.compile(r"^sc_ANALYTIC([NSC]?)(T?)_(.+?)(_pin2k[xq])?$")
@@ -57,6 +57,8 @@ def load_analytic(cells=480):
                 continue
             with open(f) as fh:
                 s = json.load(fh)
+            if s["metadata"].get("solver") == "nlopt":   # removed 2026-12-29; old runs stay on disk
+                continue
             n = {len(v) for v in s["records"].values()}
             if cells is not None and n != {cells}:
                 continue
@@ -93,14 +95,14 @@ def check_pairable(a_tag, A, r_tag, R):
         raise SystemExit(f"REFUSING to pair {a_tag} with {r_tag}: the cells differ")
 
 
-def ms_per_it(r, solver):
+def ms_per_it(r):
     if not r.get("feasible") or not r.get("wall_time"):
         return None
-    n = map_jacobians(r) if solver == "nlopt" else r.get("iterations")
+    n = r.get("iterations")
     return 1e3 * r["wall_time"] / n if n else None
 
 
-def describe(cells, solver, cap):
+def describe(cells, cap):
     rs = list(cells.values())
     ok = [r for r in rs if r.get("feasible")]
     return dict(
@@ -108,7 +110,7 @@ def describe(cells, solver, cap):
         clock=sum(1 for r in rs if clock_bound(r)),
         budget=sum(1 for r in rs if budget_bound(r)),
         iters=median([r.get("iterations") for r in ok]),
-        msit=median([ms_per_it(r, solver) for r in ok]),
+        msit=median([ms_per_it(r) for r in ok]),
         wall=mean([min(r["wall_time"], cap) for r in rs if r.get("wall_time") is not None]),
         unrep=sum(1 for r in rs if r.get("fail_reason") == "unrepresentable_start"),
         band=sum(1 for r in rs if r.get("start_in_clip_band")),
@@ -152,8 +154,8 @@ def rows(analytic, record, ladder_filter=None):
             Ac = by_cell(A, arm)
             label = arm + ("/cpp" if m.group(1) == "C" else "")
             yield dict(t, tag=tag, record=r_tag, ladder=ladder, arm=label, clock=cap,
-                       L=describe(L, t["solver"], cap), J=describe(J, t["solver"], cap),
-                       A=describe(Ac, t["solver"], cap),
+                       L=describe(L, cap), J=describe(J, cap),
+                       A=describe(Ac, cap),
                        LvJ=versus(L, J, ("L", "JS")), AvL=versus(Ac, L, ("A", "L")),
                        AvJ=versus(Ac, J, ("A", "JS")),
                        nodes=(node_class(A["metadata"]), node_class(R["metadata"])))
@@ -205,11 +207,11 @@ def main(argv=None):
         print(f"  note  the AL-SVGD record rows are not loaded: {e}")
     analytic = load_analytic(args.cells)
     print(f"{len(analytic)} analytic runs, {len(record)} record runs (IPOPT / SNOPT at paper "
-          f"conditions, NLopt at PROCS=8 MPS=1)")
+          f"conditions)")
     print("Verdicts are exact McNemar on the paired cells, naming the side that solved more where")
     print("p < 0.05 ('*'). Cost is the median on cells both arms solved (N/A under "
           f"{MIN_COST_CELLS} shared cells,")
-    print("count in brackets). ms/it is per IPOPT/SNOPT iteration, per map evaluation under NLopt.")
+    print("count in brackets). ms/it is per IPOPT/SNOPT iteration.")
     print(f"A row with >= {BUDGET_CELLS} analytic cells at an iteration budget carries no verdict.\n")
     all_rows = list(rows(analytic, record, args.ladder))
     for ladder in ("", "T"):
@@ -218,7 +220,7 @@ def main(argv=None):
             continue
         print(f"=== {LADDER_NAME[ladder]} ===")
         print_rows(rs)
-        ## The IPOPT / SNOPT / NLopt analytic stages run on CPU nodes (Thomas, 2026-10-13), the
+        ## The IPOPT / SNOPT analytic stages run on CPU nodes (Thomas, 2026-10-13), the
         ## record on the GPU nodes: different machines, so the wall columns do not compare.
         cross = sorted({r["nodes"] for r in rs if r["nodes"][0] != r["nodes"][1]})
         for a_nodes, r_nodes in cross:

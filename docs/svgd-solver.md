@@ -17,7 +17,7 @@ no-go" on stand; the smoke must be re-run before any of them is read again.
 ## What the fourth method class is, and is not
 
 The solver axis is three method classes -- interior point (IPOPT), SQP (SNOPT), augmented Lagrangian
-(NLopt `LD_AUGLAG`) -- and that axis is closed. Thomas reopened it for a **fourth class**:
+(then NLopt, since removed: `docs/closed-axes.md`) -- and that axis is closed. Thomas reopened it for a **fourth class**:
 batch-parallel, **SVGD-style** particle methods in torch on the GPU, which exploit the fact that the
 flow and the forward kinematics evaluate a batch of N configurations at nearly the cost of one.
 Like the other three it is a **reporting axis, never a choice**: shared by both arms within a run,
@@ -2899,8 +2899,8 @@ setting's reason** (the rounds above are the evidence). The record is R29 `pin4`
 
 **The result against ablations and baselines is read as a double contribution** (Thomas, 2026-10-18:
 the formulation and the optimizer). Proposed = learned + AL-SVGD; ablation A = the learned formulation
-under IPOPT / SNOPT / NLopt (stages SVGD_R2 / PAPER / REMEASURE_NLOPT); ablation B = joint space under
-AL-SVGD (`pin4kq`, never tuned); baselines = joint space under the three Drake solvers. Metrics:
+under IPOPT / SNOPT (stages SVGD_R2 / PAPER); ablation B = joint space under
+AL-SVGD (`pin4kq`, never tuned); baselines = joint space under the two Drake solvers. Metrics:
 success (exact McNemar), cost (median on cells both solved, shared objective, ratio corner / proposed,
 a ratio inside the seed-to-seed band 0.94-1.10 a tie), wall (cap-clamped mean), and the time-matched
 axis; no iterations. **The time-matched rule since 2026-10-18**: the corner restarts from the target's
@@ -2913,13 +2913,13 @@ condensed summary (the layout Thomas approved) first and the per-row tables afte
 2x2 from the promoted runs with that one command.
 
 **Verdicts** (`docs/svgd-2x2-tables.md`): success 480 / 480 on all 16 rows, 8 / 8 / 0 against A-IPOPT,
-14 / 2 / 0 against A-SNOPT, 16 / 0 / 0 against A-NLopt, 2 / 14 / 0 against B, 16 / 0 / 0 against every
+14 / 2 / 0 against A-SNOPT, 2 / 14 / 0 against B, 16 / 0 / 0 against every
 baseline; each contribution alone takes most rows to or near the ceiling, the combination is the only
 corner at the ceiling everywhere (the screw arm is where only the combination gets there). Cost: cheaper
 than its own formulation under IPOPT on all 12 rigid rows (1.22-3.48x), costlier on soft PCS; joint
 space under IPOPT cheaper on rigid grasp (0.54-0.85) and soft PCS (0.27-0.42), the proposed cheaper on
 rigid pose (1.68-3.46); inside AL-SVGD joint space is level on grasp and cheaper on pose. Wall 0.70-2.00
-s, faster than A-IPOPT on 12 rows, than every SNOPT / NLopt corner on 16, slower than joint space under
+s, faster than A-IPOPT on 12 rows, than every SNOPT corner on 16, slower than joint space under
 IPOPT on 10 (every pose row). Time-matched: A-IPOPT 84.6-100%, joint space under IPOPT 83.1-99.6%,
 proposed 100%. Agreed characterisation: AL-SVGD >= ablations > baselines on success and on wall at
 matched time under interior point; on solution cost the learned formulation pays a premium on grasp

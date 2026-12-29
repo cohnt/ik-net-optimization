@@ -1,9 +1,9 @@
 """The AL-SVGD result as a double contribution: the formulation x the optimizer, on the record's rows.
 
 Thomas's framing (2026-10-18): the proposed method is the learned-IK formulation under AL-SVGD.
-Two ablations, one per contribution -- (A) the learned formulation under IPOPT / SNOPT / NLopt
+Two ablations, one per contribution -- (A) the learned formulation under IPOPT / SNOPT
 (the optimizer removed) and (B) joint space under AL-SVGD (the formulation removed; kernel q,
-otherwise the fielded pin, never tuned) -- and the baselines are joint space under the three
+otherwise the fielded pin, never tuned) -- and the baselines are joint space under the two
 Drake solver classes. Every corner is read on the SAME cells (grid hash and scene fingerprint
 asserted), 480 cells x 16 rows (four robots x grasp / pose x native / paired), 180 s, seed 1,
 one solve per GPU.
@@ -18,13 +18,12 @@ solve allowed to finish: `report_time_matched.portfolio_stats`). AL-SVGD rows al
 stops and the median number of feasible particles at stop.
 
 Runs: proposed = stage SVGD_R29 `pin4` (learned arm); B = SVGD_R30 `pin4kq` (numerical arm);
-IPOPT twins = SVGD_R2 (Panda) / PAPER (the rest), SNOPT = PAPER, NLopt = REMEASURE_NLOPT (its
-seconds are PROCS=8 under MPS, every other corner's PROCS=2). Prints the per-row tables as
+IPOPT twins = SVGD_R2 (Panda) / PAPER (the rest), SNOPT = PAPER, every corner at PROCS=2. NLopt
+was removed on 2026-12-29 (tag `archive/nlopt`), and so were its corners. Prints the per-row tables as
 Markdown; `--write docs/svgd-2x2-tables.md` writes them. Exit 2 on a refused pairing.
 
 `--cusp` reads the cuspidal arm instead (outside the record): proposed and B from stage SVGD_CUSP
-(`pin4` / `pin4kq`, chart n6), the IPOPT and SNOPT corners from stage CUSP; no NLopt corners (new
-robots field IPOPT and SNOPT only).
+(`pin4` / `pin4kq`, chart n6), the IPOPT and SNOPT corners from stage CUSP.
 """
 import argparse
 import json
@@ -40,12 +39,11 @@ from report_time_matched import portfolio_stats  # noqa: E402
 
 CAP = 180.0
 BAND = (0.94, 1.10)
-ROBOTS = [  # robot, results dir, rung, IPOPT twin tag stem, SNOPT stem, NLopt stem
-    ("panda", "panda", "n6", "sc_SVGD_R2_panda_n6_ipopt", "sc_PAPER_panda_n6_snopt", "sc_REMEASURE_panda_n6_nlopt"),
-    ("iiwa", "iiwa", "n4", "sc_PAPER_iiwa_n4_ipopt", "sc_PAPER_iiwa_n4_snopt", "sc_REMEASURE_iiwa_n4_nlopt"),
-    ("screw7_p050", "screw_arm", "n6", "sc_PAPER_screw7_p050_n6_ipopt", "sc_PAPER_screw7_p050_n6_snopt",
-     "sc_REMEASURE_screw7_p050_n6_nlopt"),
-    ("soft12", "soft12", "n6", "sc_PAPER_soft12_n6_ipopt", "sc_PAPER_soft12_n6_snopt", "sc_REMEASURE_soft12_n6_nlopt"),
+ROBOTS = [  # robot, results dir, rung, IPOPT twin tag stem, SNOPT stem
+    ("panda", "panda", "n6", "sc_SVGD_R2_panda_n6_ipopt", "sc_PAPER_panda_n6_snopt"),
+    ("iiwa", "iiwa", "n4", "sc_PAPER_iiwa_n4_ipopt", "sc_PAPER_iiwa_n4_snopt"),
+    ("screw7_p050", "screw_arm", "n6", "sc_PAPER_screw7_p050_n6_ipopt", "sc_PAPER_screw7_p050_n6_snopt"),
+    ("soft12", "soft12", "n6", "sc_PAPER_soft12_n6_ipopt", "sc_PAPER_soft12_n6_snopt"),
 ]
 ROBOT_NAME = {"panda": "Panda", "iiwa": "iiwa", "screw7_p050": "screw", "soft12": "soft PCS"}
 PROPOSED = "sc_SVGD_R29_{robot}_{rung}_svgd_{task}_480_180_{start}_pin4"
@@ -54,13 +52,11 @@ CORNERS = [  # label, kind, arm
     ("B: JS + AL-SVGD", "B", "numerical"),
     ("A: learned + IPOPT", "ipopt", "learned"),
     ("A: learned + SNOPT", "snopt", "learned"),
-    ("A: learned + NLopt", "nlopt", "learned"),
     ("base: JS + IPOPT", "ipopt", "numerical"),
     ("base: JS + SNOPT", "snopt", "numerical"),
-    ("base: JS + NLopt", "nlopt", "numerical"),
 ]
 MUST_MATCH = ("grid_hash", "scene_fingerprint")
-CUSP_ROBOTS = [("cusp7", "cusp_arm", "n6", "sc_CUSP_cusp7_n6_ipopt", "sc_CUSP_cusp7_n6_snopt", None)]
+CUSP_ROBOTS = [("cusp7", "cusp_arm", "n6", "sc_CUSP_cusp7_n6_ipopt", "sc_CUSP_cusp7_n6_snopt")]
 CUSP_PROPOSED = "sc_SVGD_CUSP_{robot}_{rung}_svgd_{task}_480_180_{start}_pin4"
 CUSP_ABL_B = "sc_SVGD_CUSP_{robot}_{rung}_svgd_{task}_480_180_{start}_pin4kq"
 ROBOT_NAME["cusp7"] = "cusp7"
@@ -145,11 +141,10 @@ def main():
     robots, proposed_tpl, abl_b_tpl, corners = ROBOTS, PROPOSED, ABL_B, CORNERS
     if args.cusp:
         robots, proposed_tpl, abl_b_tpl = CUSP_ROBOTS, CUSP_PROPOSED, CUSP_ABL_B
-        corners = [c for c in CORNERS if c[1] != "nlopt"]
     rng = np.random.default_rng(args.seed)
     rows = []
-    for robot, rdir, rung, ip, sn, nl in robots:
-        stems = {"ipopt": ip, "snopt": sn, "nlopt": nl}
+    for robot, rdir, rung, ip, sn in robots:
+        stems = {"ipopt": ip, "snopt": sn}
         for task in ("mugshelf", "posetip"):
             for start in ("native", "paired"):
                 P, mp = load(args.root, proposed_tpl.format(robot=robot, rung=rung, task=task, start=start), "learned")
@@ -168,6 +163,11 @@ def main():
                              ratio=ratio, n=n, wall=wall(X), clock=clock_stops(X), nfeas=n_feasible(X))
                     if kind != "B":
                         c.update(portfolio_stats(P, X, args.n_perm, rng, cap=CAP))
+                        if kind == "snopt" and not args.cusp:
+                            ## The record's tables were drawn with an NLopt corner (removed
+                            ## 2026-12-29) after each SNOPT one; skip its draws so the other
+                            ## corners' Monte Carlo figures stay where they were.
+                            rng.bit_generator.advance(args.n_perm * len(X))
                     row["corners"][label] = c
                 rows.append(row)
     N = len(rows)
@@ -178,7 +178,7 @@ def main():
         pr("Generated by `python scripts/report_svgd_2x2.py --cusp`; numbers and verdicts only. Proposed = learned "
            "formulation under AL-SVGD (stage SVGD_CUSP `pin4`, the V4 pin). Ablation A = the same formulation under "
            "IPOPT / SNOPT (stage CUSP). Ablation B = joint space under AL-SVGD (SVGD_CUSP `pin4kq`, kernel q, never "
-           "tuned). Baselines = joint space under IPOPT / SNOPT (stage CUSP). No NLopt. Same cells throughout (grid "
+           "tuned). Baselines = joint space under IPOPT / SNOPT (stage CUSP). Same cells throughout (grid "
            "hash and scene fingerprint asserted); 480 cells, 180 s, seed 1, one solve per GPU. Verdicts: exact "
            f"McNemar at p < 0.05; a cost ratio inside [{BAND[0]}, {BAND[1]}] (the record's seed-to-seed band, "
            "SVGD_R30) is a tie.\n")
@@ -186,10 +186,10 @@ def main():
         pr("# AL-SVGD as a double contribution: the 2x2 on the record's rows\n")
         pr("Generated by `python scripts/report_svgd_2x2.py --write docs/svgd-2x2-tables.md`; numbers and verdicts "
          "only. Proposed = learned formulation under AL-SVGD (stage SVGD_R29 `pin4`, the V4 pin). Ablation A = the "
-         "same formulation under IPOPT / SNOPT / NLopt (stages SVGD_R2 / PAPER / REMEASURE_NLOPT). Ablation B = "
+         "same formulation under IPOPT / SNOPT (stages SVGD_R2 / PAPER). Ablation B = "
          "joint space under AL-SVGD (SVGD_R30 `pin4kq`, kernel q, never tuned). Baselines = joint space under the "
-         "three Drake solvers (the same stages). Same cells throughout (grid hash and scene fingerprint asserted); "
-         "480 cells, 180 s, seed 1, one solve per GPU (NLopt's seconds PROCS=8 under MPS). Verdicts: exact McNemar "
+         "two Drake solvers (the same stages). Same cells throughout (grid hash and scene fingerprint asserted); "
+         "480 cells, 180 s, seed 1, one solve per GPU. Verdicts: exact McNemar "
          f"at p < 0.05; a cost ratio inside [{BAND[0]}, {BAND[1]}] (the seed-to-seed band, SVGD_R30) is a tie.\n")
     def rowname(r):
         return f"{ROBOT_NAME[r['robot']]} {r['task']} {r['start']}"

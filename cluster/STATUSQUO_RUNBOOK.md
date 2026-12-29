@@ -13,15 +13,15 @@ defaults are narrower than this stage and fail silently).
 The measurement that replaces every results table in `CLAUDE.md`, all of which predate the
 2026-09-19 decisions: shelf-contained grasp targets (were free), shelf-contained pose at the
 fingertips (the last open placement question, now decided), a **180 s** cap (was 45 s), and
-adopted SNOPT and NLopt configurations (were Drake's defaults).
+an adopted SNOPT configuration (was Drake's defaults). (The campaign also ran NLopt, removed since:
+`docs/closed-axes.md`. Its committed manifest keeps those lines as a record, so do not regenerate over it.)
 
-- **24 logical runs** = 2 robots (Panda `n6`, iiwa `n4`) x 2 experiments x 2 protocols x 3
-  solvers, 11,520 solves. The run ALSO produced 12 runs on `--target-placement free`, which
+- **16 logical runs** reported = 2 robots (Panda `n6`, iiwa `n4`) x 2 experiments x 2 protocols x 2
+  solvers, 7,680 solves. The run ALSO produced 12 runs on `--target-placement free`, which
   are not part of the record -- see below.
 - 480 cells each (60 targets x 8 guesses), seed 1, `--compile`, hardened scene, inset 0.10,
   `correction_cost_weight=10`, arms `learned,numerical`.
-- **480 manifest items**: IPOPT and SNOPT 8 shards per run, NLopt **24** (its cells nearly all
-  run the full cap on both arms, ~44 h per logical run).
+- IPOPT and SNOPT 8 shards per run.
 - Rows: `mugshelf` and `posetip` are the two experiments, and there are no others. `mugfree`
   was fielded as a third row and that was the campaign's one substantive error: it is a
   vestigial SETTING of the grasp experiment, not an experiment (Thomas, 2026-09-21:
@@ -34,10 +34,6 @@ adopted SNOPT and NLopt configurations (were Drake's defaults).
 ## Commands, in order
 
 ```bash
-# regenerate the manifest (idempotent; the spec lives in cluster/gen_manifest.py)
-python cluster/gen_manifest.py --stage STATUSQUO --wall-time 180 --targets 60 --guesses 8 \
-       --shards 8 --starts paired,native --solvers ipopt,snopt,nlopt \
-       -o cluster/manifest_stageSTATUSQUO.txt
 python cluster/gen_manifest.py --selftest
 
 cluster/stage_code.sh                    # refuses while a run_items/train job is live
@@ -62,21 +58,6 @@ python scripts/report_statusquo.py '<staging>/results/*/benchmark/sc_STATUSQUO_*
 whatever is left, from any number of jobs started at any time. A pause needs no action at all —
 running jobs keep going, and nothing here depends on this session staying alive.
 
-## Regenerating the manifest
-
-```bash
-python cluster/gen_manifest.py --stage STATUSQUO --wall-time 180 --targets 60 --guesses 8 \
-    --shards 8 --solvers ipopt,snopt,nlopt --starts paired,native > cluster/manifest_stageSTATUSQUO.txt
-```
-
-**Every one of those flags is load-bearing, because the CLI defaults are narrower than this stage
-and fail silently.** `--solvers` defaults to `"snopt"`, `--starts` to `"paired"`, `--shards` to `1`,
-and `--wall` is not an option at all (it is `--wall-time`, and an unknown flag makes argparse take
-every default). Omitting them regenerates a *different, smaller* campaign that still looks like a
-valid manifest: I wrote a 32-item file over the real one that way on 2026-09-21. Check the count --
-**320 items** (8 rows x [8 + 8 + 24] shards x 2 robots... precisely: ipopt 64, snopt 64, nlopt 192)
--- and check `grep -c free` is 0, before trusting a regenerated manifest.
-
 ## Progress
 
 **CAMPAIGN COMPLETE, 2026-09-20 16:26 ET.** 480/480 items, 36/36 logical runs merged with zero
@@ -92,18 +73,15 @@ we care about"*. Ran 2026-09-19 21:47 -> 2026-09-20 16:26, ~18.7 h wall on jobs
 
 - [x] Local plumbing, stage, reporter committed. Cluster: one Drake (the pin), code staged, smoke
       passed on debug-gpu.
-- [x] All 480 items complete. Item cost split sharply by robot: iiwa NLopt items 90-144 min (the
-      bimodality is exact -- target-major sharding of 60 targets over 24 gives twelve 3-target and
-      twelve 2-target shards, so 48 or 32 solves, and 48 x 180 s = 144 min), Panda NLopt items
-      27-78 min. IPOPT and SNOPT items ran ~16 min.
+- [x] All items complete. IPOPT and SNOPT items ran ~16 min.
 - [x] Collected, merged, promoted: 36/36.
 - [x] **ALL ACCEPTANCE CHECKS PASS.** The decisive one: iiwa `n4` contained grasp under IPOPT
       reproduces `sc_CAP_iiwa_n4_mug_180_{native,paired}` **exactly** -- learned 447/453, joint space
       442/442, `grid_hash fa692df81e7d-mug` both sides, delta +0 on all four numbers -- validating the
       new stage, the raised caps and the Drake pin at once. Also: every row 480 cells on both arms;
-      `median_start_q_error` 0.0 on all 18 paired rows; joint space identical between protocols on all
-      18 solver x row pairs; provenance uniform (one Drake `0.0.20260918`, `Major step limit = 0.5` and
-      the `LD_MMA` inner configuration emitted everywhere they should be).
+      `median_start_q_error` 0.0 on every paired row; joint space identical between protocols on every
+      solver x row pair; provenance uniform (one Drake `0.0.20260918`, `Major step limit = 0.5`
+      emitted everywhere it should be).
 - [x] Reported in full, all three flag criteria answered.
 - [x] `CLAUDE.md` results tables replaced; the 45 s / free-grasp tables and stage SOLVER2's success
       table deleted rather than accumulated.
@@ -113,17 +91,12 @@ we care about"*. Ran 2026-09-19 21:47 -> 2026-09-20 16:26, ~18.7 h wall on jobs
 **IPOPT, the status quo's 8 rows: six decisive learned wins, two ties, no losses.** Every pose row on
 both robots (p 2.9e-37 to 4.6e-68); Panda contained grasp +148/+153 cells; iiwa contained grasp a tie
 at 447/453 v 442. **SNOPT: four wins, two ties, two losses** (both iiwa contained grasp) -- one
-solver-dependent verdict. **NLopt: all four pose rows decisive learned wins** (iiwa 298/118 v 31,
-Panda 289/114 v 12), Panda contained grasp native 327 v **0**, and the four iiwa grasp rows at the
-floor on both arms.
+solver-dependent verdict.
 
 **Three findings worth carrying forward.** The rescue rate is 82-99% on every IPOPT row, with
 157-263 joint-space failures available to rescue under containment against 23-27 free. The cap effect
 is entirely on grasp rows (+5 to +55 for IPOPT, exactly +0 on every pose row), which is both the
-IPOPT-SNOPT widening mechanism and the campaign's tightest reproducibility check. And **the augmented
-Lagrangian is extraordinarily start-sensitive** -- Panda contained grasp 327 native -> 0 paired,
-against IPOPT's largest protocol effect of 476 -> 471 -- so the NLopt column must be read per protocol
-and never pooled.
+IPOPT-SNOPT widening mechanism and the campaign's tightest reproducibility check.
 
 ## Harness defects this campaign found and fixed
 
@@ -131,17 +104,11 @@ and never pooled.
    job carries (`submit_bench.sh` sets `lik_bench_<manifest>`), so `BUSY` was unconditionally 0 and a
    mop-up during a live campaign would have cleared claims from under 32 working workers. Now scoped
    to `lik_bench_$MANIFEST_NAME`, verified live in both directions.
-2. **The merger could only see two staging directories.** NLopt items ran 27-144 min against hourly
+2. **The merger could only see two staging directories.** Items ran 27-144 min against hourly
    collections, so one row's shards landed across three collections and it reported 22 of 24 missing
    from directories that existed. `--also` is `action=append`; it now gets every prior directory.
-3. **The NLopt column had no work measure.** The reporter read `jacobian_evals`, parsed from a solver
-   print file NLopt never writes, so it was `nan`. Now reads the program's own
-   `eval_counts["map_jacobian"]`.
-4. **Medians over successes misdescribe a 99%-failing column.** On iiwa free grasp the 3 solved cells
-   report 173 Jacobians and 0.98 s against the typical cell's 12,344 and 180 s -- the median would have
-   called the augmented Lagrangian cheap. The NLopt section now reports means over all 480 cells.
-5. **Cost on too few shared cells.** One NLopt row shares exactly one solved cell with joint space,
-   where the medians were 17.376 against 0.596. Cost now prints `--` below 10 shared cells.
+
+(Defects 3-5 concerned the NLopt column only and left with it.)
 
 ## Acceptance checks, all free
 
@@ -150,9 +117,7 @@ and never pooled.
   measured at the new status quo, so it checks the new stage, the raised caps and the Drake pin
   at once. **If this row disagrees, stop and diagnose before reading anything else.**
 - Other rows pair cell-for-cell against their 45 s counterparts at the same adopted setting:
-  IPOPT vs `sc_SOLVER2_*_ipopt_*_480_45_*`, SNOPT vs `sc_SNOPTCOMBO_*_mstep0p5`. NLopt's
-  adopted configuration was only ever measured at 60 cells, so that column compares on
-  direction and magnitude, **not** cell for cell — say so rather than implying a pairing.
+  IPOPT vs `sc_SOLVER2_*_ipopt_*_480_45_*`, SNOPT vs `sc_SNOPTCOMBO_*_mstep0p5`.
 - `median_start_q_error` 0.0 exactly under `paired`; joint space bit-identical between protocols.
 - Reproducibility band: +/-2 cells per row at 480 with a cap-bound population, 0 where a row has
   no timeouts.
@@ -167,7 +132,6 @@ and never pooled.
 2. **The IPOPT-vs-SNOPT gap widening.** IPOPT's learned-arm failures are mostly wall-clock
    while only 3.6% of SNOPT's are the time limit, so a 4x cap should help IPOPT much more. The
    ordering is predicted; its SIZE is the reported quantity.
-3. **NLopt at 180 s under the adopted configuration.** Untested — the flat 180 s arm predates it.
 
 ## Known follow-ups, deliberately not in this campaign
 

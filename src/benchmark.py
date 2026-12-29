@@ -74,12 +74,6 @@ _SNOPT_PATTERNS = {
     "solver_seconds": r"Time for solving problem\s+([\d.]+)",
 }
 
-## NLopt writes no log of any kind. It has no print file, no console output, and ignores
-## CommonSolverOption.kPrintFileName silently. Its details struct is a single `status`
-## field -- no iteration count, no evaluation count, not even a solve time. That is not an
-## oversight to work around in Drake; it is the reason `IKFlowProgram.ResetEvalCounts`
-## exists, and the reason this column reports evaluation counts we took ourselves and an
-## honestly empty iteration column.
 ## The svgd solver writes its own log (`src/svgd/result.write_log`, which owns the line
 ## formats these patterns must match) -- NOT IPOPT-formatted, so none of IPOPT's quantities
 ## can be misread out of it. `iterations` is the number of OUTER steps, the population
@@ -93,7 +87,7 @@ _SVGD_PATTERNS = {
     "solver_seconds": r"SVGD seconds\s*=\s*([\d.]+)",
 }
 
-_LOG_PATTERNS = {"ipopt": _IPOPT_PATTERNS, "snopt": _SNOPT_PATTERNS, "nlopt": {},
+_LOG_PATTERNS = {"ipopt": _IPOPT_PATTERNS, "snopt": _SNOPT_PATTERNS,
                  "svgd": _SVGD_PATTERNS}
 
 ## Every record carries the same keys whatever solver produced it, so a summary can be read
@@ -107,7 +101,6 @@ _ALL_LOG_KEYS = sorted({k for pats in _LOG_PATTERNS.values() for k in pats})
 _EXIT_PATTERNS = {
     "ipopt": (r"EXIT: (.*)", False),
     "snopt": (r"SNOPTA (?:EXIT|INFO)\s+\d+ -- (.*)", True),
-    "nlopt": (None, False),
     "svgd": (r"EXIT: (.*)", False),
 }
 
@@ -158,9 +151,7 @@ def parse_log(path, solver="ipopt"):
     than this laptop's GPU.
 
     The returned dict has the same keys whatever `solver` produced the log, `None` where
-    that solver does not report a quantity. NLopt reports none of them and writes no log
-    at all, so its records carry `None` throughout and its per-cell cost is read from the
-    program's own evaluation counters instead -- see `IKFlowProgram.ResetEvalCounts`.
+    that solver does not report a quantity.
     """
     out = {k: None for k in _ALL_LOG_KEYS}
     out["exit"] = None
@@ -183,21 +174,14 @@ def parse_log(path, solver="ipopt"):
 
 
 ## What each solver's numeric status means, decoded from the solver's own details object
-## rather than from the text of its log. Far more robust than matching exit strings, and
-## the only route at all for NLopt, which writes no log.
+## rather than from the text of its log. Far more robust than matching exit strings.
 ##
 ## SNOPT INFO: 31 iterations limit, 32 major iterations limit, 34 time limit. Drake maps
 ## 30-32 to kIterationLimit (snopt_solver.cc) and leaves 34 as a solver-specific error, so
 ## the time limit has to be read here or a capped SNOPT run reports no timeouts at all --
 ## the same trap `is_iteration_cap` was written for on the IPOPT side.
-##
-## NLopt status: 5 is MAXEVAL_REACHED and 6 is MAXTIME_REACHED. 5 is an EVALUATION cap, not
-## an iteration cap, and is recorded under its own name -- NLopt has no notion of an
-## iteration to cap.
 _SNOPT_TIME_LIMIT = (34,)
 _SNOPT_ITERATION_LIMIT = (31, 32)
-_NLOPT_MAXTIME = 6
-_NLOPT_MAXEVAL = 5
 
 
 def solver_diagnostics(result, solver):
@@ -210,7 +194,7 @@ def solver_diagnostics(result, solver):
     """
     out = {"solver": solver, "solution_result": None, "solver_status": None,
            "solver_detail_seconds": None, "timed_out_status": None,
-           "hit_iteration_cap_status": None, "hit_eval_cap_status": None}
+           "hit_iteration_cap_status": None}
     if result is None:
         return out
     try:
@@ -230,12 +214,6 @@ def solver_diagnostics(result, solver):
         if info is not None:
             out["timed_out_status"] = int(info) in _SNOPT_TIME_LIMIT
             out["hit_iteration_cap_status"] = int(info) in _SNOPT_ITERATION_LIMIT
-    elif solver == "nlopt":
-        status = getattr(details, "status", None)
-        out["solver_status"] = int(status) if status is not None else None
-        if status is not None:
-            out["timed_out_status"] = int(status) == _NLOPT_MAXTIME
-            out["hit_eval_cap_status"] = int(status) == _NLOPT_MAXEVAL
     elif solver == "svgd":
         ## `SvgdSolverDetails` (src/svgd/result.py) carries the two budget flags as
         ## booleans decoded by the solver itself, plus the particle-level quantities no
@@ -447,7 +425,7 @@ def provenance():
         ## `pydrake.__version__` is "unknown" on a source build AND reports only a stamp on a
         ## tarball, neither of which identifies WHICH nightly. VERSION.TXT carries the stamp
         ## and the git commit, and distinguishing two nightlies is not academic: the sibling
-        ## `ik-tune` project found Drake PR 25002 silently changing an inner NLopt tolerance
+        ## `ik-tune` project found a Drake PR silently changing an inner solver tolerance
         ## between the 09-16 and 09-18 nightlies, which quarantined a whole verdict's numbers
         ## because nothing in the record said which build produced them.
         stamp = os.path.join(GetDrakePath(), "..", "doc", "drake", "VERSION.TXT")
@@ -506,7 +484,6 @@ def binding_worst(prog, x, skip=()):
 FCL_GUARD_DISTANCE = 1e3
 FCL_GUARD_REASON = "fcl_guard"
 _COLLISION_BINDING = "AllIKFlowConstraints"     # the generic constraint: its rows include collision
-_SEPARATE_COLLISION_BINDING = "CollisionFreeConstraint"   # ... or here, under separate_collision_binding
 
 
 def max_body_distance(program, q):
@@ -587,7 +564,7 @@ def verify(program, result, task_gate, tol, x_lumped=None, relaxed_tol=None):
     except Exception:                             # FK failed: verify as before, unguarded
         far = 0.0
     if far > FCL_GUARD_DISTANCE:
-        worst = binding_worst(program.prog, x, skip=(_COLLISION_BINDING, _SEPARATE_COLLISION_BINDING))
+        worst = binding_worst(program.prog, x, skip=(_COLLISION_BINDING,))
         detail["violations_all"] = {k: float(v) for k, v in worst.items()}
         detail["max_violation"] = _finite(max(worst.values())) if worst else None
         detail["fcl_guard"] = {"max_body_distance": far, "skipped": [_COLLISION_BINDING,
@@ -1237,7 +1214,7 @@ def _record_killed_cell(arm, ti, gi, killed, start, iterate, targets, guesses, t
         record.update(parse_log(log_path, which))
     except Exception:
         record.update({k: None for k in _ALL_LOG_KEYS}, exit=None)
-    record.update(timed_out=True, hit_iteration_cap=False, hit_eval_cap=False, solver=which,
+    record.update(timed_out=True, hit_iteration_cap=False, solver=which,
                   solution_result=None, solver_status=None, solver_detail_seconds=None)
     vars, counts = iterate if iterate is not None else (None, {})
     record["eval_counts"] = dict(counts)
@@ -1436,9 +1413,8 @@ def run_grid(arms, targets, guesses, task_gate, log_dir, out_path, tol,
                     record.update(parse_log(log_path, which))
                     diag = solver_diagnostics(result, which)
                     ## Where the solver reports a numeric status, believe it over the log
-                    ## text: SNOPT's time limit (INFO 34) has no distinctive exit string and
-                    ## NLopt has no log to match at all, so the text rules alone would report
-                    ## `timeouts: 0` for a capped run of either.
+                    ## text: SNOPT's time limit (INFO 34) has no distinctive exit string, so
+                    ## the text rules alone would report `timeouts: 0` for a capped run of it.
                     record["timed_out"] = bool(diag["timed_out_status"]
                                                if diag["timed_out_status"] is not None
                                                else is_timeout(record.get("exit")))
@@ -1446,7 +1422,6 @@ def run_grid(arms, targets, guesses, task_gate, log_dir, out_path, tol,
                         diag["hit_iteration_cap_status"]
                         if diag["hit_iteration_cap_status"] is not None
                         else is_iteration_cap(record.get("exit")))
-                    record["hit_eval_cap"] = bool(diag["hit_eval_cap_status"])
                     for key in ("solver", "solution_result", "solver_status",
                                 "solver_detail_seconds"):
                         record[key] = diag[key]
@@ -1564,13 +1539,9 @@ def _recover_from_last_iterate(program, record, task_gate, tol, relaxed_tol):
     raised: the solve is lost but the point it had reached need not be. The other is a cell
     where the SOLVER RETURNED NORMALLY AND GAVE NOTHING -- Drake hands back
     `kSolverSpecificError` with an empty solution, `verify` scores that as `fail_reason="nan"`,
-    and `q` is None. NLopt does this whenever its augmented Lagrangian's inner solve ends in a
-    state AUGLAG treats as a failure, which on this problem means LD_SLSQP as the inner
-    optimizer or any truncated inner solve (`local_optimizer_max_eval`). Measured 2026-09-18:
-    such a cell had already run 1,390-3,184 network Jacobians, so there is a real iterate
-    there, and without this it was discarded -- leaving the cell uninformative about whether
-    the setting moved the solve TOWARDS feasibility, which is the only signal a column sitting
-    at the floor has.
+    and `q` is None. Such a cell may have run thousands of network Jacobians, so there is a
+    real iterate there, and without this it would be discarded -- leaving the cell
+    uninformative about whether a setting moved the solve TOWARDS feasibility.
 
     Thomas's standing rule is that an abnormal exit keeps its iterate ("I don't like the idea
     of messing with QAndPose to force kill it, since then we don't get an intermediate
@@ -1654,9 +1625,8 @@ def summarise(records, arms, n_targets, n_guesses):
             mean_setup_time=_mean(recs, "setup_time", ok_only=False),
             mean_iterations=_mean(ok, "iterations", ok_only=False),
             mean_jacobian_evals=_mean(ok, "jacobian_evals", ok_only=False),
-            ## The cross-solver cost columns. `mean_iterations` is nan under NLopt, which
-            ## reports no iteration count at all -- these are what that column is read
-            ## against there, and they cross-validate it under IPOPT and SNOPT.
+            ## The cross-solver cost columns, which cross-validate the solver-reported
+            ## iteration counts under IPOPT and SNOPT.
             mean_map_jacobians=_mean([_flat_counts(r) for r in ok], "map_jacobian",
                                      ok_only=False),
             mean_map_forwards=_mean([_flat_counts(r) for r in ok], "map_forward",
@@ -1669,7 +1639,6 @@ def summarise(records, arms, n_targets, n_guesses):
             mean_svgd_steps=_mean([_flat_svgd(r) for r in recs], "iterations", ok_only=False),
             mean_collision_seconds=_mean([_flat_svgd(r) for r in recs], "collision_seconds",
                                          ok_only=False),
-            eval_capped=sum(1 for r in recs if r.get("hit_eval_cap")),
             mean_cost=_mean(ok, "cost", ok_only=False),
             median_cost=_median(ok, "cost"),
             solved_within_k=solved_within_k(per_target),

@@ -107,7 +107,7 @@ keyword, the slow tier without. No check was deleted.
 | gvs_arm_model: rest_and_axial, drake_matches_model, spheres | per-rung physics, SDF = model, sphere superset | primary rung o1 (spheres 8 + 5 corners) | `slow` (3 rungs, 30 + 5) |
 | gvs_arm_model: taper trap | taper keeps higher strain orders live | o1 vs its uniform twin | `slow` (o1 and o2) |
 | gvs_arm_model: equilibrium uniqueness | Newton converges, unique | 200 draws, 5 restarts | `slow` (2000, 50) |
-| solver_plumbing: each solver solves and reports (x4) | log parsing, counts, diagnostics per solver | `max_iter=5` (IPOPT / SNOPT majors / NLopt max_eval); svgd N=8, 2 outer steps | `slow` (20 s clock) |
+| solver_plumbing: each solver solves and reports (x3) | log parsing, counts, diagnostics per solver | `max_iter=5` (IPOPT / SNOPT majors); svgd N=8, 2 outer steps | `slow` (20 s clock) |
 | batched_flow: float32 private copy | float32 copy cached, bounded vs float64 | 32 particles | `slow` (256: iiwa runaway particles reliably drawn only here) |
 | resume_e2e: everything | a killed and resumed benchmark = uninterrupted run | none; points at test_cell_resume + test_run_items_watcher | `slow` (GPU), `cluster/tests_slow_job.sh` |
 

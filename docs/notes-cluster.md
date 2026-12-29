@@ -33,7 +33,7 @@ have to use GPU. We've tried this before."*). So benchmark jobs and chart traini
 same 4-node cap, and the lever when the cluster is saturated is **ordering the queued work**, never
 relocating benchmarks to `xeon-p8`. Datagen is the exception and does not generalise: it is pure
 CPU and `build_dataset_job.sh` runs on `xeon-p8`. **So are arms that never touch the GPU**
-(Thomas, 2026-10-13): the analytic arm's IPOPT / SNOPT / NLopt stages run on `xeon-p8`
+(Thomas, 2026-10-13): the analytic arm's IPOPT / SNOPT stages run on `xeon-p8`
 (`PARTITION=xeon-p8`; `submit_bench.sh` refuses `--compile`, CUDA graphs, svgd and learned arms
 there), so their seconds come from another machine than the record's; only its AL-SVGD stage uses
 the GPUs.

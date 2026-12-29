@@ -3,7 +3,7 @@
 What is queued, what it depends on, and what a resuming session should check first. The
 design and the measured facts live in `CLAUDE.md`; this is the operational half.
 
-## STATE AS OF 2026-09-28 16:30 -- SOFTCAP IS DONE AND COLLECTED
+## STATE AS OF 2026-09-28 16:30
 
 Nothing on this robot is running. Branch `soft-manipulator` is clean and pushed.
 
@@ -12,18 +12,9 @@ Nothing on this robot is running. Branch `soft-manipulator` is clean and pushed.
 | all five charts | 620k steps each, exports rc=0 |
 | SOFT12 | 12 logical runs |
 | SOFTCHART / SOFTDOF | 96/96 items each, 24 logical runs |
-| **SOFTCAP** | **147/192 items; 5 rows promoted, the 360 s paired rung retired unmeasured** |
+| SOFTCAP | NLopt only; removed (`docs/closed-axes.md`) |
 
-SOFTCAP's result, tables in `docs/soft-arm-ladders.md`: **the NLopt grasp floor is real.** Native
-at 90/180/360 s is 0/480 on both arms at every cap, paired at 90/180 s is 2/480 against 0/480, and
-`hit_eval_cap` is 0 throughout so `max_time` is confirmed as the binding budget. The 180 s rung
-reproduces SOFT12 cell for cell. Collection needed **no hand merge**: `collect_results.sh` passes
-`--also` for every prior staging directory and resolved the straddled 180 s shard set by itself.
-
-The only group `collect_results.sh` could not merge is
-`sc_SOFTCAP_soft12_n6_nlopt_mugshelf_480_360_paired`, which is the retired rung and is EXPECTED to
-be incomplete. Its 51 finished shards stay in staging and are **not** a row: shards are
-target-major and its set does not complete. Do not promote or report them.
+SOFTCAP's solver was NLopt, removed on 2026-12-29: `docs/closed-axes.md`.
 
 **The cluster is now the screw-joint arm's.** Its smoke `5738845` exited COMPLETED, `5738846` (its
 pre-registered n6 rung) is training on all 4 nodes, and `5738847-50` are chained behind it. That is
@@ -204,9 +195,9 @@ half already on disk.
 
 ## The soft PCS arm's first real rows: stage SOFT12, pose half (2026-09-25)
 
-Six logical runs, 480 cells each, 2,880 cells, 180 s, seed 1, `soft12__n6__step620000`, arms
+Four IPOPT / SNOPT logical runs, 480 cells each, 1,920 cells, 180 s, seed 1, `soft12__n6__step620000`, arms
 `learned,numerical`. The grasp half of this stage died at construction (see above) and reruns
-separately. All shards merged cleanly: 8 / 8 / 24 / 24 / 8 / 8.
+separately. All shards merged cleanly.
 
 | solver | start | learned | joint space | exact McNemar | L ms/it | N ms/it | L timeouts |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -214,10 +205,8 @@ separately. All shards merged cleanly: 8 / 8 / 24 / 24 / 8 / 8.
 | IPOPT | paired | **436**/480 | 334/480 | 1.8e-16 | -- | -- | 3 |
 | SNOPT | native | **479**/480 | 303/480 | 9.3e-52 | 25.5 | 29.3 | 0 |
 | SNOPT | paired | **393**/480 | 303/480 | 9.6e-11 | -- | -- | 0 |
-| NLopt | native | **358**/480 | 51/480 | 2.0e-79 | -- | -- | 126 |
-| NLopt | paired | **325**/480 | 52/480 | 1.0e-69 | -- | -- | 161 |
 
-**The learned arm wins all six rows decisively.** That is the same direction as the record's
+**The learned arm wins all four rows decisively.** That is the same direction as the record's
 rigid-arm pose rows, where every pose row under every solver is a decisive learned win.
 
 **The per-iteration premium is ~6.5x, not 10-30x** (IPOPT native, 89.8 ms/it against 13.8),
@@ -226,12 +215,12 @@ which is the predicted consequence of this robot's joint-space arm not being fre
 baseline getting more expensive, never as the learned arm getting cheaper.
 
 **Harness self-check passes**: the joint-space arm is identical between protocols on IPOPT
-(334/334) and SNOPT (303/303), and 51 against 52 under NLopt, so protocol differences are
+(334/334) and SNOPT (303/303), so protocol differences are
 attributable to the learned arm alone.
 
 **The paired protocol costs the learned arm 41 to 86 cells on every solver** (IPOPT 477 ->
-436, SNOPT 479 -> 393, NLopt 358 -> 325), while the joint-space arm is unmoved (334/334,
-303/303, 51/52). So the protocol effect belongs entirely to the learned arm, and it is larger
+436, SNOPT 479 -> 393), while the joint-space arm is unmoved (334/334,
+303/303). So the protocol effect belongs entirely to the learned arm, and it is larger
 here than the record's largest rigid-arm protocol effect under IPOPT (476 -> 471).
 
 **It is NOT a clipping defect, and `median_clip_distance` 1.39 does not mean anything was
@@ -252,15 +241,11 @@ the latent region and the solver walks it in -- not a bound projecting a start i
 What is worth reporting is its SIZE on this robot relative to the rigid arms, which is a
 result about the soft PCS arm, not a bug.
 
-NLopt's joint-space column is at 51-52 of 480 with `median_max_violation` **1.37e-01**, which
-is the record's augmented-Lagrangian collapse reproduced on a third robot.
-
 ## Stage SOFT12 complete: all twelve logical runs (2026-09-27)
 
-The grasp half landed 2026-09-26/27 (jobs `5745556-58`, `5745563`, 80 items, 8 + 8 + 24 shards
-per protocol pair, all merged cleanly). With the pose half above that is **12 logical runs,
-5,760 solves**, the shape the record's own stage STATUSQUO uses: 2 experiments x 2 protocols x
-3 solvers, 480 cells, 180 s, seed 1, `soft12__n6__step620000`, arms `learned,numerical`.
+The grasp half landed 2026-09-26/27 (jobs `5745556-58`, `5745563`, all merged cleanly). With the
+pose half above that is **8 IPOPT / SNOPT logical runs, 3,840 solves**: 2 experiments x 2 protocols x
+2 solvers, 480 cells, 180 s, seed 1, `soft12__n6__step620000`, arms `learned,numerical`.
 
 | solver | task | start | learned | joint space | McNemar (learned / joint discordant) | p | verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -268,16 +253,12 @@ per protocol pair, all merged cleanly). With the pose half above that is **12 lo
 | IPOPT | pose  | paired | **436**/480 | 334/480 | 132 / 30 | 1.8e-16 | LEARNED |
 | SNOPT | pose  | native | **479**/480 | 303/480 | 177 / 1 | 9.3e-52 | LEARNED |
 | SNOPT | pose  | paired | **393**/480 | 303/480 | 143 / 53 | 9.6e-11 | LEARNED |
-| NLopt | pose  | native | **358**/480 | 51/480 | 318 / 11 | 2.0e-79 | LEARNED |
-| NLopt | pose  | paired | **325**/480 | 52/480 | 284 / 11 | 1.0e-69 | LEARNED |
 | IPOPT | grasp | native | **474**/480 | 445/480 | 33 / 4 | 1.1e-06 | LEARNED |
 | IPOPT | grasp | paired | **468**/480 | 445/480 | 31 / 8 | 0.00029 | LEARNED |
 | SNOPT | grasp | native | 340/480 | 358/480 | 83 / 101 | 0.21 | tie |
 | SNOPT | grasp | paired | 315/480 | **358**/480 | 77 / 120 | 0.0027 | joint space |
-| NLopt | grasp | native | 0/480 | 0/480 | 0 / 0 | 1.0 | floor, no comparison |
-| NLopt | grasp | paired | 2/480 | 0/480 | 2 / 0 | 0.5 | floor, no comparison |
 
-**Learned wins 8, ties 1, loses 1, and two rows carry no comparison.** The single loss is
+**Learned wins 6, ties 1, loses 1.** The single loss is
 **grasp under SQP paired**, which mirrors the rigid arms exactly: the record's only two losses
 across 24 cells are iiwa contained grasp under SQP. A third robot reproducing the same solver x
 task corner is the strongest evidence yet that it is a property of SQP on this problem class
@@ -305,31 +286,14 @@ property of the solver's iteration mix, not a constant.
 
 **Cost does NOT split by task here, and that is a departure from the record.** On the rigid arms
 Table 2 has the learned arm cheaper on pose and ~1.4-1.8x more expensive on grasp. On this robot
-joint space is cheaper on **nine of the ten comparable rows**, pose included -- IPOPT pose native
+joint space is cheaper on **all eight rows**, pose included -- IPOPT pose native
 1.37 against 0.55 (2.5x), IPOPT grasp native 0.84 against 0.33 (2.6x), SNOPT pose essentially
-level at 1.02-1.04x. The single row where the learned arm is cheaper is NLopt pose paired (0.85
-against 0.98) on 41 shared cells, which is thin. So on the soft PCS arm the learned formulation buys
+level at 1.02-1.04x. So on the soft PCS arm the learned formulation buys
 feasibility and pays for it in objective value on both tasks, where on the rigid arms it bought
 pose cost outright. State it as a robot-level difference, not as a task split.
 
 `correction_binding` is 0 and `median_start_q_error` is exactly 0 under paired on every row, so
-the harness self-check passes on all twelve.
-
-### The two NLopt grasp rows are a FLOOR, not a result
-
-Both arms at 0/480 and 2/480, with **478-480 of 480 cells timing out on both arms** and
-`median_max_violation` 3.7e-02 (learned) against 4.7e-02 (joint space) -- roughly 4 cm, so
-neither arm is near a solution when the clock stops. This is the record's iiwa pattern
-reproduced on a third robot: "rows where both arms sit at the floor carry no comparison and no
-cost column". Report them as printed rows with no verdict; an omitted row reads as missing data.
-
-**The cap rule is NOT satisfied on these two rows and must not be quoted as if it were.** Both
-arms are 100% cap-bound, which is exactly the condition under which the rule says to raise the
-cap and re-measure rather than conclude. The record's NLopt precedent says the likely answer is
-that more wall clock buys nothing, because the augmented Lagrangian's inner solve never
-terminates -- but that precedent was established by RUNNING the cap arm, not by assuming it. A
-45 / 180 / 360 s ladder on `nlopt grasp native` is the outstanding measurement before these two
-rows are written up as anything at all.
+the harness self-check passes on all eight.
 
 ## The chart ladder's pole screens: an OOD-only anomaly (2026-09-27)
 

@@ -94,7 +94,7 @@ number here disagrees with that script, the script is right.
 - grid: 480 cells = 60 targets x 8 guesses, seed 1;
 - **180 s** cap, `--compile`, hardened scene, shelf-contained targets at the fingertips;
 - arms `learned,numerical`, both start protocols;
-- **IPOPT and SNOPT only** (no NLopt: Thomas, 2026-10-02), each at its adopted configuration, with
+- **IPOPT and SNOPT only**, each at its adopted configuration, with
   `max_iter` at the record's default;
 - Drake nightly `0.0.20260918`;
 - the exact forward model, SoRoMoX's GVS solved to static equilibrium;

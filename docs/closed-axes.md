@@ -53,46 +53,15 @@ less than a third of the gain and falls by under 2% of itself, and the 60-cell s
 falls did **not** replicate — INFO 13 is flat. What the setting actually does is stop SNOPT exhausting
 its iteration and time budgets.
 
-**NLopt: naming the inner optimizer is worth nothing; truncating it is worth a great deal.** Stage
-NLOPTTUNE fielded nine settings plus a 180 s budget arm across 12 rows. Its pre-registered gate
-(>= +8 cells of 60 on >= 6 of 12 rows, or any row from <= 2/60 to >= 20/60) is cleared by
-**nothing**. `LD_MMA` named alone matches Drake's default column cell for cell with identical median
-violations — so PR 25002's *algorithm selector*, the thing that unblocked the stage, is inert here.
-What moves cells is the inner **budget and tolerance** options that shipped with it: on Panda
-contained grasp the default burns 3,532 network Jacobians per cell and lands 3.7e-04 from feasible,
-where loose inner tolerances use **66** and reach 6.8e-07. That is the classic augmented-Lagrangian
-failure — an inner subproblem solved to convergence before the multipliers are ever updated — with the
-classic fix.
-
-**But it is a trade, not an improvement, and the sign flips by row.** On cells both columns solve,
-loose inner tolerances cost more nearly everywhere, and on **Panda pose native**, a row the default
-already solves 38 of 60, truncation *loses* cells monotonically in how aggressive it is. The inner
-budget buys feasibility where feasibility was the binding problem and costs optimality everywhere
-else.
-
-**Three things no NLopt setting changes.** The **iiwa grasp rows are 0-3 of 60** under every setting
-and at 180 s — nothing Drake exposes makes the augmented Lagrangian solve that task at all. The
-**joint-space arm moves with these settings too**. And the **ordering is untouched**; what changed is
-that the third column is now measured across Drake's whole option surface instead of left unswept by
-decision.
-
-**The `LD_SLSQP` caveat, unresolved by design.** It puts an SQP method inside the augmented
-Lagrangian. The outer method is still AL and the inner subproblem bound-constrained only (see the
-mechanism below), so it reads as an AL column — but the three-method-classes rule is Thomas's
-(2026-09-18: *"For now, it's okay to have LD_SLSQP as the inner optimizer. We can always decide
-later."*), so the caveat travels with the number rather than resolving it. Mechanistically it behaves
-like SNOPT: **0 timeouts on every row** and 2.3-4.4 s mean wall clock against the default's 27-45 s.
-
-
-## The result: IPOPT > SNOPT >>> NLopt, and the whole axis is CLOSED
+## The result: IPOPT > SNOPT, and the whole axis is CLOSED
 
 *Superseded for the record rows (2026-10-09): the per-row numbers in this section are the old-scene
 measurement; the record's rows are stage REMEASURE's (`docs/status-quo-tables.md`). The verdicts on
 the solver axis are unaffected.*
 
-All three method classes have been swept to exhaustion. **Do not re-sweep any of them.** The
+All three method classes were swept to exhaustion (the third then was NLopt, since removed; below). **Do not re-sweep any of them.** The
 per-stage tables are deleted; each stage's reader regenerates them from the persisted runs
-(`scripts/report_snopttune.py`, `report_snoptcombo.py`, `report_nlopttune.py`, `report_step.py`,
+(`scripts/report_snopttune.py`, `report_snoptcombo.py`, `report_step.py`,
 each of which implements its own pre-registered rule inline so it cannot drift). The success
 numbers of record are stage REMEASURE's, in `docs/status-quo-tables.md`.
 
@@ -123,15 +92,34 @@ sometimes finds a better optimum, it just converges far less often.
 60-cell triage read this backwards in both directions before 480 cells settled it: **do not draw a
 protocol conclusion from 60 cells.**
 
-**Wall-clock columns are not capped equally across solvers.** NLopt's `max_time` binds much more
-tightly than SNOPT's `Time limit` (20.0-20.1 s against 24-28 s in a local probe), because SNOPT only
-checks at major-iteration boundaries.
+## NLopt: removed 2026-12-29
 
-**One cap-rule lesson, the unusual case.** At its defaults NLopt timed out on 60 of 60 grasp cells,
-which looks exactly like the throughput case the cap rule is written for — but at 180 s ten of twelve
-rows are identical to 45 s. The default configuration never terminates its *inner* solve, so more
-wall clock buys no outer progress. The cap rule still holds; it just needed the cap arm to be **run
-rather than assumed**.
+Thomas dropped NLopt (`LD_AUGLAG` + `LD_MMA` inner) outright: it was far slower and less successful
+than IPOPT, SNOPT and AL-SVGD, and AL-SVGD now covers the augmented-Lagrangian class. The code is at
+tag `archive/nlopt`; old runs stay under `results/` and the readers skip them.
+
+The final numbers, stage NLOPTD (`results/*/benchmark/sc_NLOPTD_*/summary.json`): 480 cells a row,
+180 s, on Drake 1.58.0 with the NLopt wrapper fixes #25079, #25424 and #25426 (`86d0e288`); screw
+learned chart `n6r`. JS = joint space (`numerical`); wall is `mean_wall_time` in seconds.
+
+| row | learned | JS | wall learned | wall JS | timeouts learned | timeouts JS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Panda grasp native | 445 | 174 | 11.46 | 118.07 | 28 | 316 |
+| Panda grasp paired | 80 | 174 | 136.10 | 118.12 | 359 | 316 |
+| Panda pose native | 344 | 224 | 56.45 | 107.60 | 146 | 287 |
+| Panda pose paired | 151 | 224 | 123.24 | 107.66 | 327 | 287 |
+| iiwa grasp native | 440 | 229 | 13.45 | 99.77 | 34 | 266 |
+| iiwa grasp paired | 60 | 229 | 145.80 | 99.54 | 388 | 266 |
+| iiwa pose native | 346 | 157 | 55.89 | 130.80 | 146 | 350 |
+| iiwa pose paired | 148 | 157 | 128.87 | 130.87 | 343 | 350 |
+| screw grasp native | 435 | 324 | 15.52 | 69.51 | 38 | 184 |
+| screw grasp paired | 45 | 324 | 153.04 | 69.53 | 407 | 184 |
+| screw pose native | 332 | 200 | 61.96 | 124.58 | 161 | 333 |
+| screw pose paired | 115 | 200 | 142.45 | 124.63 | 380 | 333 |
+| soft PCS grasp native | 443 | 259 | 13.31 | 70.56 | 23 | 182 |
+| soft PCS grasp paired | 109 | 259 | 124.43 | 70.55 | 319 | 182 |
+| soft PCS pose native | 395 | 188 | 24.21 | 120.03 | 56 | 314 |
+| soft PCS pose paired | 366 | 188 | 43.13 | 120.17 | 109 | 314 |
 
 ## Step rejection: measured, refuted, and it exposed something bigger (stage STEP)
 
@@ -209,47 +197,7 @@ time:
 
 So **archive pairing is not a reason to keep an old install**: a cross-version caveat is stated once
 and a version-induced regression is reported and fixed upstream, never pinned around. **Do not
-recreate `stage_DRAKEBUMP`.** The empirical backing was free — stage NLOPTTUNE's `default` column ran
-on this nightly against a 1.56.0 archive and reproduced it exactly on eleven of twelve rows.
-
-**Why a nightly at all.** The AL column's inner local optimizer became selectable when **PR 25002**
-(merged 2026-09-17, `5a73436c`) took `NloptSolver` from **six** option names to **sixteen**. Neither
-set is in a release — 1.57.0 was cut before both and still declares six — so
-`drake-0.0.20260918-noble.tar.gz`, whose tip is exactly that merge commit, is the pin. Two
-properties of it still bite: cluster Drake versions are per-project, so the install lives inside this
-project's tree; and it needs **its own** `drake_models` cache warm, because the cache key includes the
-models commit that Drake version pins. Nightlies publish no `.sha256`, so setup verifies against a
-hash recorded in the repo — the bytes the local tests ran against. Nightly artifacts **expire after
-45 days** (~2026-11-02), so **move the pin to 1.58.0 the moment it carries PR 25002** and restore the
-published-checksum path. One caveat before comparing across nightlies: `ik-tune` sees
-inner-local-optimizer behaviour differ between the 09-16 and 09-18 nightlies at an identical recorded
-configuration, while a control naming no inner optimizer is identical on both.
-
-**The Luksan trap, a new instance of an old one.** Drake's NLopt is built without the LGPL Luksan
-sources, so `LD_LBFGS`, the `LD_VAR*` family and every `LD_TNEWTON*` variant are listed by
-`ParseNloptAlgorithm` as valid choices and then refused *inside the solve* with `attempting to use
-NLOPT_LD_LBFGS, but Luksan code disabled`, returning `kInvalidInput` and status 0. The symptom is
-quiet and misleading: a **0.5 s cell with `q=None`, `max_violation=None` and `fail_reason` unset**,
-which reads like a harness bug. Exactly eight algorithms are refused; **`LD_MMA`, `LD_CCSAQ`,
-`LD_SLSQP`, `LN_COBYLA` and `LN_BOBYQA` all work**, so the usable *gradient-based* inner optimizers
-are the first three and nothing else. `NLOPT_LUKSAN_DISABLED` refuses them at configuration time, for
-both the outer and inner algorithm.
-
-**This refutes a claim that once stood here**: that NLopt supplies `LD_LBFGS` when the inner
-optimizer is unset. It cannot — naming `LD_LBFGS` *fails* while leaving it unset *solves*. So there
-is **no "name what NLopt already picks" control available**: `default` against any named inner
-algorithm unavoidably mixes "Drake called `set_local_optimizer` at all" with "which algorithm".
-
-Two more Drake behaviours worth not rediscovering. Every `local_optimizer_*` option is read
-unconditionally but **applied only inside `if (!parsed_options.local_optimizer_algorithm.empty())`**
-(`nlopt_solver.cc:546-564`), so an inner budget or tolerance without a named inner algorithm is
-accepted and inert. And an **unknown** NLopt name does not crash a run: Drake accepts it at
-`SetOption` and raises from inside `Solve`, which lands in `run_grid`'s per-cell `except Exception`
-and is recorded as `fail_reason="error"`, i.e. a **full column of instant failures** rather than an
-error. Hence the check lives in `ProgramOptions.__post_init__`, before the first cell.
-
-**Do not extend Drake to get better instrumentation.** Thomas: *"NLOPT might not have the robust
-logging we need btw, work with what you have, don't write new logging stuff in Drake or anything."*
+recreate `stage_DRAKEBUMP`.**
 
 ## The chart: why the rungs differ and how one is chosen
 
@@ -319,8 +267,8 @@ and confounds architecture with selection.
 
 ## What is fielded, and what each adoption is and is not
 
-Exactly **two** solver settings are fielded anywhere in this project, both adopted 2026-09-19.
-Everything else — all 16 `ipopt_*` fields, 15 of 19 `snopt_*`, 10 of 15 `nlopt_*`, and the four
+Exactly **one** solver setting is fielded in this project, adopted 2026-09-19 (a second, NLopt's, went with NLopt).
+Everything else — all 16 `ipopt_*` fields, 15 of 19 `snopt_*`, and the four
 remaining step-rejection knobs — stays plumbed and `None`.
 
 **SNOPT: `snopt_major_step_limit` defaults to 0.5** (Drake/SNOPT's own default is 2.0). **It was
@@ -338,56 +286,3 @@ Two consequences. **The SNOPT numbers of record are stage SNOPTCOMBO's `mstep0p5
 Drake's SNOPT defaults** — a stage whose column means that must say `--set
 snopt_major_step_limit=None`, which emits the option not at all. `tests/test_solver_plumbing.py`
 pins both directions.
-
-**NLopt: `LD_AUGLAG` + `LD_MMA` inner + inner `xtol_rel = ftol_rel = 1e-3`.** Fielded on Thomas's
-criterion — *"Feasibility is the name of the game, objective cost is secondary."* Against Drake's NLopt
-defaults on the learned arm it is better on 5 of 12 rows, worse on 1, unchanged on 6 (all six rows
-where nothing solves), and it collapses both the residual and the work per cell — Panda grasp contained
-native 12 -> 42 of 60 (p = 1.9e-09) at 3532 -> 66 network Jacobians is the clearest instance.
-
-**Three things must be reported with it.** It **failed** stage NLOPTTUNE's pre-registered gate, which
-asked whether to spend 480-cell compute and not whether the setting is the best configuration —
-state the gate failure alongside the setting so it does not read as a configuration chosen where it
-helps. The **Panda pose native row is a genuine regression on the adoption's own criterion**: five
-cells one-directionally and a residual four times worse (9.3e-07 -> 3.6e-06), and that is the honest
-cost. And it **flips one learned-vs-joint-space verdict** (Panda pose paired, tie -> learned win),
-unlike the SNOPT adoption which flipped none.
-
-**A caveat we are not re-sweeping.** The sibling `ik-tune` project, sweeping the same inner tolerance
-on its own problems, puts the optimum near **1e-4** and finds loosening past it costs — and reached
-that only after discovering its control had been running at an *implicit* 1e-4. So our adopted 1e-3
-is in a sensible region but is **not** an optimum this project established; it is the value NLOPTTUNE
-happened to field. Revisiting it is Thomas's call.
-
-**`LD_AUGLAG` is kept, and the reason is checkable — but the mechanism is in NLopt, not in Drake.**
-Under `LD_AUGLAG` the inner optimizer solves a **bound-constrained** subproblem and every constraint
-sits in the augmented-Lagrangian penalty, whatever the inner algorithm's own method class. That
-retires the `LD_SLSQP` taxonomy worry, and it is why `LD_AUGLAG_EQ` is **not** used: `_EQ` absorbs
-only equalities and enforces inequalities on the subproblem directly, and this program carries both
-kinds. What decides it is the algorithm name alone, verified in the nlopt bundled in Drake:
-`src/api/optimize.c:934` passes `sub_has_fc` computed purely from the enum, and
-`src/algs/auglag/auglag.c:98-101` branches on it (`if (sub_has_fc) d.m = 0; else m = 0;`), i.e.
-inequalities go either into the penalty or onto the subproblem, never both.
-
-**An earlier version of this argued from Drake's side — that Drake never adds a constraint to the
-inner `local_opt` — and that reasoning must not come back.** It is true and causes nothing:
-`auglag.c:110-119` overrides the subproblem's objective, bounds and stopval, removes its constraints
-and repopulates from the *outer* problem's list, so whatever Drake put on `local_opt` is discarded.
-The wrong chain also predicts the wrong thing, since under `LD_AUGLAG_EQ` the subproblem is *not*
-bound-constrained even though Drake adds nothing to `local_opt`.
-
-**A live hypothesis this hands us, not acted on.** `ik-tune` measured both parents across six robot
-experiments and found the plain-vs-`_EQ` difference large and one-directional: its two experiments
-whose *inequality* structure carries the problem collapse under plain `LD_AUGLAG` at every encoding
-and inner tolerance tried (14.4-19.8% against 54-63% under `_EQ`). Our iiwa grasp rows are 0-3 of 60
-under every NLopt setting and at 180 s, and the grasp task is exactly where the collision inequality
-binds — so penalised-rather-than-enforced inequalities is now a mechanism candidate for a row this
-project had recorded only as inexplicable. Their problems are not ours, so this is a thing to watch
-rather than a prediction. **Switching to `LD_AUGLAG_EQ` is a method-class decision and therefore
-Thomas's**, and the reason recorded above for preferring one honest augmented Lagrangian is unchanged
-by any of it.
-
-**Requires a Drake carrying PR 25002.** `local_optimizer_ftol_rel` is absent from 1.56.0 and from a
-pre-PR source build, so `CheckNloptOptions`'s availability refusal is scoped to
-`which_solver == "nlopt"`; unconditional, it would refuse `ProgramOptions()` itself and kill every
-IPOPT and SNOPT cell over options they never emit.

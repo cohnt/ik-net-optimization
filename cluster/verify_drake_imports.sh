@@ -11,10 +11,8 @@
 # Checks (any failure writes FAIL to the sentinel ~/learned-ik/verify_drake_imports.DONE; OK on success):
 #   1. share/doc/drake/VERSION.TXT reads "1.58.0 <commit>" and .drake-ok holds the same pin stamp.
 #   2. `import pydrake` resolves into ~/learned-ik/drake and reports its version.
-#   3. SnoptSolver available+enabled, IpoptSolver available, NloptSolver available.
-#   4. Every NLopt option accessor of PR 25002 (NLOPT_POST_1_56_OPTIONS, src/generic_program.py) exists on
-#      NloptSolver (NloptOptionSurface reads class attributes only; nothing is constructed or solved).
-#   5. CollisionChecker has the attribute CalcRobotClearances (not called).
+#   3. SnoptSolver available+enabled, IpoptSolver available.
+#   4. CollisionChecker has the attribute CalcRobotClearances (not called).
 source /etc/profile
 set -uo pipefail
 
@@ -47,17 +45,10 @@ import pydrake
 p = os.path.realpath(pydrake.__file__)
 assert p.startswith(os.path.realpath(os.path.join(root, "drake"))), f"pydrake from {p}, not $ROOT/drake"
 print("pydrake", getattr(pydrake, "__version__", "?"), "from", p)
-from pydrake.solvers import SnoptSolver, IpoptSolver, NloptSolver
+from pydrake.solvers import SnoptSolver, IpoptSolver
 s = SnoptSolver(); assert s.available() and s.enabled(), "SNOPT unavailable"
 assert IpoptSolver().available(), "IPOPT unavailable"
-assert NloptSolver().available(), "NLopt unavailable"
-print("SNOPT available+enabled | IPOPT available | NLopt available")
-sys.path.insert(0, os.environ["LEARNED_IK_REPO"])
-from src.generic_program import NloptOptionSurface, NLOPT_POST_1_56_OPTIONS
-surface = NloptOptionSurface()
-missing = sorted(o.accessor for o in NLOPT_POST_1_56_OPTIONS.values() if o.accessor not in surface)
-assert not missing, f"NLopt options missing (PR 25002): {missing}"
-print(f"NLopt: all {len(NLOPT_POST_1_56_OPTIONS)} post-1.56 option accessors present; surface {sorted(surface.values())}")
+print("SNOPT available+enabled | IPOPT available")
 from pydrake.planning import CollisionChecker
 assert hasattr(CollisionChecker, "CalcRobotClearances"), "no CollisionChecker.CalcRobotClearances"
 print("CollisionChecker.CalcRobotClearances: attribute present (not called)")

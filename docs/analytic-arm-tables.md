@@ -15,10 +15,10 @@ columns are the AL-SVGD record (R29 / R30), regenerated 2026-10-22.
 ## report_analytic.py
 
 ```
-96 analytic runs, 64 record runs (IPOPT / SNOPT at paper conditions, NLopt at PROCS=8 MPS=1)
+80 analytic runs, 48 record runs (IPOPT / SNOPT at paper conditions)
 Verdicts are exact McNemar on the paired cells, naming the side that solved more where
 p < 0.05 ('*'). Cost is the median on cells both arms solved (N/A under 10 shared cells,
-count in brackets). ms/it is per IPOPT/SNOPT iteration, per map evaluation under NLopt.
+count in brackets). ms/it is per IPOPT/SNOPT iteration.
 A row with >= 24 analytic cells at an iteration budget carries no verdict.
 
 === clip 1e-4 / reach 1e-3 (../codebase) ===
@@ -47,18 +47,6 @@ panda posetip  native snopt  analytic/cpp    439  193  244259/13      L*   18/21
 panda posetip  native snopt  analytic8/cpp   439  193  120259/13      L*    9/328     L*   70/143    JS*   47   21     5    6.7   2.0    2.7     6.69:  6.76     6.47:  7.94   1.67  1.39   1.53     4     0     0    0
 panda posetip  paired snopt  analytic/cpp    282  193  212153/64      L*   67/137     L*   102/83    tie  247   21     6   11.2   2.0    3.0     6.60:  6.22     6.63:  6.91   8.30  1.41   0.82     2     0    68   16
 panda posetip  paired snopt  analytic8/cpp   282  193  212153/64      L*   67/137     L*   102/83    tie  247   21     6   11.2   2.0    2.9     6.60:  6.22     6.63:  6.91   8.30  1.41   0.82     2     0     0   33
-iiwa  mugshelf native nlopt  analytic        313    0  321313/0       L*    97/89    tie  321/0       A*   --   --    --    5.3    --   16.5     9.86:  9.52         N/A (0)  63.48180.00 154.83   412     0     0    0
-iiwa  mugshelf paired nlopt  analytic         11    0   15 11/0       L*    13/9     tie   15/0       A*   --   --    --    4.6    --    3.4         N/A (2)         N/A (0) 175.89180.00 174.41   465     0     0   18
-iiwa  posetip  native nlopt  analytic        299   41  449272/14      L*  166/16      A*  411/3       A*   --   --    --    5.8  14.7    3.3     8.33:  9.20     7.14:  5.31  78.74169.95  19.68    51     0     0    0
-iiwa  posetip  paired nlopt  analytic        112   41  396100/29      L*  297/13      A*  362/7       A*   --   --    --    5.8  14.6    3.2     7.28:  8.78     9.36:  5.31 142.06169.95  32.17    84     0     0   21
-panda mugshelf native nlopt  analytic        322    0  174322/0       L*   48/196     L*  174/0       A*   --   --    --    7.2    --    4.3     7.52:  7.27         N/A (0)  60.01180.00 146.09   389     0     0    0
-panda mugshelf native nlopt  analytic8       322    0   86322/0       L*   23/259     L*   86/0       A*   --   --    --    7.2    --   12.8     7.20:  6.90         N/A (0)  60.01180.00 165.11   440     0     0    0
-panda mugshelf paired nlopt  analytic          3    0    2   3/0     tie     2/3     tie     2/0     tie   --   --    --    6.2    --    3.6         N/A (0)         N/A (0) 178.88180.00 154.13   411     0    67   15
-panda mugshelf paired nlopt  analytic8         3    0    2   3/0     tie     2/3     tie     2/0     tie   --   --    --    6.2    --    3.6         N/A (0)         N/A (0) 178.88180.00 179.25   478     0     0   28
-panda posetip  native nlopt  analytic        304  141  302203/40      L*   110/112   tie  210/49      A*   --   --    --    8.3  18.3    3.8     5.98:  7.00     6.06:  4.50  77.68142.98  75.71   200     0     0    0
-panda posetip  native nlopt  analytic8       304  141  151203/40      L*   49/202     L*   106/96    tie   --   --    --    8.3  18.3    3.8     5.88:  7.22     5.29:  4.44  77.68142.98 128.24   341     0     0    0
-panda posetip  paired nlopt  analytic        130  141  273  83/94    tie  190/47      A*  187/55      A*   --   --    --    8.0  18.4    3.7     5.99:  5.79     6.46:  4.30 138.10142.98  53.69   140     0    68   16
-panda posetip  paired nlopt  analytic8       130  141  273  83/94    tie  190/47      A*  187/55      A*   --   --    --    8.0  18.4    3.7     5.99:  5.79     6.46:  4.30 138.10142.98  79.19   208     0     0   33
 iiwa  mugshelf native svgd/q analytic        480  480  480   0/0     tie     0/0     tie     0/0     tie    8   22    10   76.1  54.7   61.1     6.79:  3.51     6.79:  4.06   1.12  1.48   0.73     0     0     0    0
 iiwa  mugshelf native svgd/x analytic        480  480  480   0/0     tie     0/0     tie     0/0     tie    8   22    11   76.1  54.7   60.2     6.95:  3.51     6.95:  4.06   1.12  1.48   0.75     0     0     0    0
 iiwa  mugshelf paired svgd/q analytic        480  480  480   0/0     tie     0/0     tie     0/0     tie    8   22    10   76.7  53.4   62.9     6.29:  3.46     6.29:  4.06   0.99  1.45   0.74     0     0     0   18
@@ -108,22 +96,10 @@ panda posetip  native snopt  analytic8       439  193  120259/13      L*    9/32
 panda posetip  paired snopt  analytic        282  193  212153/64      L*   67/137     L*   102/83    tie  247   21     6   11.2   2.0    4.4     6.60:  6.22     6.63:  6.91   8.30  1.41   0.97     2     0    68   16
 panda posetip  paired snopt  analytic8       282  193  212153/64      L*   67/137     L*   102/83    tie  247   21     6   11.2   2.0    4.5     6.60:  6.22     6.63:  6.91   8.30  1.41   0.98     2     0     0   33
   NOTE  analytic runs on node class cpu, the record on gpu: the wall and ms/it columns cross machines and are not compared across them
-  cells the analytic arm passes only at the relaxed gate (task_tol): 376
+  cells the analytic arm passes only at the relaxed gate (task_tol): 333
 
 === clip 1e-8 / reach 1.1e-4 (tight) ===
 robot row      start  solver arm               L   JS    A        L v JS           A v L          A v JS       it L/JS/A        ms/it L/JS/A        cost A:L       cost A:JS         wall L/JS/A clk A bud A unrep band
-iiwa  mugshelf native nlopt  analytic        313    0  321313/0       L*    97/89    tie  321/0       A*   --   --    --    5.3    --   17.6     9.76:  9.63         N/A (0)  63.48180.00 156.38   416     0     0    0
-iiwa  mugshelf paired nlopt  analytic         11    0   13 11/0       L*    11/9     tie   13/0       A*   --   --    --    4.6    --    3.0         N/A (2)         N/A (0) 175.89180.00 175.15   467     0     0    0
-iiwa  posetip  native nlopt  analytic        299   41  453272/14      L*  168/14      A*  415/3       A*   --   --    --    5.8  14.7    2.9     8.31:  9.28     7.14:  5.31  78.74169.95  18.89    49     0     0    0
-iiwa  posetip  paired nlopt  analytic        112   41  399100/29      L*  304/17      A*  364/6       A*   --   --    --    5.8  14.6    3.2     7.82:  8.78     9.02:  5.46 142.06169.95  31.10    81     0     0    0
-panda mugshelf native nlopt  analytic        322    0  180322/0       L*   49/191     L*  180/0       A*   --   --    --    7.2    --    4.2     7.16:  7.13         N/A (0)  60.01180.00 143.16   381     0     0    0
-panda mugshelf native nlopt  analytic8       322    0   93322/0       L*   25/254     L*   93/0       A*   --   --    --    7.2    --    4.2     7.15:  6.91         N/A (0)  60.01180.00 161.37   430     0     0    0
-panda mugshelf paired nlopt  analytic          3    0    2   3/0     tie     2/3     tie     2/0     tie   --   --    --    6.2    --    3.7         N/A (0)         N/A (0) 178.88180.00 154.13   411     0    67    0
-panda mugshelf paired nlopt  analytic8         3    0    2   3/0     tie     2/3     tie     2/0     tie   --   --    --    6.2    --    3.7         N/A (0)         N/A (0) 178.88180.00 179.25   478     0     0    0
-panda posetip  native nlopt  analytic        304  141  307203/40      L*   109/106   tie  213/47      A*   --   --    --    8.3  18.3    3.7     6.13:  7.02     6.38:  4.50  77.68142.98  73.92   195     0     0    0
-panda posetip  native nlopt  analytic8       304  141  155203/40      L*   52/201     L*   109/95    tie   --   --    --    8.3  18.3    3.8     5.91:  7.30     5.49:  4.42  77.68142.98 127.60   339     0     0    0
-panda posetip  paired nlopt  analytic        130  141  270  83/94    tie  191/51      A*  183/54      A*   --   --    --    8.0  18.4    3.7     5.84:  5.79     6.23:  4.38 138.10142.98  54.27   142     0    68    0
-panda posetip  paired nlopt  analytic8       130  141  270  83/94    tie  191/51      A*  183/54      A*   --   --    --    8.0  18.4    3.7     5.84:  5.79     6.23:  4.38 138.10142.98  79.77   210     0     0    0
 iiwa  mugshelf native svgd/q analytic        480  480  478   0/0     tie     0/2     tie     0/2     tie    8   22     9   76.1  54.7   64.3     7.05:  3.51     7.05:  4.06   1.12  1.48   1.35     2     0     0    0
 iiwa  mugshelf native svgd/x analytic        480  480  472   0/0     tie    0/8       L*    0/8      JS*    8   22    10   76.1  54.7   64.8     7.28:  3.51     7.28:  4.07   1.12  1.48   3.42     8     0     0    0
 iiwa  mugshelf paired svgd/q analytic        480  480  472   0/0     tie    0/8       L*    0/8      JS*    8   22     9   76.7  53.4   66.0     6.97:  3.46     6.97:  4.06   0.99  1.45   3.39     8     0     0    0
@@ -173,7 +149,7 @@ panda posetip  native snopt  analytic8       439  193  119259/13      L*    9/32
 panda posetip  paired snopt  analytic        282  193  213153/64      L*   68/137     L*   103/83    tie  247   21     6   11.2   2.0    4.5     6.64:  6.22     6.58:  6.91   8.30  1.41   1.55     4     0    68    0
 panda posetip  paired snopt  analytic8       282  193  213153/64      L*   68/137     L*   103/83    tie  247   21     6   11.2   2.0    4.4     6.64:  6.22     6.58:  6.91   8.30  1.41   1.93     5     0     0    0
   NOTE  analytic runs on node class cpu, the record on gpu: the wall and ms/it columns cross machines and are not compared across them
-  cells the analytic arm passes only at the relaxed gate (task_tol): 360
+  cells the analytic arm passes only at the relaxed gate (task_tol): 334
 
 ```
 
@@ -198,14 +174,6 @@ snopt iiwa pose native       442 / 272 / 434 L=A           1.28 / 1.58 / 1.01 A 
 snopt iiwa pose paired       233 / 272 / 448 A            13.14 / 1.58 / 0.80 A         8.22 / 9.21 / 9.03 [124] all tie
 snopt panda pose native      439 / 193 / 244 L             1.67 / 1.39 / 1.33 A         6.39 / 6.91 / 6.54 [107] all tie
 snopt panda pose paired      282 / 193 / 212 L             8.30 / 1.41 / 0.97 A         6.41 / 7.03 / 6.16 [84] all tie
-nlopt iiwa grasp native        313 / 0 / 321 A=L      63.48 / 180.00 / 154.83 L               -- / -- / -- [0] N/A
-nlopt iiwa grasp paired          11 / 0 / 15 A=L     175.89 / 180.00 / 174.41 A=L             -- / -- / -- [0] N/A
-nlopt panda grasp native       322 / 0 / 174 L        60.01 / 180.00 / 146.09 L               -- / -- / -- [0] N/A
-nlopt panda grasp paired           3 / 0 / 2 all tie 178.88 / 180.00 / 154.13 A               -- / -- / -- [0] N/A
-nlopt iiwa pose native        299 / 41 / 449 A         78.74 / 169.95 / 19.68 A        10.11 / 4.99 / 6.04 [25] JS=A
-nlopt iiwa pose paired        112 / 41 / 396 A        142.06 / 169.95 / 32.17 A        10.60 / 5.48 / 7.20 [10] JS=A
-nlopt panda pose native      304 / 141 / 302 L=A       77.68 / 142.98 / 75.71 A         6.62 / 4.47 / 5.98 [66] JS
-nlopt panda pose paired      130 / 141 / 273 A        138.10 / 142.98 / 53.69 A         5.54 / 5.07 / 5.24 [31] JS=A
 svgd  iiwa grasp native      480 / 480 / 480 all tie       1.12 / 1.48 / 0.73 A         3.51 / 4.06 / 6.79 [480] L
 svgd  iiwa grasp paired      480 / 480 / 480 all tie       0.99 / 1.45 / 0.74 A         3.46 / 4.06 / 6.29 [480] L
 svgd  panda grasp native     480 / 480 / 480 all tie       1.91 / 1.14 / 0.89 A         3.41 / 3.65 / 5.91 [480] L=JS
@@ -233,14 +201,6 @@ snopt iiwa pose native          99 / 95 / 99   100 / 97 / 99  100 / 98 / 100    
 snopt iiwa pose paired          64 / 95 / 99    90 / 97 / 99   98 / 98 / 100     13.31 / 0.11 / 0.03    4.99 / 5.34 / 4.75 [58]
 snopt panda pose native         97 / 93 / 97   100 / 93 / 97   100 / 95 / 98      1.08 / 0.16 / 0.06    4.39 / 5.35 / 4.90 [56]
 snopt panda pose paired         74 / 93 / 94    95 / 93 / 94   100 / 95 / 95      8.06 / 0.16 / 0.05    4.48 / 5.24 / 5.23 [54]
-nlopt iiwa grasp native          64 / 0 / 14     65 / 0 / 14   100 / 0 / 100     85.40 / -- / 202.14          -- / -- / -- [0]
-nlopt iiwa grasp paired            2 / 0 / 3       2 / 0 / 3     15 / 0 / 20    640.01 / -- / 617.59          -- / -- / -- [0]
-nlopt panda grasp native         66 / 0 / 19     67 / 0 / 19     97 / 0 / 93     55.68 / -- / 329.17          -- / -- / -- [0]
-nlopt panda grasp paired           1 / 0 / 0       1 / 0 / 0       5 / 0 / 3    632.58 / -- / 540.43          -- / -- / -- [0]
-nlopt iiwa pose native           45 / 3 / 89     58 / 6 / 89  100 / 43 / 100  103.68 / 648.88 / 0.88    4.99 / 5.31 / 3.91 [26]
-nlopt iiwa pose paired           18 / 3 / 83     22 / 6 / 83    88 / 43 / 98 374.17 / 649.01 / 22.20    6.09 / 5.40 / 4.26 [25]
-nlopt panda pose native          48 / 4 / 57    56 / 20 / 58   98 / 63 / 100  96.49 / 217.47 / 98.44    4.74 / 4.47 / 4.46 [38]
-nlopt panda pose paired          17 / 4 / 63    23 / 20 / 64    87 / 63 / 93 364.31 / 217.65 / 54.19    5.02 / 4.37 / 4.31 [35]
 svgd  iiwa grasp native       100 / 99 / 100 100 / 100 / 100 100 / 100 / 100      0.98 / 1.23 / 0.73    2.89 / 2.31 / 2.39 [60]
 svgd  iiwa grasp paired       100 / 99 / 100 100 / 100 / 100 100 / 100 / 100      0.85 / 1.23 / 0.72    2.69 / 2.31 / 2.51 [60]
 svgd  panda grasp native       99 / 99 / 100 100 / 100 / 100 100 / 100 / 100      1.65 / 0.98 / 0.83    2.94 / 2.35 / 2.96 [60]
