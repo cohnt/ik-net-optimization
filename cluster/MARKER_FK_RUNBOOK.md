@@ -72,7 +72,7 @@ The quiet-laptop request of the night is lifted (relayed by the orchestrator at 
 independent recount of 162 rows, no difference (`critic/recount_all.py <globs>`, then `critic/doc_check.py` looks the document's table lines up). The 12 LFKMQ rows too (14:28), no difference.
 **E7, approved by Tommy at about 12:10 ("Yes"): the quick walk recorded with noise and scatter** (plan, E7). Tree `lfkf`, ids in `results/_watch/jobs_e7.txt`, wait with `wait_ids.sh lfkf <ids>`. Steps, each a script in
 `results/_watch/`: `chain_rn.sh walk|fits` (recordings, fits), `noisy.py lags|lists|pick`, `adopt_rn.sh fetch|adopt|list|flows|solve`, `noisy_vs_exact.py`. Done: recordings `lag1_walk_fresh`, `lag1_walk_slow` (9,300 long,
-so three recordings of 3,000 are there too); the lags read (12:38); the six networks picked and committed (6084f21); their flows (13:22). **Running at 14:30**: the 18 solves on two volta nodes (6672550, 6673455), about 27 minutes
+so three recordings of 3,000 are there too); the lags read (12:38); the six networks picked and committed (6084f21); their flows (13:22). **Running at 14:30**: the 18 solves on two volta nodes (6672550; 6673455 since 14:31), about 27 minutes
 a row, then their arm check (6672551); about 16:15. Then: `collect.sh lfkf LFKRN`, `noisy_vs_exact.py`, `recount_all.py`, `doc_check.py`, tables, and **fetch the six flows** (they are only on SuperCloud).
 
 **Ready to merge, once LFKMQ and E7 are in and Tommy says so** (12:01): main 3b9ce80 is merged into this branch, which merges back without conflict. Read for changed defaults: none. In the shared code everything new is behind
