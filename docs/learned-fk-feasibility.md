@@ -19,35 +19,43 @@ The bar is defined under "What counts as success".
 
 ## Where this stands (2026-12-29)
 
-**On the simulated stand-in it works**, from recordings of a size people make, if the arm repeats well. "Works": at least 95% of all 480 cells reach the target with no contact on both
-tasks, with each of three recordings. All of it is this stand-in; what it makes too easy is listed near the end.
+**On the simulated stand-in it works: end-effector space under AL-SVGD, with collision margins, from 3,000 settled poses up.** "Works": at least 95% of all 480 cells reach the target
+with no contact, on both tasks, with each of three recordings. All of it is this stand-in; what it makes too easy is listed near the end.
 
-1. **Accuracy.** With marker noise and an arm that scatters while it is recorded, the fingertip is typically 8 / 4.5 / 2.2 / 1.4 mm off at 1,000 / 3,000 / 10,000 / 30,000 settled poses (worst
-   1%: 36 / 18 / 8 / 5 mm).
-2. **End-plate markers suffice for collision avoidance here**, with margins: circular arcs between plates miss the true body by 4.8 mm at the 99th percentile. A uniform 6 mm, which nobody
-   has to measure, does as well as each sphere's measured error.
-3. **Solutions hold on the arm** for end-effector space under AL-SVGD (table). The typical landing error of a repeated command may then be 3 to 4 mm, 0.4-0.5% of the arm's length; published
-   arms repeat to 0.3-1%.
-4. **The flow can learn from the recording alone**: under AL-SVGD with margins it does as well as one trained on 25 million samples of the network, at 3,000, 10,000 and 30,000 poses.
+1. **Accuracy.** Recorded with marker noise and by an arm that scatters (7.6 mm typically), the network's fingertip is typically 8.4 / 4.5 / 2.2 / 1.4 mm off at 1,000 / 3,000 / 10,000 /
+   30,000 settled poses (worst 1%: 36 / 18 / 8 / 5 mm).
+2. **End-plate markers suffice for collision avoidance here, with margins**: circular arcs between plates miss the true body by 4.8 mm at the 99th percentile. Without margins grasps miss the
+   bar up to 10,000 poses (58, 76, 89% hold). A uniform 6 mm, which nobody has to measure, did as well as each sphere's measured error (AL-SVGD, one recording of each size).
+3. **Solutions hold on the arm if it repeats well.** 95% still hold when a repeated command typically lands 3 to 4 mm off (0.4-0.5% of the arm's length) with 10,000 poses, 1.7 to 2.5 mm
+   with 3,000. That is about half the scatter assumed while recording, or less: such an arm can teach the network and then misses the bar itself. Published arms repeat to 0.3-1%.
+4. **The flow can learn from the recording alone**: under AL-SVGD with margins it did as well as one trained on 25 million samples of the network (3,000, 10,000 and 30,000 poses, one
+   recording each).
 
-What to record, side by side; the lowest of three recordings, grasps / poses. **The two halves do not compare**: the settled recordings carry noise and scatter, those in motion were taken as accurate.
+What to record, side by side; the lowest of three recordings, grasps / poses:
 
-| recording | time | holds, no contact | typical landing error allowed, mm: rods err together / each on its own |
-| --- | --- | --- | --- |
-| 1,000 settled poses | 1-3 h at 4-12 s a pose | 81.5 / 78.8%, fails | none |
-| 3,000 settled poses | 3-10 h | 98.3 / 95.8% | 1.7 / 2.5 |
-| 10,000 settled poses | 11-33 h | 100 / 100% | 3.0 / 4.0 |
-| 30,000 settled poses | 33-100 h | 100 / 100% | 3.1 / 4.1 |
-| random walk, path 1,000, corrected for the arm's lag | 256 settling times | 99.6 / 99.2% | 3.0 / 3.9 |
-| the same with motions along the boundary | 256 settling times | 98.8 / 97.5% | 2.5 / 3.9 |
+| recording | the data | time | holds, no contact | typical landing error allowed, mm: rods err together / each on its own |
+| --- | --- | --- | --- | --- |
+| 1,000 settled poses | noise and scatter | 1-3 h at 4-12 s a pose | 81.5 / 78.8%, fails | none |
+| 3,000 settled poses | noise and scatter | 3-10 h | 98.3 / 95.8% | 1.7 / 2.5 |
+| 10,000 settled poses | noise and scatter | 11-33 h | 100 / 100% | 3.0 / 4.0 |
+| 30,000 settled poses | noise and scatter | 33-100 h | 100 / 100% | 3.1 / 4.1 |
+| random walk, path 1,000, corrected for the arm's lag | **exact** | 256 settling times | 99.6 / 99.2% | 3.0 / 3.9 |
+| the same with motions along the boundary | **exact** | 256 settling times | 98.8 / 97.5% | 2.5 / 3.9 |
 
-**Against deciding over the actuation directly** (10,000 poses, one start): that misses the bar under both solvers, on grasps under AL-SVGD (89.4%) and on poses under IPOPT (66.2%). But IPOPT's
-failures are quick: three starts a target would bring it to practically every grasp and 96% of poses. So the case for end-effector space here rests on one start and on matched time.
+**The two halves do not compare.** Recordings in motion were taken as accurate (Tommy's assumption), made by an arm that follows with exactly the kind of lag that is then corrected. **With noise, scatter
+or any other kind of motion they are untested.** For scale: 1,000 *settled* poses recorded exactly hold at least 99.8% too. Margins are the measured ones for settled poses, a fixed 6 mm in motion.
 
-**To check on the real arm, in this order:**
+These grasps start from a gripper pose known to be good. Knowing only where the mug is also passes from 3,000 poses on, at a higher cost and with more rods at their limits.
 
-1. *Does a repeated command land within 3-4 mm (0.4-0.5% of the length), typically, also hours later and coming from elsewhere?* From 10,000 poses on, this is the limit here, not the recording.
-2. *Does it follow a step with one lag, the same everywhere?* Watch a few steps until the arm is still. If so, record while moving; if it creeps or swings, wait at every pose or model the motion.
+**Against deciding over the actuation directly** (10,000 poses, one recording, one start, margins): that misses the bar under both solvers, on grasps under AL-SVGD (89.4%) and on poses under IPOPT (66.2%).
+But IPOPT's failures are quick: three starts a target would bring it to practically every grasp and 96% of poses. So the case for end-effector space here rests on one start and on matched time.
+
+**To check on the real arm:**
+
+1. *Does a repeated command land within 3-4 mm (0.4-0.5% of the length), typically?* Also hours later, and coming from elsewhere: drift and hysteresis were not simulated and would use up the same
+   allowance. From 10,000 poses on, this is the limit here, not the recording.
+2. *Does it follow its command with one lag, the same everywhere?* Watch a few steps until the arm is still, then hold a short moving recording at the intended speed against settled poses, since swinging may
+   not show in the steps. If it does, recording in motion may save most of the time; if it creeps or swings, wait at every pose or model the motion.
 3. *How far is the body from an arc between two plates?* Here 4.8 mm at the 99th percentile, which a 6 mm margin covered; the mug leaves the gripper 9.5 mm a side, so there is
    little room for more. A ring of three markers mid-segment brought it to 0.4 mm.
 4. *Can the whole range of commands be recorded?* Slack cables, for instance, would leave gaps. Neither gaps nor markers out of sight were simulated.
@@ -218,9 +226,9 @@ Bold: at least 95% on both tasks. Actuation space under AL-SVGD at the other cou
 - **Under AL-SVGD with margins the large flow gains nothing measurable at 3,000, 10,000 or 30,000 poses**: level on grasps, on poses and when only the mug's position is known (98.1 against
   98.5% at 3,000; p at least 0.22 by target). At 10,000 poses the recording's flow trained in about ten minutes on one V100, the large one in ten hours on two. Without margins the large
   flow's grasps touch less often at 3,000 poses (84.4 against 75.8% hold, p = 0.001 by target), no longer at 30,000 (95.8 against 97.1%).
-- **Under IPOPT from the flow's own start the large flow saves recording**: at 3,000 poses 96.5 against 92.7% of poses hold (21 targets better, 4 worse, p = 0.0009), which takes it
-  over the bar one count earlier. From 10,000 on both flows pass. That start is, on grasps, the gripper pose the target was generated from.
-- **From the shared start IPOPT passes with neither flow at any count**, and ten times the recording hardly helps from 3,000 on: what is missing are cells it does not solve on the
+- **Under IPOPT from the flow's own start the large flow saves recording**: at 3,000 poses 96.5 against 92.7% of poses hold (21 targets better, 4 worse, p = 0.0009), so it reaches 95% on both
+  tasks one count earlier, on this one recording. From 10,000 on both flows do. That start is, on grasps, the gripper pose the target was generated from.
+- **From the shared start IPOPT misses 95% with either flow at every count**, and from 3,000 on ten times the recording brings at most 5 points: what is missing are cells it does not solve on the
   network (at 30,000 poses every solution it finds holds on the arm, with either flow); 9 to 42 of a row's 480 run out the clock. The large flow is no better there, and worse on grasps
   at 3,000 (87.7 against 93.8%, p = 0.02 by target).
 
@@ -303,8 +311,8 @@ Settled poses with exact data, the baseline: 1,000 hold 100, 100, 100 (grasps), 
   the mug's position do.
 - Part of the loss at 300 is in the solving: in four of the six pose rows one to four of the 60 targets have no solution on that network.
 
-**How long it takes: 1,500 to 2,000 settling times if the lag is ignored, 250 to 770 if it is corrected, and the recording itself shows it.** (Rewritten at 21:10 after a critic; an earlier version gave settled
-poses the lead.) The arm is taken to follow its command with one lag; after one settling time T a step is within 2%. Recorded: the boundary walk by an arm that moves so fast that the fingertip trails its
+**How long it takes: 256 settling times for either walk if the arm's lag is corrected, which the recording itself shows; about 1,500 if it is ignored, and then only by waiting at every pose.** (Rewritten on Dec 28 at 21:10
+and on Dec 29 at 12:30 after critics; an earlier version gave settled poses the lead.) The arm is taken to follow its command with one lag; after one settling time T a step is within 2%. Recorded: the boundary walk by an arm that moves so fast that the fingertip trails its
 command by so much, and settled poses before they are quite reached; learned from the command as sent, or from the command passed through the lag as it is judged.
 
 *The lag is read off the recording*: networks learned with the lag judged at several values, compared by their loss on blocks held out of that same recording, which a real one has too (short fits, 15,000 steps). The
@@ -316,7 +324,8 @@ loss falls tenfold and more towards the right value and rises again beyond it:
 | walk, 1,000, trailing by 430 mm, three recordings | 256 | 1.001, 1.000, 1.000 | |
 | 1,000 settled poses, 0.25 T each | 250 | 1.0005 | 1.0005 |
 
-*What the networks are worth*, fingertip error, typical / worst 1%, mm, over the whole box and at the good solutions (grasps, `error_at_solutions.py`); one recording each:
+*What the networks are worth*, fingertip error, typical / worst 1%, mm, over the whole box and at the good solutions (grasps, `error_at_solutions.py`); one recording each (the five other quick recordings of
+256 settling times: 2.4 to 3.7 / 17 to 42 over the box):
 
 | lag | recorded | settling times | over the box | at good grasps |
 | --- | --- | --- | --- | --- |
@@ -347,16 +356,19 @@ loss falls tenfold and more towards the right value and rises again beyond it:
 | 1,000 settled poses, 0.5 T each | 500 | 1 | 99.8 | 99.4 | 99.8 | 4.0 / 4.4 (3.2 / 3.1) |
 | 1,000 settled poses, 1.5 T each, lag ignored | 1,500 | 1 | 97.7 | 98.1 | 98.8 | 2.6 / 3.8 (2.1 / 2.3) |
 
-**So 256 settling times are enough on this arm, with either walk: at least 95% hold on both tasks with each of three recordings.** Nothing here favours the time spent along the faces. Settled poses read after a quarter of a
+**So 256 settling times are enough on this arm, with either walk, if the data are accurate: at least 95% hold on both tasks with each of three recordings.** Nothing here favours the time spent along the faces. Settled poses read after a quarter of a
 settling time miss the bar on poses (one recording); the other three rows with one recording each carry no verdict. Every cell was solved but eight, one row's poses of the boundary walk (recording 2, 472 of 480, the
 eight stopped by the clock). With a second flow for the boundary walk's recording 3, kept at a later step (plan, E6), it holds 99.2, 98.5 and 99.2.
 
-- **What saves the time is correcting for the lag**, and an arm that does follow with one lag gives it away: nothing need be known beforehand. Then either way of recording takes 250 to 770 settling times.
-- **At equal time and equal knowledge the walk is the safer of the two**: settled poses read early never reach the ends of the range, so their networks are wildly wrong there (worst 1% 525 mm at 250 settling times, 34 at
-  500), though as good or better where good solutions are.
-- **Ignoring the lag, only waiting works**: while waiting the error dies off exponentially (15 mm left after one settling time, 2 mm after one and a half); in motion it only falls in proportion to the speed.
-- The lag has to be right within about 1%; at 5% most of the gain is gone.
-- **All of this stands on the arm having one lag**, the same for every rod and everywhere. An arm that creeps, swings, or lags differently from place to place needs a better model of its motion, or waiting; the losses above would
+- **What saves the time is correcting for the lag**, and an arm that does follow with one lag gives it away: nothing need be known beforehand. The walks then pass at 256 settling times (three recordings each);
+  settled poses fail at 250 and pass at 500 (one recording each).
+- **At about 250 settling times the walk passes and settled poses do not** (one settled recording): read that early they never reach the ends of the range, so their networks are wildly wrong there (worst 1%
+  525 mm; 34 at 500), though typically closer where good solutions are (0.9 against 1.5 mm; worst 1% 12.5 against 6.6). No walk was run at 500, where settled poses pass.
+- **Ignoring the lag, only waiting works** (tried on the arm at 1.5 settling times a pose, one recording: it passes, but allows only 2.1 to 2.6 mm of landing error on grasps): while waiting the error dies off exponentially (15 mm left after one settling time, 2 mm after one and a half); in motion it only falls in proportion to the speed.
+- **The lag has to be right within about 1%.** The values read off the six quick walks were at most 0.7% off, and those pass. At 1% off the typical error over the box is already two to three times as large
+  (networks only; not tried on the arm).
+- **All of this stands on accurate data**: only the reading of the lag was tried with marker noise, no network, flow or solve from a recording in motion was, and none with an arm that scatters.
+- **And on the arm having one lag**, the same for every rod and everywhere. An arm that creeps, swings, or lags differently from place to place needs a better model of its motion, or waiting; the losses above would
   show it, by not falling as far as a settled recording's. The first thing to try on the real arm is a few steps of the command, watched until the arm is still.
 
 ### The forward network: accuracy by number of recorded poses
