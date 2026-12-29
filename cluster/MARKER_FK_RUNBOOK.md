@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-29 11:20
+## State, 2026-12-29 12:20
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -66,11 +66,15 @@ The quiet-laptop request of the night is lifted (relayed by the orchestrator at 
 | done, collected 11:07 | lfkf | LFKMA, the large flows at 3,000 and 30,000 poses: 18 rows, checked on the arm, table written. Two rows were redone from scratch: their first halves, from an older commit the benchmark refuses to continue, lie in `~/learned-ik-lfkf/partial_4f94e288c/` |
 | done, collected 08:22 | lfkh | LFKMI, end-effector IPOPT at the other counts: 12 rows, checked on the arm, table written |
 | done, 11:52 | lfkt | the full fast suite on c78ac5d (6671150, 36 min): 59 of 60 files. `test_svgd_solver.py` fails on its stall check, which the slow node stops at 30 s; that check passes on the laptop at the same commit (11:57) |
-| 6670129 to 6670132; check 6670133 | lfkc | LFKMQ, actuation AL-SVGD at the other counts: at 11:06 3 of 12 rows done, 8 running, 1 open; 18 h jobs. **Leave this tree at commit b17e7bf1f** until they end: the half-finished rows go on only at that commit. When the check ends: collect, fill the open row of the by-count table and of "Where this stands" in the feasibility document |
+| 6670129; check 6670133 | lfkc | LFKMQ, actuation AL-SVGD at the other counts: at 12:00 9 of 12 rows done, two about to end, the 1,000-pose grasps until about 14:30; 18 h jobs. **Leave this tree at commit b17e7bf1f** until they end: the half-finished rows go on only at that commit. When the check ends: collect, fill the open row of the by-count table and of "Where this stands" in the feasibility document |
 
 **Checks of the morning of Dec 29, all done**: the critic on the one-page answer and the timing section (11:12, plan, E6); `summary_tables.py` counts recordings with their own lag as one kind (c78ac5d); the
 independent recount of 162 rows, no difference (`critic/recount_all.py <globs>`, then `critic/doc_check.py` looks the document's table lines up). Run both on LFKMQ when it is in.
-**Untried, asked Tommy at 11:20, not started: a walk recorded with noise and scatter.**
+**Untried, asked Tommy at 11:20 and again since, not started: a walk recorded with noise and scatter.** It waits for his own answer; the idle nodes are lent out meanwhile.
+
+**Ready to merge, once LFKMQ is in and Tommy says so** (12:20): main 3b9ce80 is merged into this branch, which merges back without conflict. Read for changed defaults: none. In the shared code everything new is behind
+`grasp_anchor` (default `generating_pose`) or `RECORDS_CONFIG` (only this study's programs), and no existing random draw moves. Changed for everyone: CSAIL's shared GPU jobs go under `-A csail`, and robots
+register this study's networks if their weights are present. Fast suite on c78ac5d; since then only `marker_fk/register.py` (its test file passes) and docs. The branch adds 3.4 MB, 821 generated scene files among it.
 
 Helpers added tonight (`results/_watch/`): `check.sh <tree> <STAGE> [deps]` (arm check), `csail_to_check.sh`, `csail_stages.sh`, `fits_anywhere.sh <list> <recordings>` (fits on the first free CSAIL card), `chain_rt.sh`.
 **Tests**: the full fast suite ran on 7dc127d (job 6665367): 58 of 60 files; `test_csail_scripts.py` picked up the node's own Slurm variables (fixed, a2fe2b1), `test_svgd_solver.py` as on main. Run it again before a merge.
