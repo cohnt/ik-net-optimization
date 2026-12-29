@@ -676,6 +676,8 @@ def test_stop_select_objective(at_target=False):
             _, d, _ = run_cell(p, "pose", f"objective={mode}",
                                {**dict(svgd_n=32, svgd_kernel="q", svgd_outer_iters=300,
                                     svgd_stop_select_objective=mode), **(AT_TARGET if at_target else {})},
+                               ## 300 s is a backstop, not a cost: 'full' stops at check 9 on the laptop
+                               ## (13 s) and at check 17 on xeon-p8, which a 30 s clock cut off at 15
                                wall=300.0, quiet=True, q_init=_POSE["q_target"] if at_target else None)
         finally:
             SvgdSolver._select = orig
