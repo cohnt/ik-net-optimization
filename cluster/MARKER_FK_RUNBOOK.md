@@ -65,6 +65,7 @@ The quiet-laptop request of the night is lifted (relayed by the orchestrator at 
 | done | all | on the arm: all of E6 (LFKW03, LFKW1, LFKW3, LFKW10, LFKX1, LFKX3, LFKX10) and the quick recordings (LFKRT, LFKRV, LFKRD). All tables are in the feasibility document |
 | done, collected 11:07 | lfkf | LFKMA, the large flows at 3,000 and 30,000 poses: 18 rows, checked on the arm, table written. Two rows were redone from scratch: their first halves, from an older commit the benchmark refuses to continue, lie in `~/learned-ik-lfkf/partial_4f94e288c/` |
 | done, collected 08:22 | lfkh | LFKMI, end-effector IPOPT at the other counts: 12 rows, checked on the arm, table written |
+| 6673501, 6673502, 6673503 | lfkt | the full fast suite on cb69b48 (main 8642671 merged in), in three parts, until about 14:55 |
 | done, 11:52 | lfkt | the full fast suite on c78ac5d (6671150, 36 min): 59 of 60 files. `test_svgd_solver.py` fails on its stall check, which the slow node stops at 30 s; that check passes on the laptop at the same commit (11:57) |
 | done, collected 14:27 | lfkc | LFKMQ, actuation AL-SVGD at 1,000, 3,000 and 30,000 poses: 12 rows, checked on the arm, table written, recounted |
 
@@ -75,13 +76,17 @@ independent recount of 162 rows, no difference (`critic/recount_all.py <globs>`,
 so three recordings of 3,000 are there too); the lags read (12:38); the six networks picked and committed (6084f21); their flows (13:22). **Running at 14:30**: the 18 solves on two volta nodes (6672550; 6673455 since 14:31), about 27 minutes
 a row, then their arm check (6672551); about 16:15. Then: `collect.sh lfkf LFKRN`, `noisy_vs_exact.py`, `recount_all.py`, `doc_check.py`, tables, and **fetch the six flows** (they are only on SuperCloud).
 
-**Ready to merge, once LFKMQ and E7 are in and Tommy says so** (12:01): main 3b9ce80 is merged into this branch, which merges back without conflict. Read for changed defaults: none. In the shared code everything new is behind
+**Ready to merge, once E7 is in and Tommy says so** (asked 14:25): main 8642671 (NLopt removed) is merged into this branch (b0870a2), which merges back without conflict. Read for changed defaults: none. In the shared code everything new is behind
 `grasp_anchor` (default `generating_pose`) or `RECORDS_CONFIG` (only this study's programs), and no existing random draw moves. Changed for everyone: CSAIL's shared GPU jobs go under `-A csail`, and robots
 register this study's networks if their weights are present. Fast suite on c78ac5d; since then only `marker_fk/register.py` (its test file passes) and docs. The branch adds 3.4 MB, 821 generated scene files among it.
 
 Helpers added tonight (`results/_watch/`): `check.sh <tree> <STAGE> [deps]` (arm check), `csail_to_check.sh`, `csail_stages.sh`, `fits_anywhere.sh <list> <recordings>` (fits on the first free CSAIL card), `chain_rt.sh`.
 **Tests**: the full fast suite ran on 7dc127d (job 6665367): 58 of 60 files; `test_csail_scripts.py` picked up the node's own Slurm variables (fixed, a2fe2b1), `test_svgd_solver.py` as on main. Run it again before a merge.
 **At CSAIL to tidy when all is done (ask Tommy)**: roots, `train/`, `cache/apptainer-tmp-3785903`, the image; about 15 GB.
+**What exists only on SuperCloud** (compared file by file at 14:40 on Dec 29; lists in `results/_watch/listing/`). An earlier note here and in the session, that all adopted flows were on the laptop, was wrong: 21 of the 67 used in
+reported rows were not, the headline's (`b26607bc_rec`, step 1,400) and the large one (`b26607bc`, step 620,000) among them. All 21, the early network `chain10000`, the six rows of LFKB and the training logs were copied
+at 14:40 and match their hashes. Every listed run that finished has its summary and its arm check here. Left there: 78 GB of intermediate training checkpoints and 3 GB of their exports, the weights of fits that were not adopted
+(245 MB; their error tables are here), the simulated recordings (2.2 GB, made again from their seeds), cells of runs stopped early. `33fbad61`, `34963736` and `73374490` have an older version in another tree: the rows ran on the one copied.
 
 When the volta queue is full, short jobs fit into its gaps (`ITEM_TIMEOUT=5400 WALL=01:40:00`, or 12600 and 03:45:00); on the morning of Dec 29 nodes were idle and 18 h jobs were fine. `results/_watch/chain.sh` submits flows, solves
 and the check of one stage; `flow_job.sh` flows alone; `adopt_motion.sh <fit>=<name> ...` adopts fits. Exclude volta nodes d-8-2-2 and d-7-12-2: both lost the shared file system.
