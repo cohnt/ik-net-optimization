@@ -211,11 +211,12 @@ then assess the time needed to collect that data in terms of the settling time o
 | path length | walk: grasps | poses | knows only the mug's position | walk and faces: grasps | poses | knows only the mug's position |
 | --- | --- | --- | --- | --- | --- | --- |
 | 300 | 96.9, 98.1, 99.0 | (running), 90.8, 98.5 | 97.7, 98.8, 99.0 | 95.2, 94.0, 94.8 | 89.8, 82.7, 95.0 | 95.0, 95.8, 93.5 |
-| 1,000 | running | running | running | running | running | running |
+| 1,000 | 100, 100, 100 | 100, (running) | (running) | 100, 99.8, 100 | 100, (running) | (running) |
 | 3,000 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 |
 | 10,000 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 |
 
-- **Both pass from 3,000 on, with every recording and every cell, and nothing separates them there**; so do 10,000 settled poses.
+- **Both pass from 3,000 on, with every recording and every cell, and nothing separates them there**; so do 10,000 settled poses. **At 1,000 one cell of 3,840 fails so far** (eight rows; the others are running), and
+  what the arm may be off by when it lands is the same as with the best networks (typically 4.2 mm on grasps, 4.5 on poses for independent errors on the rods, 3.3 and 3.2 for a common one).
 - **At 300 neither passes** (both tasks at 95% with every recording), and **the plain walk is the better one in all eight comparisons made, by 1.7 to 8 points**. Over the whole box the two kinds of network are
   equally far off (5.7 / 46 against 6.7 / 45 mm), **but not where the solutions are**: there the plain walk's are off by 1.6-2.5 / 11-12 mm on grasps, the others by 3.2-3.6 / 17-19 mm. Solutions lie towards the
   middle of the box: with accurate networks 3% (grasps) to 10% (poses) of them have a rod within 5% of a limit, against 37% of uniform poses, 16% of the plain walk's samples and 58% of the other's.
