@@ -42,7 +42,7 @@ from src.target_screening import RobotInstances
 from src.target_screening import (MAX_CONSECUTIVE_REJECTIONS, SCENES, ContainmentPose,
                                   FloatingMugScreen, FormatTargetStats,
                                   SampleShelfTargets, SceneFile)
-from src.generic_program import ProgramOptions, orientation_error_rpy
+from src.generic_program import ProgramOptions, SolverArg, orientation_error_rpy
 from src.soft_arm.params import GetSpec, RUNGS
 from src.soft_arm_program import (SoftArmIKProgram, SoftArmIKProgramNumerical,
                                   SoftArmMugProgram, SoftArmMugProgramNumerical)
@@ -83,7 +83,7 @@ def parse_args():
     p.add_argument("--targets", type=int, default=15)
     p.add_argument("--guesses", type=int, default=2)
     p.add_argument("--wall-time", type=float, default=20.0)
-    p.add_argument("--solver", choices=["ipopt", "snopt", "nlopt", "svgd"], default="ipopt",
+    p.add_argument("--solver", type=SolverArg, choices=["ipopt", "snopt", "svgd"], default="ipopt",
                    help="three METHOD CLASSES: interior point, SQP, augmented Lagrangian. "
                         "Each at its own defaults; see the iiwa script.")
     p.add_argument("--start", choices=["paired", "native"], default="paired")

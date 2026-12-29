@@ -39,8 +39,8 @@ PROCS="${PROCS:-8}"
 ## long item and takes every other worker on the node with it, leaving PROCS stale claims.  It
 ## was 04:00:00, numerically EQUAL to the item cap, which made that the normal case rather than
 ## an edge case.  `xeon-g6-volta` allows 4-04:00:00 (100 h), so 48 h is well inside the ceiling
-## and well above any item this project generates (the longest, an NLopt shard at a 180 s cap,
-## estimates ~1.8 h).  Raising it costs nothing: a job exits when its manifest is drained.
+## and well above any item this project generates (the longest estimates
+## ~1.8 h).  Raising it costs nothing: a job exits when its manifest is drained.
 WALL="${WALL:-48:00:00}"
 PARTITION="${PARTITION:-xeon-g6-volta}"
 DEPENDENCY="${DEPENDENCY:-}"
@@ -48,23 +48,14 @@ DEP_DIRECTIVE="${DEPENDENCY:+1}"
 EXCLUDE_NODES="${EXCLUDE_NODES:-}"
 EXC_DIRECTIVE="${EXCLUDE_NODES:+1}"
 DRAKE_ENV="${DRAKE_ENV:-}"
-## NLOPT_DRAKE=1: the NLopt-rows Drake (see run_items.sh); refused here too unless every item is NLopt.
-NLOPT_DRAKE="${NLOPT_DRAKE:-0}"
-case "$NLOPT_DRAKE" in 0|1) ;; *) echo "REFUSING: NLOPT_DRAKE must be 0 or 1" >&2; exit 4 ;; esac
 [ -z "$DRAKE_ENV" ] || { echo "REFUSING: DRAKE_ENV=$DRAKE_ENV is retired (one Drake, 1.58.0); unset it" >&2; exit 4; }
 
 LOCAL="$(_sc_repo_root)/cluster/$MANIFEST"
 [ -f "$LOCAL" ] || { echo "no such local manifest: $LOCAL" >&2; exit 1; }
 echo "local:  $MANIFEST ($(grep -vc '^#' "$LOCAL") items)"
-if [ "$NLOPT_DRAKE" = 1 ]; then
-    NON_NLOPT=$(grep -v '^#' "$LOCAL" | grep -v -c -- '--solver nlopt' || true)
-    [ "$NON_NLOPT" = 0 ] || { echo "REFUSING: NLOPT_DRAKE=1 but $NON_NLOPT item(s) are not --solver nlopt" >&2; exit 4; }
-    echo "NLOPT_DRAKE=1: the NLopt-rows Drake (v1.58.0 + drake#25079/#25424/#25426)"
-fi
-
 ## The node shape follows the partition. `xeon-g6-volta`: 40 cores and both V100s, held
 ## exclusively. `xeon-p8`: 48 cores, no GPU -- for stages whose arms never touch the GPU (the
-## analytic arm under IPOPT / SNOPT / NLopt; Thomas, 2026-10-13: "those cells should be sent to
+## analytic arm under IPOPT / SNOPT; Thomas, 2026-10-13: "those cells should be sent to
 ## CPU nodes if available, leaving GPU nodes for GPU work"). A GPU-bound item on a CPU node
 ## would not fail fast -- torch falls back to the CPU and the learned arm just measures something
 ## else -- so the manifest is checked here and refused, as is MPS=1 (there is no GPU to share).
@@ -159,7 +150,7 @@ done
 ## state/ (the mkdir-based item claims) and results/ from it, and a fallback to the default
 ## tree would have two campaigns claiming items in one state directory.
 LEARNED_IK_ROOT="\$HOME/$SC_ROOT" \
-NLOPT_DRAKE=${NLOPT_DRAKE:-0} MANIFEST=cluster/$MANIFEST PROCS=$PROCS MPS=${MPS:-0} "\$HOME/$SC_ROOT/repo/cluster/run_items.sh"
+MANIFEST=cluster/$MANIFEST PROCS=$PROCS MPS=${MPS:-0} "\$HOME/$SC_ROOT/repo/cluster/run_items.sh"
 LAUNCH
 
 for i in $(seq 1 "$NJOBS"); do

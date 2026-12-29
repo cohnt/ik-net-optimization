@@ -3,9 +3,8 @@
 
 The record's IPOPT and SNOPT rows are stage REMEASURE's -- the fixed wsg scene, the five unified
 robot settings, CUDA graphs, lifted iteration budgets -- on the record's FOUR robots (Panda, iiwa,
-soft PCS, screw). Its NLopt rows are stage REMEASURE_NLOPT's (same conditions, same `sc_REMEASURE_`
-tag family, queued last and collected 2026-10-10); the old record's NLopt runs stay on disk and are
-read only by `--legacy`. Stage REMEASURE also measured the GVS arm under identical
+soft PCS, screw). NLopt was removed on 2026-12-29 (tag `archive/nlopt`, docs/closed-axes.md): its
+runs stay on disk and `load` skips them. Stage REMEASURE also measured the GVS arm under identical
 conditions; that arm is OUTSIDE the record (Thomas, 2026-10-05: "the GVS arm doesn't help our story
 ... it certainly doesn't replace the other soft arm"), so its rows print as a separate block after
 the record's, with their own tally, and never enter the record's tables, tally or flags. The old
@@ -29,13 +28,6 @@ the project's reporting rules rather than to be convenient:
     result it is, not hedged into a non-comparison.
   - **the joint-space arm moves with a cap change too**, so its column is always shown -- a
     moving `numerical` column otherwise reads as harness drift.
-  - NLopt reports no iteration count, so that column prints `--` rather than 0 or nan, and
-    carries the program's OWN network-Jacobian counter instead (`eval_counts["map_jacobian"]`),
-    which is its only work measure. It deliberately does NOT read the per-record
-    `jacobian_evals`: that field is parsed from a solver print file and NLopt writes none, so it
-    is None on every NLopt cell and averaging it silently yields nan. Never compare this column
-    across arms -- for the learned arm each count is a reverse pass through the flow, for joint
-    space it is the identity map.
   - **`mugfree` is NOT REPORTED AT ALL.** `--target-placement free` is a vestigial setting of the
     grasp experiment, not a third experiment, so there are two experiments per robot and this
     reporter prints two. The first run of stage STATUSQUO fielded `mugfree` as a third row and this
@@ -48,9 +40,7 @@ the project's reporting rules rather than to be convenient:
 
 Then it evaluates the three flag criteria that were pre-registered in CLAUDE.md before the
 campaign ran, by pairing each row against its own 45 s counterpart. The cap does not enter
-target sampling, so those pair cell for cell on an identical grid_hash -- except NLopt, whose
-adopted configuration was only ever measured at 60 cells, which is stated rather than papered
-over.
+target sampling, so those pair cell for cell on an identical grid_hash.
 
 Reads staged and promoted trees both, because a run in flight is only ever staged and a glob
 over the promoted location alone silently matches nothing.
@@ -64,8 +54,7 @@ Usage:
 
 `--paper` reads the record's 32 IPOPT and SNOPT rows as re-run at the paper's condition, one solve
 per V100 with no MPS (stage PAPER, 28 runs, with stage SVGD_R2's four Panda IPOPT runs, 2026-10-10;
-load_record(which="paper")), and the 16 NLopt rows unchanged from REMEASURE_NLOPT (PROCS=8 under
-MPS=1). Same grids, scenes and args as stage REMEASURE; scripts/report_paper.py pairs them cell for
+load_record(which="paper")). Same grids, scenes and args as stage REMEASURE; scripts/report_paper.py pairs them cell for
 cell and shows that only the seconds move.
 
 AL-SVGD, the fourth method class (branch `svgd`; Thomas, 2026-10-12: "Add AL-SVGD columns as a
@@ -77,7 +66,7 @@ and one of its logical runs is TWO summaries, one per arm: the learned arm from 
 that both carry the row's IPOPT record run's grid_hash and scene_fingerprint, and refuses otherwise.
 Both were measured at paper conditions (PROCS=2, no MPS) on the clearance collision row under the
 clearances venv. svgd counts OUTER steps (K = 10 inner steps each), not majors, so its iterations
-print N/A like NLopt's. It has no legacy runs, so `--legacy` does not print it.
+print N/A. It has no legacy runs, so `--legacy` does not print it.
 """
 import glob
 import json
@@ -88,19 +77,16 @@ from math import comb
 
 CELLS = 480
 ## Below this many cells solved by BOTH arms, the cost column prints `--` rather than a
-## median over a handful of samples. Any threshold is a judgement call; this one is set just
-## high enough to kill the n=1 and n=2 cases the NLopt column produces, and every surviving
+## median over a handful of samples. Any threshold is a judgement call; every surviving
 ## row still prints its own n so the reader can discount it further.
 MIN_COST_CELLS = 10
 
-SOLVERS = ("ipopt", "snopt", "nlopt")
+SOLVERS = ("ipopt", "snopt")
 SOLVER_NAME = {"ipopt": "IPOPT (interior point)",
-               "snopt": "SNOPT (SQP)",
-               "nlopt": "NLopt (augmented Lagrangian)"}
+               "snopt": "SNOPT (SQP)"}
 ## The adopted configuration each column measures, spelled out -- never the manifest token.
 CONFIG = {"ipopt": "acceptable-point early stop (acceptable_tol 1e-3, acceptable_iter 1)",
-          "snopt": "Major step limit = 0.5",
-          "nlopt": "LD_AUGLAG + LD_MMA inner + inner xtol_rel = ftol_rel = 1e-3"}
+          "snopt": "Major step limit = 0.5"}
 ## AL-SVGD (see the module docstring). Kept OUT of SOLVERS on purpose: report_remeasure.py iterates
 ## SOLVERS over stage REMEASURE, which has no svgd run.
 SVGD = "svgd"
@@ -118,8 +104,7 @@ STATUS_QUO_ROWS = ("mugshelf", "posetip")
 ## The 45 s counterpart of each column, at the SAME adopted setting. Used only for the flag
 ## criteria; a missing counterpart prints as unpaired rather than being silently skipped.
 REF_TAG = {"ipopt": "sc_SOLVER2_{robot}_{rung}_ipopt_{row}_480_45_{start}",
-           "snopt": "sc_SNOPTCOMBO_{robot}_{rung}_snopt_{row}_480_45_{start}_mstep0p5",
-           "nlopt": "sc_NLOPTTUNE_{robot}_{rung}_nlopt_{row}_60_45_{start}_mmaloose"}
+           "snopt": "sc_SNOPTCOMBO_{robot}_{rung}_snopt_{row}_480_45_{start}_mstep0p5"}
 
 
 def mcnemar(b, w):
@@ -147,7 +132,8 @@ def num(x, w, prec=0, dash="--"):
 
 
 def load(prefix, cells=None):
-    """tag -> summary for every MERGED run with the prefix. Per-shard directories are skipped."""
+    """tag -> summary for every MERGED run with the prefix. Per-shard directories are skipped, and
+    so are NLopt runs (removed 2026-12-29; they stay on disk)."""
     out = {}
     for root in ("results",):              # results/ only: collect_results.sh promotes every merged run (cluster/condense_staging.py)
         for f in sorted(glob.glob(f"{root}/*/benchmark/{prefix}*/summary.json")):
@@ -156,6 +142,8 @@ def load(prefix, cells=None):
                 continue
             with open(f) as fh:
                 s = json.load(fh)
+            if s["metadata"].get("solver") == "nlopt":
+                continue
             if cells is not None and len(s["records"].get("learned", [])) != cells:
                 continue
             out[tag] = s
@@ -165,11 +153,9 @@ def load(prefix, cells=None):
 def map_jacobians(record):
     """Network reverse passes through the flow, counted BY THE PROGRAM, not by the solver.
 
-    This is the NLopt column's only work measure -- `NloptSolverDetails` carries a single
-    `status` and no counts at all, so the per-record `jacobian_evals` (parsed from a solver
-    print file) is None on every NLopt cell and averaging it yields nan. `IKFlowProgram`
-    counts every AutoDiffXd pass itself in `QAndPose`, the one funnel every arm's solve goes
-    through, and stores it as `eval_counts["map_jacobian"]`; on the SNOPT smoke run it equalled
+    Every solver's run carries it: `IKFlowProgram` counts every AutoDiffXd pass itself in
+    `QAndPose`, the one funnel every arm's solve goes through, and stores it as
+    `eval_counts["map_jacobian"]`; on the SNOPT smoke run it equalled
     `User function calls (total)` exactly on every cell, so it is calibrated rather than merely
     available.
 
@@ -199,9 +185,9 @@ def clock_bound(r):
 
 
 def budget_bound(r):
-    """Stopped by an ITERATION budget: IPOPT/SNOPT `hit_iteration_cap`, NLopt `hit_eval_cap`, svgd
-    a `step_cap` stop of its swarm."""
-    return bool(r.get("hit_iteration_cap") or r.get("hit_eval_cap")) or \
+    """Stopped by an ITERATION budget: IPOPT/SNOPT `hit_iteration_cap`, svgd a `step_cap` stop of
+    its swarm."""
+    return bool(r.get("hit_iteration_cap")) or \
         (r.get("svgd") or {}).get("stop_reason") == "step_cap"
 
 
@@ -218,19 +204,12 @@ def arm_stats(summary, arm, other):
         wall=median([r["wall_time"] for r in ok]),
         jac=median([map_jacobians(r) for r in ok]),
         viol=median([r["max_violation"] for r in ok]),
-        ## Cost needs cells BOTH arms solved -- and enough of them. On the NLopt Panda
-        ## free-grasp paired row the arms share exactly ONE cell, where the medians are
-        ## 17.376 against 0.596: a 29x "difference" that is one sample of each and would be
-        ## quoted as a finding. The count is printed beside it, but a number a reader has to
-        ## defend themselves against is the reporter's bug, not theirs.
+        ## Cost needs cells BOTH arms solved -- and enough of them: a median over one or two
+        ## shared cells would be quoted as a finding. The count is printed beside it.
         cost=median([A[k]["cost"] for k in both]) if len(both) >= MIN_COST_CELLS else None,
         n_both=len(both),
-        ## Over ALL cells, not just the ones that succeeded. A median over successes
-        ## describes a column by the cells it got right, which is exactly backwards on a
-        ## column that fails 99% of them: the first NLopt row measured here succeeds on 3
-        ## cells of 480 and those 3 report 173 network Jacobians and 0.98 s, while the
-        ## typical cell burns ~13,000 and the full 180 s. Quoting the median there would
-        ## have described the augmented Lagrangian as cheap.
+        ## Over ALL cells, not just the ones that succeeded: a median over successes
+        ## describes a column by the cells it got right.
         jac_all=mean([map_jacobians(r) for r in A.values()]),
         wall_all=mean([r["wall_time"] for r in A.values()]),
         ## The same mean with each cell clamped at the run's wall-clock cap. SNOPT does not
@@ -284,31 +263,21 @@ def row_table(runs, solver, tokens, title):
     if not rows:
         return rows
     rows.sort(key=lambda r: (r["robot"], ROW_ORDER[r["row"]], r["start"]))
-    ## For NLopt every work/time number is a mean over ALL cells and the header says so.
-    ## IPOPT and SNOPT keep the project's standing convention (medians over succeeded
-    ## cells), which is sound there because they succeed on most of them.
-    allcells = solver == "nlopt"
+    ## Work and wall time are medians over succeeded cells (the project's convention).
     outer = solver == SVGD
-    itcol = "jac/c" if allcells else "iters"
     print(f"\n  {title}")
     if outer:
         print("  iterations print -- BY CONSTRUCTION: svgd counts OUTER steps (K = 10 inner steps each),"
               "\n  not majors. Each arm is its own run (see the header); LTO / JTO count clock stops,"
               "\n  timed_out or svgd.stop_reason == 'wall_clock'.")
-    if allcells:
-        print("  work, wall clock and violation are MEANS/MEDIANS OVER ALL 480 CELLS here, not over"
-              "\n  successes: this column times out most cells, so a median over successes would"
-              "\n  describe the handful it got right. 'jac/cell' is the program's own network-Jacobian"
-              "\n  counter and is NOT comparable across arms (identity map on the joint-space arm).")
     print(f"  {'row':<40}{'L':>5}{'JS':>5}{'L+':>5}{'JS+':>5}{'p':>9}{'verdict':>13}"
-          f"{'L ' + itcol:>9}{('JS jc' if allcells else 'JS it'):>7}{'L s':>8}{'JS s':>7}{'Lcost':>8}{'JScost':>8}"
+          f"{'L iters':>9}{'JS it':>7}{'L s':>8}{'JS s':>7}{'Lcost':>8}{'JScost':>8}"
           f"{'n':>5}{'LTO':>5}{'JTO':>5}")
     for r in rows:
         L, J = r["L"], r["J"]
-        lwork = L["jac_all"] if allcells else None if outer else L["iters"]
-        jwork = J["jac_all"] if allcells else None if outer else J["iters"]
-        lwall = L["wall_all"] if allcells else L["wall"]
-        jwall = J["wall_all"] if allcells else J["wall"]
+        lwork = None if outer else L["iters"]
+        jwork = None if outer else J["iters"]
+        lwall, jwall = L["wall"], J["wall"]
         label = f"{r['robot']} {ROW_NAME[r['row']]} {r['start']}"
         print(f"  {label:<40}{L['succ']:>5}{J['succ']:>5}{r['lonly']:>5}{r['jonly']:>5}"
               f"{r['p']:>9.3g}{verdict(L['succ'], J['succ'], r['p']):>13}"
@@ -325,7 +294,7 @@ def row_table(runs, solver, tokens, title):
 ## METRIC PER TABLE -- packing the quartet into one wide table per solver is what this replaced.
 ## Thomas, 2026-09-21, also: "please include zero rows in tables, otherwise it superficially looks
 ## like something is missing", hence every row prints and a genuinely absent comparison says N/A.
-METRIC_BLOCKS = (("ipopt", "IP"), ("nlopt", "AL"), ("snopt", "SQP"))
+METRIC_BLOCKS = (("ipopt", "IP"), ("snopt", "SQP"))
 ## The record's blocks since AL-SVGD joined it; METRIC_BLOCKS alone where svgd has no runs
 ## (--legacy, the GVS arm).
 RECORD_BLOCKS = METRIC_BLOCKS + ((SVGD, "PS"),)
@@ -409,8 +378,8 @@ def metric_tables(runs, heading="=== HEADLINE TABLES (learned vs joint space, pe
     f3 = lambda v: "N/A" if v is None else f"{v:.3f}"
     fi = lambda v: "N/A" if v is None else f"{v:.0f}"
     print(f"\n{heading}")
-    print("  IP = interior point (IPOPT), AL = augmented Lagrangian (NLOPT),")
-    print("  SQP = sequential quadratic programming (SNOPT). *better* of each pair is starred;")
+    print("  IP = interior point (IPOPT), SQP = sequential quadratic programming (SNOPT).")
+    print("  *better* of each pair is starred;")
     print("  a trailing * marks the best in the row. Every row prints, zeros included.")
     if SVGD in dict(blocks):
         print("  PS = AL-SVGD (particle, the svgd branch's fielded pin): each arm its own run, learned")
@@ -456,9 +425,8 @@ def metric_tables(runs, heading="=== HEADLINE TABLES (learned vs joint space, pe
          lambda L, J: (L["cost"], J["cost"]), f3, lambda a, b: a < b)
     emit_runtime(emit, runtime_note)
     emit("Table 4 -- median major iterations over solved cells",
-         "lower is better; AL is N/A BY CONSTRUCTION -- NloptSolverDetails carries a single status "
-         "and NLopt has no major iteration to count"
-         + ("\n  PS is N/A BY CONSTRUCTION too -- svgd counts OUTER steps (K = 10 inner steps each), "
+         "lower is better"
+         + ("\n  PS is N/A BY CONSTRUCTION -- svgd counts OUTER steps (K = 10 inner steps each), "
             "not majors" if SVGD in dict(blocks) else ""),
          lambda L, J: (L["iters"], J["iters"]), fi, lambda a, b: a < b)
 
@@ -490,13 +458,12 @@ def load_record(cells=CELLS, which="remeasure"):
 
     which="remeasure" (the default) is the record since 2026-10-09: stage REMEASURE -- the fixed
     wsg scene, the five unified robot settings, CUDA graphs, lifted iteration budgets -- for every
-    IPOPT and SNOPT row, and stage REMEASURE_NLOPT (the same tag family, `sc_REMEASURE_*_nlopt_*`)
-    for every NLopt row, on the record's four robots (OUTSIDE_RECORD is excluded; see
+    IPOPT and SNOPT row on the record's four robots (OUTSIDE_RECORD is excluded; see
     load_beside_record). There is NO fallback to the old record: a missing row is missing, and
-    main() says how many of the 48 were found. The second return is empty. The REMEASURE_LEGACY
+    main() says how many of the 32 were found. The second return is empty. The REMEASURE_LEGACY
     and REMEASURE_RULE sub-stages share the tag prefix and are controls, so they are refused here.
 
-    which="paper" is the same 48 rows with the IPOPT and SNOPT seconds at the paper's condition;
+    which="paper" is the same 32 rows with the seconds at the paper's condition;
     see _load_paper_record. The second return maps {tag in runs: the tag it was read from} for
     every run that is not a stage PAPER run.
 
@@ -536,9 +503,8 @@ def _load_paper_record(cells):
 
     IPOPT and SNOPT: stage PAPER's 28 runs, plus stage SVGD_R2's four Panda IPOPT runs re-keyed
     under the `sc_PAPER_` spelling (read verbatim, `sc_SVGD_R2_panda_...` would parse its robot as
-    `R2_panda`). NLopt: stage REMEASURE_NLOPT's 16 runs, unchanged -- they were not re-run, so
-    their seconds stay at PROCS=8 under MPS=1. A run found twice, or an SVGD_R2 run that is not
-    Panda IPOPT, is refused rather than silently preferred.
+    `R2_panda`). A run found twice, or an SVGD_R2 run that is not Panda IPOPT, is refused rather
+    than silently preferred.
     """
     runs, provenance = {}, {}
     for tag, s in load(PAPER_STAGE, cells=cells).items():
@@ -554,10 +520,6 @@ def _load_paper_record(cells):
             raise SystemExit(f"{tag} and {key} both exist; refusing to choose between them")
         runs[key] = s
         provenance[key] = tag
-    for tag, s in load_record(cells)[0].items():
-        if parse_tag(tag)["solver"] == "nlopt":
-            runs[tag] = s
-            provenance[tag] = tag
     return runs, provenance
 
 
@@ -725,13 +687,10 @@ def main(argv):
     elif paper:
         n_ip = sum(1 for t in runs if parse_tag(t)["solver"] in ("ipopt", "snopt"))
         n_r2 = sum(1 for t in provenance.values() if t.startswith(PAPER_PANDA_IPOPT))
-        n_nl = sum(1 for t in runs if parse_tag(t)["solver"] == "nlopt")
         print(f"THE CAMPAIGN OF RECORD AT PAPER CONDITIONS -- {CELLS} cells, 180 s cap, seed 1")
-        print("paper conditions: PROCS=2, no MPS (stage PAPER + SVGD_R2, 2026-10-10); NLopt rows at")
-        print("  PROCS=8 MPS=1.")
+        print("paper conditions: PROCS=2, no MPS (stage PAPER + SVGD_R2, 2026-10-10).")
         print(f"IPOPT + SNOPT: {n_ip} of 32 runs, {n_ip - n_r2} from stage PAPER and {n_r2} (Panda IPOPT) from")
         print("  stage SVGD_R2: stage REMEASURE's items verbatim, re-tagged, one solve per V100.")
-        print(f"NLopt: {n_nl} of 16 runs from stage {RECORD_STAGE}_NLOPT, NOT re-run: PROCS=8 under MPS=1.")
         print("Every other condition is the record's (fixed wsg scene, unified settings, CUDA graphs,")
         print("  lifted budgets, adopted rungs, hardened scene, shelf-contained at the fingertips), on")
         print("  the record's grids and scenes. Success, cost and iterations are the record's to the cell")
@@ -747,7 +706,6 @@ def main(argv):
               "scripts/report_analytic.py.")
     else:
         n_ipsn = sum(1 for t in runs if parse_tag(t)["solver"] in ("ipopt", "snopt"))
-        n_nl = sum(1 for t in runs if parse_tag(t)["solver"] == "nlopt")
         print(f"THE CAMPAIGN OF RECORD -- stage {RECORD_STAGE} (2026-10-09), {CELLS} cells, 180 s cap, seed 1")
         print("Conditions: the FIXED wsg scene (finray between_fingers yaw 0 -> 1.57, 452d784), the five")
         print("  UNIFIED robot settings (0381807; the Panda's joint-space bound is ConfigLimits(), no longer")
@@ -758,8 +716,7 @@ def main(argv):
         print("  (PROCS=2) condition, so the wall-clock columns are development-grade.")
         print(f"IPOPT + SNOPT: {n_ipsn} of 32 runs from stage {RECORD_STAGE} (four robots x two experiments")
         print("  x two protocols x two solvers).")
-        print(f"NLopt: {n_nl} of 16 runs from stage {RECORD_STAGE}_NLOPT (2026-10-10; same conditions, same")
-        print("  tag family). 48 logical runs in all.")
+        print(f"{n_ipsn + len(svgd_runs)} logical runs in all (NLopt removed 2026-12-29, tag archive/nlopt).")
         print(f"AL-SVGD (PS): {len(svgd_runs)} of 16 rows, each TWO runs, one per arm -- learned from stage")
         print("  SVGD_R29 (_pin4), joint space from SVGD_R30 (_pin4kq, kernel q); the V4 pin, patience 3")
         print("  -- at paper conditions (PROCS=2, no MPS), on the clearance collision row under the")
@@ -780,15 +737,13 @@ def main(argv):
         metric_tables(table_runs,
                       heading="=== TABLE 3 AT PAPER CONDITIONS (IP, SQP and PS: PROCS=2, no MPS)",
                       runtime_only=True, blocks=blocks,
-                      runtime_note="IP and SQP at PROCS=2, no MPS (paper conditions); AL at PROCS=8 "
-                                   "under MPS=1 (REMEASURE_NLOPT, not re-run)"
+                      runtime_note="IP and SQP at PROCS=2, no MPS (paper conditions)"
                                    + (f"; {ps_note}" if svgd_runs else ""))
         return 0
     metric_tables(table_runs, blocks=blocks,
                   runtime_note=None if not svgd_runs else
-                  ps_note + "; IP, SQP and AL as in the header above" if not paper else
-                  "IP and SQP at PROCS=2, no MPS (paper conditions); AL at PROCS=8 under MPS=1 "
-                  f"(REMEASURE_NLOPT, not re-run); {ps_note}")
+                  ps_note + "; IP and SQP as in the header above" if not paper else
+                  f"IP and SQP at PROCS=2, no MPS (paper conditions); {ps_note}")
 
     print("\n=== PER-SOLVER DETAIL (discordant counts, McNemar p, timeouts)")
     all_rows = {}
@@ -861,7 +816,6 @@ def cusp_report():
     if missing:
         print(f"  MISSING: {len(missing)} AL-SVGD summary file(s), e.g. {missing[0]}")
     print(f"Chart n4: stage CUSPCHART, {len(chart)} of 8 IPOPT + SNOPT runs, printed as its own block.")
-    print("No NLopt (new robots field IPOPT and SNOPT only), so there is no AL column.")
 
     table_runs = {**runs, **svgd_runs}
     src = "_pin4, joint space _pin4kq (kernel q), both from stage SVGD_CUSP; the V4 pin."
@@ -936,9 +890,9 @@ def beside_record(want):
     label = "GVS arm, measured under identical conditions, outside the record"
     print(f"\n\n=== {label.upper()}")
     print("Stage REMEASURE (o1) and stage GVSO2 (o2, 2026-10-22, REMEASURE's items with the rung")
-    print("swapped), the same conditions as the record above; IPOPT and SNOPT only (the GVS")
-    print("arm never ran NLopt, so its AL column is N/A). Thomas, 2026-10-05: \"the GVS arm doesn't")
-    print("help our story ... it certainly doesn't replace the other soft arm\".")
+    print("swapped), the same conditions as the record above; IPOPT and SNOPT only.")
+    print("Thomas, 2026-10-05: \"the GVS arm doesn't help our story ... it certainly doesn't replace")
+    print("the other soft arm\".")
     if not beside:
         print("  (no rows found)")
         return
@@ -953,7 +907,8 @@ def beside_record(want):
 
 
 def flags(all_rows, want, remeasure=False):
-    """The three criteria named in CLAUDE.md BEFORE the campaign ran."""
+    """The criteria named in CLAUDE.md BEFORE the campaign ran. The third concerned NLopt, removed
+    2026-12-29."""
     print("\n\n=== PRE-REGISTERED FLAG CRITERIA")
     print("Named in advance so 'did the story change' is a printed verdict, not a judgement.")
     if remeasure:
@@ -964,7 +919,7 @@ def flags(all_rows, want, remeasure=False):
     ## --- 1. Any learned-vs-joint-space verdict moving between 45 s and 180 s.
     print("\n--- 1. Did any learned-vs-joint-space verdict move?  (45 s -> 180 s, same grid)")
     refs = {}
-    for pre in ("sc_SOLVER2_", "sc_SNOPTCOMBO_", "sc_NLOPTTUNE_"):
+    for pre in ("sc_SOLVER2_", "sc_SNOPTCOMBO_"):
         refs.update(load(pre))
     moved = unpaired = 0
     for solver in [s for s in want if s in SOLVERS]:
@@ -984,8 +939,7 @@ def flags(all_rows, want, remeasure=False):
             w = sum(1 for k in shared if B[k]["feasible"] and not A[k]["feasible"])
             was = verdict(sum(A[k]["feasible"] for k in shared),
                           sum(B[k]["feasible"] for k in shared), mcnemar(b, w))
-            ## A reference of a different size is NOT a cell-for-cell pairing -- NLopt's
-            ## adopted configuration was only ever measured at 60 cells -- so say so on the
+            ## A reference of a different size is NOT a cell-for-cell pairing, so say so on the
             ## row rather than letting it read as a paired comparison.
             scale = "" if len(A) == r["L"]["n"] else f"  [ref is {len(A)} cells, NOT paired]"
             tail = "  MOVED  <-- FLAG" if was != now else ""
@@ -1022,48 +976,12 @@ def flags(all_rows, want, remeasure=False):
     if SVGD in want:
         print("  AL-SVGD: the criterion as written compares IPOPT with SNOPT; it says nothing about AL-SVGD.")
 
-    ## --- 3. NLopt at 180 s under the adopted configuration -- untested before this campaign.
-    print("\n--- 3. NLopt at 180 s under the adopted configuration (previously untested)")
-    nl = all_rows.get("nlopt", [])
-    if nl:
-        ## Printed per row and PER PROTOCOL, never pooled: the augmented Lagrangian is
-        ## extraordinarily start-sensitive on the learned arm, and a sum over protocols would
-        ## average a decisive native row with a near-zero paired one into a number neither is.
-        by = {(r["robot"], r["row"], r["start"]): r for r in nl}
-        print("  Per row, native against paired (successes of 480; joint space's two protocols")
-        print("  coincide, its native start being a random configuration). Verdict by exact McNemar.")
-        print(f"  {'row':<34}{'L nat':>7}{'L pai':>7}{'JS nat':>8}{'JS pai':>8}"
-              f"{'verdict nat':>13}{'verdict pai':>13}")
-        for k in sorted({(r["robot"], r["row"]) for r in nl}, key=lambda k: (k[0], ROW_ORDER[k[1]])):
-            n_, p_ = by.get(k + ("native",)), by.get(k + ("paired",))
-            g = lambda r, a: r[a]["succ"] if r else None  # noqa: E731
-            v = lambda r: verdict(r["L"]["succ"], r["J"]["succ"], r["p"]) if r else "--"  # noqa: E731
-            print(f"  {k[0] + ' ' + ROW_NAME[k[1]]:<34}{num(g(n_, 'L'), 7)}{num(g(p_, 'L'), 7)}"
-                  f"{num(g(n_, 'J'), 8)}{num(g(p_, 'J'), 8)}{v(n_):>13}{v(p_):>13}")
-        zero = [r for r in nl if r["J"]["succ"] == 0]
-        floor = [r for r in nl if max(r["L"]["succ"], r["J"]["succ"]) < CELLS // 20]
-        print(f"  Joint space solves NOTHING on {len(zero)} of {len(nl)} rows: "
-              + (", ".join(f"{r['robot']} {ROW_NAME[r['row']].split(' (')[0]} {r['start']}"
-                           for r in zero) or "none"))
-        print("  -- a property of NLopt on this program, joint space being the EASIER problem (no")
-        print("  network), not of the harness.")
-        print(f"  Both arms under 5% ({CELLS // 20} cells) on {len(floor)} row(s), a verdict there being "
-              "about a floor: "
-              + (", ".join(f"{r['robot']} {ROW_NAME[r['row']].split(' (')[0]} {r['start']}"
-                           for r in floor) or "none"))
-        print("  Cost needs cells both arms solved, of which there are few -- hence the N/A.")
-    else:
-        print("  (no NLopt rows found)")
-    if SVGD in want:
-        print("  AL-SVGD: the criterion as written concerns NLopt; it says nothing about AL-SVGD.")
-
-
 def cap_check(runs, blocks):
     """CLAUDE.md, the cap check: read BOTH clock stops and iteration-budget stops, never timeouts
     alone. Per solver class and arm, over the 16 rows."""
     print("\n\n=== CAP CHECK (per solver class and arm, over the rows above)")
-    print("  clock = timed_out, or svgd.stop_reason == 'wall_clock'; budget = hit_iteration_cap or")
-    print("  hit_eval_cap, or svgd.stop_reason == 'step_cap'. A row with >= %d of %d cells at a BUDGET"
+    print("  clock = timed_out, or svgd.stop_reason == 'wall_clock'; budget = hit_iteration_cap, or")
+    print("  svgd.stop_reason == 'step_cap'. A row with >= %d of %d cells at a BUDGET"
           % (BUDGET_CELLS, CELLS))
     print("  carries no verdict; the 180 s clock is the fielded one and is never lifted.")
     print(f"  {'class':<6}{'L clock':>12}{'L budget':>10}{'JS clock':>12}{'JS budget':>11}"

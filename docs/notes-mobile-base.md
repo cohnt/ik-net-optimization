@@ -409,7 +409,7 @@ into the tracked `data/target_grid_digests.json`. The fast-tier test is
   generator state after them, and the stats. It lives in `results/target_grid_cache/<key>/`.
 * **Key**: the arguments that decide the targets, plus the generator state before sampling.
   * Solve-only arguments are excluded: arms, solver, base rule, guesses, sphere obstacles,
-    shard, compile, and `--set` svgd_/ipopt_/snopt_/nlopt_/flow_cuda_graph/
+    shard, compile, and `--set` svgd_/ipopt_/snopt_/flow_cuda_graph/
     correction_cost_weight/max_iter.
   * The leaning matrix needs 20 keys: robot x task x {mobile, mobile_pillars_r120}. Every
     item of the existing FULL manifest maps onto these keys.

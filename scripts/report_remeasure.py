@@ -32,7 +32,7 @@ learned and joint space adjacent, the better of each pair *starred* (a success t
 McNemar, not numeric equality), every expected row printed whether or not it has run.
 
 The cap check: `timed_out` and `hit_iteration_cap` are both printed. A row with >= 24 of 480
-cells on either arm at an ITERATION budget (`hit_iteration_cap`, or NLopt's `hit_eval_cap`)
+cells on either arm at an ITERATION budget (`hit_iteration_cap`)
 carries NO VERDICT (CLAUDE.md, the cap check). Timeouts are not a budget in that sense -- the
 180 s clock is the fielded usability limit and is never lifted -- so they are printed beside
 the verdict, not used to void it.
@@ -86,18 +86,13 @@ def expected_rows(variant):
 
 
 def load_remeasure():
-    """{variant: {key: summary}} for every merged 480-cell REMEASURE run, staged or promoted.
-
-    REMEASURE_NLOPT shares the primary's tag family (they ARE its NLopt rows), so it is told
-    apart by solver, not by prefix."""
+    """{variant: {key: summary}} for every merged 480-cell REMEASURE run, staged or promoted."""
     out = {v: {} for v in REMEASURE_VARIANTS}
     for tag, s in load("sc_REMEASURE_", cells=CELLS).items():
         for v in ("REMEASURE_LEGACY", "REMEASURE_RULE", "REMEASURE"):   # longest prefix first
             prefix = f"sc_{REMEASURE_VARIANTS[v][0]}_"
             if tag.startswith(prefix):
                 k = key_of(tag, prefix)
-                if v == "REMEASURE" and k[4] == "nlopt":
-                    v = "REMEASURE_NLOPT"
                 out[v][k] = s
                 break
     return out
@@ -157,7 +152,7 @@ def within(s):
     both = [k for k in shared if A[k]["feasible"] and B[k]["feasible"]]
     p = mcnemar(b, w)
     budget = {arm: sum(1 for r in recs.values()
-                       if r.get("hit_iteration_cap") or r.get("hit_eval_cap"))
+                       if r.get("hit_iteration_cap"))
               for arm, recs in (("learned", A), ("numerical", B))}
     void = max(budget.values()) >= BUDGET_CELLS
     return dict(L=L, J=J, p=p, lonly=b, jonly=w,
@@ -212,7 +207,7 @@ def section_record(before, after, want):
           " before, target-level")
     print("  success rate in points with an UNPAIRED target bootstrap 95% CI. CIs on a rate are the")
     print("  run's own target-level bootstrap (summary success_ci).")
-    expected = {**expected_rows("REMEASURE"), **expected_rows("REMEASURE_NLOPT")}
+    expected = expected_rows("REMEASURE")
     tally = {s: {"before": {}, "after": {}, "flips": 0, "rows": 0} for s in SOLVERS}
     for solver in want:
         keys = sorted((k for k in expected if k[4] == solver), key=order)
@@ -241,7 +236,7 @@ def section_record(before, after, want):
         print(f"\n  after-run quartet ({solver}): iterations and cost are medians on cells BOTH arms"
               " solved; wall")
         print("  is the mean over all cells, each clamped at the 180 s clock; TO = timed_out, IC = at")
-        print("  an iteration budget (hit_iteration_cap / hit_eval_cap). *starred* = better of the pair.")
+        print("  an iteration budget (hit_iteration_cap). *starred* = better of the pair.")
         print(f"  {'row':<30}{'success L':>11}{'JS':>9}{'iters L':>10}{'JS':>8}{'cost L':>10}"
               f"{'JS':>9}{'n both':>7}{'wall L s':>10}{'JS':>8}{'TO L':>6}{'JS':>5}{'IC L':>6}"
               f"{'JS':>5}")
@@ -344,7 +339,7 @@ def section_rule(rm):
 
 
 def cap_bound(r):
-    return bool(r.get("timed_out") or r.get("hit_iteration_cap") or r.get("hit_eval_cap"))
+    return bool(r.get("timed_out") or r.get("hit_iteration_cap"))
 
 
 def section_acceptance(before, rm):
@@ -438,7 +433,7 @@ def main(argv):
     print("  The record ran at PROCS=8 without MPS and stage GVS at PROCS=2, so wall clock moves for")
     print("  reasons other than the scene; read iterations for the formulation.")
     check_fingerprints(rm)
-    section_record(before, {**rm["REMEASURE"], **rm["REMEASURE_NLOPT"]}, want)
+    section_record(before, rm["REMEASURE"], want)
     section_attribution(before, rm)
     section_rule(rm)
     section_acceptance(before, rm)

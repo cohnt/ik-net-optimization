@@ -54,6 +54,8 @@ def load(prefix, cells, tag_re, exclude=()):
                 continue
             with open(f) as fh:
                 s = json.load(fh)
+            if s["metadata"].get("solver") == "nlopt":   # removed 2026-12-29; old runs stay on disk
+                continue
             if len(s["records"].get("learned", [])) != cells:
                 continue
             out[tag] = s
@@ -129,7 +131,7 @@ def main():
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
     os.chdir(args.root)
-    tag_re = re.compile(rf"^{re.escape(args.prefix)}(\w+?)_(n\d+)_(ipopt|snopt|nlopt)_"
+    tag_re = re.compile(rf"^{re.escape(args.prefix)}(\w+?)_(n\d+)_(ipopt|snopt)_"
                         rf"(mugshelf|posetip)_{args.cells}_\d+_(native|paired)$")
     runs = load(args.prefix, args.cells, tag_re, args.exclude)
     if not runs:
@@ -141,7 +143,7 @@ def main():
         rows.append(dict(robot=robot, solver=solver, start=start,
                          task="grasp" if token == "mugshelf" else "pose",
                          **row_stats(s, args.n_perm, rng)))
-    order = {"ipopt": 0, "snopt": 1, "nlopt": 2}
+    order = {"ipopt": 0, "snopt": 1}
     rows.sort(key=lambda r: (order[r["solver"]], r["task"], r["robot"], r["start"]))
     hdr = (f"{'solver':<6} {'row':<30} {'learned':>8} {'JS x1':>7} {'JS matched':>10} "
            f"{'JS any':>7} {'starved':>8} {'starts':>6} {'L wall':>7} {'JS wall':>8}")

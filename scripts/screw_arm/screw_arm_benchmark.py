@@ -48,7 +48,7 @@ from src.target_screening import (MAX_CONSECUTIVE_REJECTIONS, SCENES,
                                   ContainmentPose, FloatingMugScreen,
                                   FormatTargetStats,
                                   SampleShelfTargets, SceneFile)
-from src.generic_program import ProgramOptions, orientation_error_rpy
+from src.generic_program import ProgramOptions, SolverArg, orientation_error_rpy
 from src.screw_arm.params import PRIMARY, SPECS, GetSpec
 from src.screw_arm_program import (ScrewArmIKProgram, ScrewArmIKProgramNumerical,
                                    ScrewArmMugProgram, ScrewArmMugProgramNumerical)
@@ -87,14 +87,12 @@ def parse_args():
     p.add_argument("--targets", type=int, default=15)
     p.add_argument("--guesses", type=int, default=2)
     p.add_argument("--wall-time", type=float, default=20.0)
-    p.add_argument("--solver", choices=["ipopt", "snopt", "nlopt", "svgd"], default="ipopt",
-                   help="the solver axis is three METHOD CLASSES, not three vendors: "
-                        "ipopt is interior point, snopt is SQP, nlopt is an augmented "
-                        "Lagrangian (LD_AUGLAG). Each converges at its own defaults -- "
+    p.add_argument("--solver", type=SolverArg, choices=["ipopt", "snopt", "svgd"], default="ipopt",
+                   help="the solver axis is METHOD CLASSES, not vendors: "
+                        "ipopt is interior point, snopt is SQP, svgd is AL-SVGD, a "
+                        "particle augmented Lagrangian. Each at its own defaults -- "
                         "transplanting one solver's tolerances onto another makes the "
-                        "axis a handicap rather than a comparison. Note nlopt reports no "
-                        "iteration count at all, so its runs are read by the map-evaluation "
-                        "counters instead; see src/generic_program.py ResetEvalCounts.")
+                        "axis a handicap rather than a comparison.")
     p.add_argument("--start", choices=["paired", "native"], default="paired",
                    help="paired: every arm starts at the same q_init, in its own variables "
                         "(SetStartFromQ). native: every arm uses its own initialisation -- "

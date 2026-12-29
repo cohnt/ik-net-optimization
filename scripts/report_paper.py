@@ -5,7 +5,7 @@ Stage REMEASURE, the record, ran PROCS=8 under MPS=1, a development-throughput c
 PAPER (28 runs) and stage SVGD_R2 (the four Panda IPOPT runs) re-ran its 32 IPOPT and SNOPT
 logical runs on 2026-10-10 with the same args, grids and scenes at PROCS=2 with no MPS -- one
 solve per V100, the paper's condition (CLAUDE.md, "Paper numbers run at one solve per GPU").
-NLopt and the GVS arm were not re-run. This pairs every run with its REMEASURE twin, cell for
+The GVS arm was not re-run. This pairs every run with its REMEASURE twin, cell for
 cell, and prints per arm:
 
   - success in each run, and the discordant cells (+gained/-lost at PAPER), with how many of
@@ -40,7 +40,7 @@ ROBOT = {"panda": "Panda", "iiwa": "iiwa", "soft12": "soft PCS", "screw7_p050": 
 
 
 def capped(r):
-    return bool(r.get("timed_out") or r.get("hit_iteration_cap") or r.get("hit_eval_cap"))
+    return bool(r.get("timed_out") or r.get("hit_iteration_cap"))
 
 
 def clamped_wall(s, arm):
@@ -72,8 +72,6 @@ def main():
     pairs = []
     for key, pp in paper.items():
         t = parse_tag(key)
-        if t["solver"] == "nlopt":
-            continue
         twin = "sc_REMEASURE_" + key[len("sc_PAPER_"):]
         rm = remeasure.get(twin)
         if rm is None:

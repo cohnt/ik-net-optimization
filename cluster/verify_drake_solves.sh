@@ -11,7 +11,7 @@
 # ===========================================================================
 #
 # Step A (always), sentinel ~/learned-ik/verify_drake_solves.DONE:
-#   one tiny solve each with SNOPT, IPOPT and NLopt, a MultibodyPlant stepping from an inline SDF, and ONE
+#   one tiny solve each with SNOPT and IPOPT, a MultibodyPlant stepping from an inline SDF, and ONE
 #   CollisionChecker.CalcRobotClearances call on a two-body plant (ball v wall; the distance is known: 0.85 m).
 # Step B (only if NPZ_CONVERT is set), sentinel ~/learned-ik/verify_npz_convert.DONE:
 #   scripts/training/convert_pkl_to_npz.py on each path. It reads the .pkl through a restricted unpickler and
@@ -46,8 +46,8 @@ vt = open(os.path.join(root, "drake/share/doc/drake/VERSION.TXT")).read().split(
 assert vt[:2] == ["1.58.0", "09bc913cf1af0cdde31073d5f1f7f66ca35ee0d8"], vt
 print("Drake", vt)
 
-from pydrake.solvers import MathematicalProgram, SnoptSolver, IpoptSolver, NloptSolver
-for S in (SnoptSolver, IpoptSolver, NloptSolver):
+from pydrake.solvers import MathematicalProgram, SnoptSolver, IpoptSolver
+for S in (SnoptSolver, IpoptSolver):
     prog = MathematicalProgram()
     x = prog.NewContinuousVariables(2, "x")
     prog.AddCost((x[0] - 1) ** 2 + (x[1] - 2) ** 2)

@@ -64,8 +64,8 @@ running in the partition, not a per-job cap — so:
 
 ```
 ~/learned-ik/
-    drake/       own Drake release 1.58.0 tarball, the project's PIN (PR 25002's NLopt options,
-                 #25073 CalcRobotClearances); .drake-ok holds "drake 1.58.0 <commit>". Setup
+    drake/       own Drake release 1.58.0 tarball, the project's PIN (#25073
+                 CalcRobotClearances); .drake-ok holds "drake 1.58.0 <commit>". Setup
                  verifies the recorded AND the published .sha256. An older install is moved
                  aside by hand (drake-0.0.20260918/), never deleted: that nightly is gone upstream.
     sysdeps/     own dpkg-deb -x of libfmt9 + libspdlog1.12 (runtime only)
@@ -108,7 +108,7 @@ sc_run 'cd ~/learned-ik && mv drake drake-0.0.20260918 && mv .drake-ok .drake-ok
 JOB_ENV="DRAKE_ONLY=1" bash cluster/submit_job.sh cluster/setup_supercloud.sh -s 8 -q download
 ##    -> ~/learned-ik/setup.DONE must read OK
 ## 3. imports and availability, no solve (debug-cpu, no internet): VERSION.TXT, pydrake from ~/learned-ik/drake,
-##    SNOPT / IPOPT / NLopt available, all ten PR 25002 NLopt option accessors, CalcRobotClearances present
+##    SNOPT / IPOPT available, CalcRobotClearances present
 bash cluster/submit_job.sh cluster/verify_drake_imports.sh -s 8 -q debug-cpu
 ##    -> ~/learned-ik/verify_drake_imports.DONE reads OK
 ## 4. tiny solves + one CalcRobotClearances call on a two-body plant (small CPU job, xeon-p8, no GPU, no
@@ -565,7 +565,7 @@ collections and merged with no intervention.
 
 What triggered the fix: it used to pass only the single most recent prior
 directory, which covers a two-way split and nothing more. Stage STATUSQUO broke
-that — NLopt items ran 27-144 min while collections ran hourly, so one row's 24
+that — items ran 27-144 min while collections ran hourly, so one row's 24
 shards landed across **three** collections and the merger reported 22 of 24
 missing, from shard directories that existed, because incremental rsync creates
 the directory and skips a `summary.json` it already shipped.

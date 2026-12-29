@@ -83,7 +83,7 @@ A rigid row whose probe shows real successes is extended to its full 480 cells a
 step 143472 (job 5955589 FAILED). Because `submit_bench.sh` checks every checkpoint in a manifest
 when a chained job starts, the missing one made all eight stage-CVAE / CVAE_SVGD jobs refuse
 (exit 3, 0 s), so **no cVAE cell was measured**. The chain continued: `screw7_p050_n6r` trained
-(15.4 h, 5955608), SCREWREDO + SCREWREDO_SVGD done, SCREWREDO_NLOPT running.
+(15.4 h, 5955608), SCREWREDO + SCREWREDO_SVGD done.
 
 **Screens of the trained charts** (`results/screen_cvae/`): rigid arms unusable as charts --
 median FK error at prior samples Panda 609-624 mm / ~105 deg, iiwa K=1 253 mm / 118 deg, screw
@@ -135,7 +135,6 @@ paired/native on CPU, and the CUDA-graph path on the laptop GPU -- all ran, no d
 | screw flow retrain `screw7_p050_n6r` (4 nodes, chain_ladder) | 5955608 | afterany: all eight CVAE bench jobs |
 | SCREWREDO (IPOPT+SNOPT, 64), PROCS=2 | 5955609-12 | afterany: 5955608 |
 | SCREWREDO_SVGD (96), DRAKE_ENV=crc PROCS=2 | 5955613-16 | afterany: 5955608 |
-| SCREWREDO_NLOPT (96), PROCS=8 MPS=1 | 5955617-20 | afterany: 5955608 |
 
 **Early training read (step 40k of 620k, 18:37).** Mean FK error of `decode(pose, z ~ N(0,I))`
 over 500 val poses: Panda 0.64 m / 1.8 rad, iiwa 0.22 m / 2.0 rad, screw 0.74 m / 2.2 rad (both
