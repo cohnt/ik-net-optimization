@@ -228,9 +228,9 @@ then assess the time needed to collect that data in terms of the settling time o
 | 3,000 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 |
 | 10,000 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 |
 
-Settled poses with exact data, the baseline: 1,000 hold 100, 100, 100 (grasps), 100, 100, 99.8 (poses) and 100, 100, 100 (knows only the mug's position); 10,000 hold every cell; 3,000 are running (four rows, all 100).
+Settled poses with exact data, the baseline: 1,000 hold 100, 100, 100 (grasps), 100, 100, 99.8 (poses) and 100, 100, 100 (knows only the mug's position); 3,000 and 10,000 hold every cell.
 
-- **Both pass from 3,000 on, with every recording and every cell, and nothing separates them there**; so do 1,000 and 10,000 settled poses. **So does the plain walk at 1,000**, and
+- **Both pass from 3,000 on, with every recording and every cell, and nothing separates them there**; so do 1,000, 3,000 and 10,000 settled poses. **So does the plain walk at 1,000**, and
   the walk with the faces with both recordings that are through: one cell of 5,280 fails in eleven rows (the others are running), and
   what the arm may be off by when it lands is the same as with the best networks (typically 4.2 mm on grasps, 4.5 on poses for independent errors on the rods, 3.3 and 3.2 for a common one).
 - **At 300 neither passes** (both tasks at 95% with every recording), and **the plain walk is the better one in all eight comparisons made, by 1.7 to 8 points**. Its networks are the better ones where good
@@ -268,6 +268,16 @@ loss falls tenfold and more towards the right value and rises again beyond it:
 | | walk and faces, 3,000, trailing by 430 mm | 770 | 2.3 / 10 | 1.6 / 7.1 |
 | | 1,000 settled poses, 0.5 T each | 500 | 5.4 / 50 | 3.6 / 8.9 |
 | 5% off | walk and faces, 3,000, trailing by 130 mm | 2,600 | 5.1 / 19 | |
+
+*On the arm* (stage LFKRT: network and flow from the quick recording, the lag as read off it, solved and checked like the rows above), % of 480 cells that hold with no contact, one recording each:
+
+| recorded | settling times | grasps | poses | knows only the mug's position | 95% of the grasps hold up to a typical landing error of, mm, independent / common |
+| --- | --- | --- | --- | --- | --- |
+| 1,000 settled poses, 0.25 T each | 250 | 96.5 | (running) | (running) | 2.6 / 2.2 |
+| walk and faces, 1,000, trailing by 430 mm | 256 | 98.8 | (running) | (running) | 3.9 / 3.0 |
+| 1,000 settled poses, 0.5 T each | 500 | 99.8 | (running) | (running) | 4.0 / 3.2 |
+| walk and faces, 3,000, trailing by 430 mm | 770 | 100 | (running) | (running) | 4.2 / 3.4 |
+| 1,000 settled poses, 1.5 T each, lag ignored | 1,500 | 97.7 | (running) | (running) | 2.6 / 2.1 |
 
 - **What saves the time is correcting for the lag**, and an arm that does follow with one lag gives it away: nothing need be known beforehand. Then either way of recording takes 250 to 770 settling times.
 - **At equal time and equal knowledge the walk is the safer of the two**: settled poses read early never reach the ends of the range, so their networks are wildly wrong there (worst 1% 525 mm at 250 settling times, 34 at
