@@ -485,7 +485,10 @@ substituted via `report_mobile.py --override`) and `docs/mobile-base-full-tables
 
 **Verdict.** A gap in the solver's runaway protection, triggered by base draws far from the target. Closing
 it (`svgd_isolate_q_max=1000`, off by default) takes P from 786 to 2352 of 2353 cells measured on the
-mobile base and loses none. Adopting it is Tommy's decision.
+mobile base and loses none. **Not adopted** (Tommy, 2026-12-29: "It's good to know what the fix is, but
+I'm not adopting it unless absolutely necessary"): it stays off by default. He wants one deliberate guard on
+the configuration, the same for every robot, designed later. Until then the rigid arms' mobile-base results
+rest on the FCL guard, so do not remove that guard without a replacement.
 
 | hypothesis | verdict |
 | --- | --- |
