@@ -233,7 +233,7 @@ def arms(a):
     for arm in ("iso1e3", "none") if not a.arms else ("pin", "iso1e3", "none"):
         rs = []
         paths = (glob.glob(f"{a.arms}/arms_{arm}_*.summary.json") if a.arms else
-                 glob.glob(f"{a.results}/*/benchmark/mb_SOFTDIAG_soft12_n6_pose_none_uniform_{arm}/summary.json"))
+                 glob.glob(f"{a.gpu}/*/benchmark/mb_SOFTDIAG_soft12_n6_pose_none_uniform_{arm}/summary.json"))
         for path in sorted(paths):
             with open(path) as fh:
                 s = json.load(fh)
@@ -252,6 +252,16 @@ def arms(a):
               f"outer checks when solved {med([v['iterations'] for v in ok]):.0f}  redraws/check/particle "
               f"{med([v['n_resampled'] / v['iterations'] / v['n_particles'] for v in sv]):.2f}  feasible particles "
               f"{med([v['n_feasible'] for v in sv]):.0f}")
+        conv = [v["iterations"] for v in sv if v["stop_reason"] == "converged"]
+        print(f"          converged: {min(conv, default=0)}-{max(conv, default=0)} outer checks, median {med(conv):.0f};  largest "
+              f"violation Drake finds in a solution {max((r['max_violation'] for r in rs if r['feasible']), default=0):.1e}")
+        logs = [os.path.join(os.path.dirname(p), "softdiag.jsonl") for p in paths]
+        first = [next((i + 1 for i, n in enumerate(json.loads(line)["trace"]["n_feasible"]) if n > 0), None)
+                 for log in logs if os.path.exists(log) for line in open(log)]
+        if first:
+            seen = [f for f in first if f]
+            print(f"          first feasible particle at outer check {min(seen, default=0)}-{max(seen, default=0)}, median "
+                  f"{med(seen):.0f} ({len(seen)}/{len(first)} cells)")
 
 
 def main():
@@ -259,6 +269,7 @@ def main():
     p.add_argument("--data", default=None, help="the collected softdiag/<stamp> directory")
     p.add_argument("--arms", default=None, help="the softdiag/<stamp> of SOFTDIAG_SET=arms, if the CPU arms were run; default the GPU runs")
     p.add_argument("--results", default=os.path.join(REPO_ROOT, "results"))
+    p.add_argument("--gpu", default=os.path.join(REPO_ROOT, "results"), help="the results/ holding the GPU arms (mb_SOFTDIAG_*)")
     p.add_argument("--sections", default=",".join(SECTIONS))
     a = p.parse_args()
     for name in a.sections.split(","):

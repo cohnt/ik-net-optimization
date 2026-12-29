@@ -485,13 +485,15 @@ substituted via `report_mobile.py --override`) and `docs/mobile-base-full-tables
 
 Diagnosis only (Tommy, 2026-12-27: these rows stay out of the paper). Nothing under `src/`, the pin or
 any default changed. Data: SuperCloud job 6667593 (one xeon-p8 node, 6 min, 46 of 46 items passed,
-staged 95c6798), in `results/softdiag/20261228-235825`. The numbers below are printed by
+staged 95c6798), in `results/softdiag/20261228-235825`; and the causal test, Engaging job 35079862 (one
+L40S, 18 min, staged f447358), in `mb_SOFTDIAG_soft12_*`. The numbers below are printed by
 `python scripts/svgd/report_softdiag.py --data results/softdiag/20261228-235825`, and the Drake
 comparison by the job's own `parity.log` and `test_mobile_svgd.log`.
 
 **Verdict.** The collapse is runaway particles wrecking the rest of the swarm through the kernel. Bases
 far from the target make the chart output strains of ~1e8, and the solver's protection against such
-particles cannot see them on this arm.
+particles cannot see them on this arm. Leaving them out of the kernel solves 24 of 24 cells that the pin
+solves 0 of.
 
 | hypothesis | verdict |
 | --- | --- |
@@ -524,6 +526,24 @@ particles cannot see them on this arm.
 
 So every check finds the whole swarm gone and redraws it. Uniform redraws are again 82% runaways.
 
+**The causal test.** Pose uniform without obstacles, native start, FULLB's own command on 24 of its cells
+(targets 0, 20 and 40, 8 guesses each), one change per arm, patched at run time:
+
+| arm | solved | stops | outer checks, converged cells |
+| --- | --- | --- | --- |
+| the pin (FULLB, 180 s) | 0/24 | 24 at the clock, ~1,300 checks each | - |
+| runaways past 1e3 in strain left out of the kernel (60 s) | **24/24** | 24 converged | 6-24, median 9 |
+| no kernel (60 s) | **24/24** | 14 converged, 10 at the clock | 11-518, median 232 |
+
+- Every solution passes the Drake re-check (largest violation 8e-5). Grid, scene and starts equal FULLB's.
+- Both arms have a feasible particle by check 1-5 (median 3). The draws are untouched and still mostly
+  runaways, so off-workspace draws alone do not defeat the solver: a few good particles are enough if
+  they survive.
+- 6-24 checks is what the guarded rigid arms take (~10).
+- The cells are not picked for being easy: on the facing row target 0 solves 1 of 8.
+- The pin was not re-run on the L40S. Its cells had ~1,300 checks on the V100 against the 6-24 needed, so
+  neither the clock nor the machine explains the difference. Seconds are not compared.
+
 **The facing failures are the same event.** They are bimodal by target because a target's geometry sets
 its share of runaway draws (Spearman with solves out of 8: pose -0.84, grasp -0.75; start reach alone
 gave about -0.1). A cell can start only from a swarm with no runaway in it, probability
@@ -543,9 +563,10 @@ its purpose is to stop a segfault.
 unchecked and are again mostly runaways. Its uniform "solves" are 1 feasible particle at the moment the
 clock stops; 1 to 4 per row converge.
 
-**Not shown yet.**
-- **Causality at the level of solved cells.** That isolation keeps particles alive is measured; that it
-  solves the cells is not. `cluster/manifest_mb_softdiag.txt` (24 cells x 2 arms) is ready and not run.
+**Not shown.**
+- **Other rows.** The causal test is 24 cells of one row. Grasp, the obstacle scenes and the facing rows
+  were not run with isolation; for facing the evidence is the correlation above.
+- **Success rate over a full row** with isolation: 3 targets of 60 were run.
 - A swarm drawn wholly inside the workspace still collapsed by its second check in both cells tried
   (`chk_inside`). A particle that escapes later does the same damage, so draw location alone would not
   be a fix.

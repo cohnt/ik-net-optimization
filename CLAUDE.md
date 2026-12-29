@@ -489,4 +489,4 @@ session gaps are deliberate, never diagnosed.
 - **Least-squares domain extension** (Thomas's unreleased IFT-IK paper): deferred, belongs here.
 - **A harder problem formulation** beyond the hardened scene — his idea, his call. **Mobile base**
   (branch `mobile-base`): learned AL-SVGD's far-start collapse was the unguarded FCL path; guarded,
-  rigid arms ~472-480/480 (2026-12-18). Runbook `cluster/MOBILE_BASE_RUNBOOK.md`.
+  rigid arms ~472-480/480; soft PCS uniform still 0-1: the guard misses its runaways (notes). Runbook `cluster/MOBILE_BASE_RUNBOOK.md`.

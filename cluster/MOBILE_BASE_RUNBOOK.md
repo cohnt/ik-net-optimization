@@ -252,6 +252,8 @@ patch the solver at run time and record the patch in `metadata["softdiag"]`.
   `results/softdiag/20261228-235825`; the cluster copy is `~/learned-ik/softdiag/20261228-235825`.
 - **Causal arms:** `cluster/manifest_mb_softdiag.txt`, 2 items x 24 cells, 60 s clock. Engaging 35079862
   (`mit_normal_gpu`, 1 L40S + 16 CPUs each, tree `c-f447358b72d9`), because learned-fk held the volta nodes.
+  Done 2026-12-29 06:37: task 0 ran both items in 18 min, task 1 found none left. 24/24 solved in both.
+  Collected with `COMMIT=f447358b72d900bcf01346e7da9cf23366f29bd6 bash cluster/engaging/collect.sh`.
   The chart is hard-linked into the worktree before `stage.sh`; the one target-grid entry it reads
   (`3c59d5845211a84ecb26`) is copied into the staged tree's `results/target_grid_cache` afterwards.
 - **The Engaging image needs no rebuild:** `~/lik-engaging/image/lik.sif`, sha256
