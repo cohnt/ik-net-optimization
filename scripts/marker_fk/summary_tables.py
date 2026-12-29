@@ -13,6 +13,7 @@ recording, with whether the configuration works with every recording of that siz
 import argparse
 import json
 import os
+import re
 import sys
 
 from scipy.stats import beta
@@ -20,6 +21,7 @@ from scipy.stats import beta
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 from scripts.marker_fk.report_on_arm import (BAR, CRITERIA_MM, OVERLAP_MM, SHIFT_BINS_MM, against_criterion, check_one_problem, compare,  # noqa: E402
                                              held_at, load_run, matched_comparison, row_of)
+from scripts.marker_fk.report_motion import learned_from  # noqa: E402
 from scripts.marker_fk.rank_settings import DEFAULTS, setting_of  # noqa: E402
 from scripts.report_statusquo import mcnemar  # noqa: E402
 
@@ -67,6 +69,15 @@ def by_configuration(rows):
 #: How a network's data was recorded, in the order of the tables; the walks have so many samples per unit of path length (make_walk.py).
 KINDS = ("settled", "settled, exact", "walk, exact", "walk and faces, exact")
 WALKS, PER_UNIT = {"walk": "walk, exact", "faces": "walk and faces, exact"}, 20
+LIMITED = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)(?:_judged)?$")      # recorded in limited time (make_walk.py, --lag and --wait)
+
+
+def by_length(kind):
+    return kind.startswith("walk")
+
+
+def rank(kind):
+    return KINDS.index(kind) if kind in KINDS else len(KINDS)
 
 
 def recording(row):
@@ -76,8 +87,13 @@ def recording(row):
     if info["sha256"][:8] != row["bundle_sha"]:
         raise SystemExit(f"{row['path']}: {row['bundle']} is another network now")
     args = info["fit"]["args"]
-    kind = WALKS.get(os.path.basename(args["data"].rstrip("/")), "settled" if args.get("force_error") or args.get("marker_noise_mm") else "settled, exact")
-    return kind, args["n"] // (PER_UNIT if kind in WALKS.values() else 1), args.get("subset", 0)
+    source = os.path.basename(args["data"].rstrip("/"))
+    kind = WALKS.get(source, "settled" if args.get("force_error") or args.get("marker_noise_mm") else "settled, exact")
+    limited = LIMITED.match(source)
+    if limited:
+        how, value, path = limited.groups()
+        kind = (f"settled, {value} settling times each" if how == "wait" else f"{WALKS[path].split(',')[0]}, trailing by {value}") + f", from {learned_from(args['input'])}"
+    return kind, args["n"] // (PER_UNIT if by_length(kind) else 1), args.get("subset", 0)
 
 
 def markdown(header, lines):
@@ -151,7 +167,7 @@ def by_network(rows):
     found = {}
     for row in rows:
         found.setdefault(recording(row), []).append(row)
-    return {network: by_configuration(found[network]) for network in sorted(found, key=lambda n: (KINDS.index(n[0]), n[1:]))}
+    return {network: by_configuration(found[network]) for network in sorted(found, key=lambda n: (rank(n[0]), n))}
 
 
 def recording_table(tables):
@@ -167,7 +183,7 @@ def recording_table(tables):
                 continue
             works = sum(all(row["works"] for row in mine[which].values()) for which in whole)
             says = f"at least 95% of all cells hold on both tasks with {works} of {len(whole)} recordings"
-            verdicts.append(f"- {', '.join(names(key))}, {kind}, {count:,} {'units of path' if kind in WALKS.values() else 'poses'}: {says}" + (
+            verdicts.append(f"- {', '.join(names(key))}, {kind}, {count:,} {'units of path' if by_length(kind) else 'poses'}: {says}" + (
                 ", so this count is not enough." if works < len(whole) else "." if len(whole) >= RECORDINGS
                 else f"; {RECORDINGS} are needed for a verdict."))
     return markdown(["solver", "margins", "space", "start", "recorded", "poses / path length", "recording"] + BOTH_TASKS, lines) + "\n\n" + "\n".join(verdicts)
