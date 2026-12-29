@@ -241,7 +241,7 @@ in terms of the settling time of the arm to achieve that accuracy."*
 - **Exact data in every kind**, as he asked: no lag, no marker noise, no force error. The settled recordings so far had noise and force error, so settled poses are fitted again with exact
   data: **settled**, the baseline here. Rows of E3 to E5 are not comparable with these.
 - **Networks**: path lengths 1,000, 3,000, 10,000 and 30,000 (300 added after the first fits) against as many settled poses; the chained network at width 512, the weight decay of each kind and size chosen on recording 0 by
-  validation loss (whole stretches of a path are held out, not single samples), then recordings 1 and 2 with that one.
+  validation loss (blocks of 50 samples, 2.5 units of path, are held out, not single samples; 1.25 units at 300), then recordings 1 and 2 with that one.
 - **The whole chain** (flow from the recording by the recipe that won at every count, AL-SVGD from the shared start on grasp, pose and the control, the check on the arm): Tommy, 12:37:
   *"train everything all the way through and do eval for both options, for varying amounts of data"*. Path lengths 300, 1,000, 3,000 and 10,000 for both walks, 1,000, 3,000 and 10,000 settled poses,
   three recordings each.
@@ -265,6 +265,10 @@ arm on another cluster.
 **How well must the lag be known? (added 17:45, after the second list.)** Correcting the command with a lag judged a fifth too short does not make the walk the faster recording at the accuracy that is needed; with
 the exact lag it is the faster one by far. The crossing lies between, so: the boundary walk with the lag judged 10% and 5% too short, and settled poses recorded a quarter and half a settling time after each
 jump and corrected the same way (they profit from a known lag too); 1,000 settled poses at 1.5 and 2 settling times. Networks only.
+
+**A fourth critic (20:20) recomputed about 195 numbers of the write-up**: the tables were right; three figures in the text were not (corrected), and two conclusions went too far. The comparison of recording times had
+given the exact lag to the walk only and had overlooked that the recording itself shows the lag; and the reason given for the plain walk's lead at 300 (the faces lie where solutions do not) does not hold near the
+limits. Hence the fifth list of fits: full ones near the true lag for both ways of recording, and a scan of the judged lag by validation loss alone, without noise and with 0.3 mm of it.
 
 **Result at path 3,000 (16:02): both options pass with each of the three recordings, and nothing separates them.** All 18 rows (grasp, pose, the control) hold 480 of 480 on the arm with no contact, and
 95% still hold up to a typical landing error of 4.2-4.5 mm (independent errors) and 3.2-3.5 mm (common ones), as with the best networks of E4. Path 1,000, 300 and the settled baseline at 1,000 go
