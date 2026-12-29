@@ -422,7 +422,7 @@ not an oracle). IPOPT and SNOPT only. Learned 10 / tie 6 / loss 0. `GVS_ARM_XLA_
 **Forward model from motion capture** (`src/marker_fk/`, `docs/learned-fk-feasibility.md`): can this run on a
 real soft arm from (actuation, marker) pairs alone? It is unbuilt, of unknown type; the GVS arm stands in.
 **On the stand-in, yes**: end-effector space, AL-SVGD, margins, 3,000 settled poses, if a command repeats to
-2-4 mm. Samples, margins, contact depth: unpicked.
+2-4 mm. Closed 2026-12-29; samples, margins, contact depth left open until there is an arm (Tommy).
 
 **The screw-joint arm** (`screw7_p*`, `src/screw_arm/`) — **always "screw", never "helix"**. A
 generality demonstration: a screw joint makes FK non-algebraic, so no algebraic IK applies. Invented

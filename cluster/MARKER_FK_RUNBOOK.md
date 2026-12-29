@@ -8,8 +8,8 @@ The question, definitions and results are in `docs/learned-fk-feasibility.md` (s
 **All experiments are done and written up. Nothing is running, and nothing more is planned** (Tommy, 13:12: *"No need. All of this is ultimately exploratory, and will depend on the real arm. Let's not be ridiculous about
 planning for every possible outcome."*): propose no further runs.
 
-**Waiting on Tommy**: whether to close with sample count, margins and contact depth open (none is picked: *"Nothing is being picked yet"*; 10,000 poses is a working value); the merge into main; deleting the cluster files.
-After his OK, in this order: the merge, through learned-ik-orchestrator; the deletions, as jobs; moving what exists only in this worktree to the main checkout (below); then retiring the worktree.
+**Closed with sample count, margins and contact depth open** (Tommy, Dec 29, about 16:50: *"We will close the study without deciding these factors"*). They are in his Todoist task on default settings and headline experiments; 10,000 poses
+was only a working value. **Still needs his OK**: the merge into main, and deleting the cluster files. Then, in this order: the merge, through learned-ik-orchestrator; the deletions, as jobs; moving what exists only in this worktree to the main checkout (below); then retiring the worktree.
 
 **Ready to merge.** Main e2a7a50 is merged in (5d7bce4). Read for changed defaults: none. In the shared code everything new is behind `grasp_anchor` (default `generating_pose`) or `RECORDS_CONFIG` (only this study's programs), and no
 existing random draw moves. Changed for everyone: CSAIL's shared GPU jobs go under `-A csail`, and robots register this study's networks if their weights are present. The branch adds 3.4 MB, 821 generated scene files among it.

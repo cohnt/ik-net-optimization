@@ -1,7 +1,7 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status, 2026-12-29 at 16:45: all experiments are done, the last one being the quick random walk recorded with noise and by an arm
-that scatters (plan, E7). **Sample count, margins and contact depth are not picked**: they are Tommy's.
+Branch `learned-fk`, 2026-12-27 to 2026-12-29. **Closed on Dec 29, with sample count, margins and contact depth left open** (Tommy: *"We will close the study without deciding these factors"*): they depend on the real arm and
+are on his list of decisions. The last experiment was the quick random walk recorded with noise and by an arm that scatters (plan, E7).
 
 ## The question
 
