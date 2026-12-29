@@ -65,7 +65,7 @@ The quiet-laptop request of the night is lifted (relayed by the orchestrator at 
 | done | all | on the arm: all of E6 (LFKW03, LFKW1, LFKW3, LFKW10, LFKX1, LFKX3, LFKX10) and the quick recordings (LFKRT, LFKRV, LFKRD). All tables are in the feasibility document |
 | done, collected 11:07 | lfkf | LFKMA, the large flows at 3,000 and 30,000 poses: 18 rows, checked on the arm, table written. Two rows were redone from scratch: their first halves, from an older commit the benchmark refuses to continue, lie in `~/learned-ik-lfkf/partial_4f94e288c/` |
 | done, collected 08:22 | lfkh | LFKMI, end-effector IPOPT at the other counts: 12 rows, checked on the arm, table written |
-| 6671150 | lfkt | the full fast suite on c78ac5d, one CPU node, about 40 min from 11:15; read `~/learned-ik-lfkt/tests_fast_cpu/<stamp>/job.log` |
+| done, 11:52 | lfkt | the full fast suite on c78ac5d (6671150, 36 min): 59 of 60 files. `test_svgd_solver.py` fails on its stall check, which the slow node stops at 30 s; that check passes on the laptop at the same commit (11:57) |
 | 6670129 to 6670132; check 6670133 | lfkc | LFKMQ, actuation AL-SVGD at the other counts: at 11:06 3 of 12 rows done, 8 running, 1 open; 18 h jobs. **Leave this tree at commit b17e7bf1f** until they end: the half-finished rows go on only at that commit. When the check ends: collect, fill the open row of the by-count table and of "Where this stands" in the feasibility document |
 
 **Checks of the morning of Dec 29, all done**: the critic on the one-page answer and the timing section (11:12, plan, E6); `summary_tables.py` counts recordings with their own lag as one kind (c78ac5d); the
