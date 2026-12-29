@@ -270,18 +270,24 @@ loss falls tenfold and more towards the right value and rises again beyond it:
 | | 1,000 settled poses, 0.5 T each | 500 | 5.4 / 50 | 3.6 / 8.9 |
 | 5% off | walk and faces, 3,000, trailing by 130 mm | 2,600 | 5.1 / 19 | |
 
-*On the arm* (stage LFKRT: network and flow from the quick recording, the lag as read off it, solved and checked like the rows above), % of 480 cells that hold with no contact, one recording each:
+*On the arm* (stages LFKRT, LFKRV: network and flow from the quick recording, the lag as read off that same recording, solved and checked like the rows above), % of 480 cells that hold with no contact:
 
-| recorded | settling times | grasps | poses | knows only the mug's position | 95% still hold up to a typical landing error of, mm, grasps / poses, independent (common) |
-| --- | --- | --- | --- | --- | --- |
-| 1,000 settled poses, 0.25 T each | 250 | 96.5 | **93.8** | 95.2 | 2.6 / fails (2.2 / fails) |
-| walk and faces, 1,000, trailing by 430 mm | **256** | 98.8 | 100 | 99.8 | 3.9 / 4.2 (3.0 / 2.8) |
-| 1,000 settled poses, 0.5 T each | 500 | 99.8 | 99.4 | 99.8 | 4.0 / 4.4 (3.2 / 3.1) |
-| walk and faces, 3,000, trailing by 430 mm | **770** | 100 | 100 | 100 | 4.2 / 4.5 (3.4 / 3.2) |
-| 1,000 settled poses, 1.5 T each, lag ignored | 1,500 | 97.7 | 98.1 | 98.8 | 2.6 / 3.8 (2.1 / 2.3) |
+| recorded | settling times | recording | grasps | poses | knows only the mug's position | 95% still hold up to a typical landing error of, mm, grasps / poses, independent (common) |
+| --- | --- | --- | --- | --- | --- | --- |
+| walk and faces, 1,000, trailing by 430 mm | **256** | 1 | 98.8 | 100 | 99.8 | 3.9 / 4.2 (3.0 / 2.8) |
+| | | 2 | 100 | 98.3 | 100 | 4.1 / 4.1 (3.4 / 2.9) |
+| | | 3 | 99.6 | 97.5 | 100 | 3.9 / 3.9 (3.0 / 2.5) |
+| walk, 1,000, trailing by 430 mm | **256** | 1 | 100 | 100 | 99.8 | 4.1 / 4.4 (3.3 / 3.2) |
+| | | 2 | 99.6 | 99.4 | 99.4 | 3.9 / 4.3 (3.2 / 3.0) |
+| | | 3 | 100 | 99.2 | 99.6 | 4.2 / 4.2 (3.4 / 3.1) |
+| walk and faces, 3,000, trailing by 430 mm | 770 | 1 | 100 | 100 | 100 | 4.2 / 4.5 (3.4 / 3.2) |
+| 1,000 settled poses, 0.25 T each | 250 | 1 | 96.5 | **93.8** | 95.2 | 2.6 / fails (2.2 / fails) |
+| 1,000 settled poses, 0.5 T each | 500 | 1 | 99.8 | 99.4 | 99.8 | 4.0 / 4.4 (3.2 / 3.1) |
+| 1,000 settled poses, 1.5 T each, lag ignored | 1,500 | 1 | 97.7 | 98.1 | 98.8 | 2.6 / 3.8 (2.1 / 2.3) |
 
-**So the fast boundary walk of 256 settling times is enough on this arm, and the one of 770 as good as any recording here**; settled poses read after a quarter of a settling time miss the bar on poses. One recording of
-each: three are needed for a verdict, and are being run for the 256.
+**So 256 settling times are enough on this arm, with either walk: at least 95% hold on both tasks with each of three recordings.** Nothing here favours the time spent along the faces. Settled poses read after a quarter of a
+settling time miss the bar on poses (one recording); the other three rows with one recording each carry no verdict. Every cell was solved but eight, one row's poses of the boundary walk (recording 2, 472 of 480, the
+eight stopped by the clock). With a second flow for the boundary walk's recording 3, kept at a later step (plan, E6), it holds 99.2, 98.5 and 99.2.
 
 - **What saves the time is correcting for the lag**, and an arm that does follow with one lag gives it away: nothing need be known beforehand. Then either way of recording takes 250 to 770 settling times.
 - **At equal time and equal knowledge the walk is the safer of the two**: settled poses read early never reach the ends of the range, so their networks are wildly wrong there (worst 1% 525 mm at 250 settling times, 34 at
