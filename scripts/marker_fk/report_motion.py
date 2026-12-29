@@ -79,7 +79,7 @@ def learned_from(name):
     if name == "actuation":
         return "the command"
     judged = float(name.split("_")[1])
-    if 0.0 < abs(judged - 1.0) < 0.005:                         # what a scan (`lag_scan`) gave, not a value set by hand
+    if judged != round(judged, 2):                              # what a scan (`lag_scan`) gave; values set by hand are whole per cents
         return f"the command, lag read off the recording ({judged:g} of the true one)"
     off = round(100 * (judged - 1.0))
     return "the command, lag known" if off == 0 else f"the command, lag judged {abs(off)}% too {'long' if off > 0 else 'short'}"
