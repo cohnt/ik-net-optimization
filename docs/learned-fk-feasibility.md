@@ -206,24 +206,33 @@ then assess the time needed to collect that data in terms of the settling time o
   middle of the box than uniform poses do), and that is where its large errors are.
 - **A unit of path with the faces is worth about 1.5 settled poses, a unit of the plain walk 0.3 to 1.** That is geometry: in nine dimensions a path of N units covers the box about as well as N poses.
 
-**How long it takes depends on what is known about the arm's lag.** The arm is taken to follow its command with one lag; after one settling time a step is within 2%. The first recording of 10,000, by an arm
-that moves so fast that the fingertip trails its command by so much, and settled poses recorded before they are quite reached:
+**How long it takes depends on what is known about the arm's lag.** The arm is taken to follow its command with one lag; after one settling time T a step is within 2%. Recorded: the boundary walk by an arm that
+moves so fast that the fingertip trails its command by so much, and settled poses before they are quite reached; learned from the command as sent, or from the command passed through the lag as it is judged.
+The need: networks off by 4.5 / 18 mm pass on both tasks (3,000 poses of a realistic recording, above); at 6 / 46 mm (path 300) poses miss the bar. The cheapest recordings tried that come near it, one of each:
 
-| recorded | settling times | learned from the command as sent | from the command corrected with a lag a fifth too short | with the exact lag |
-| --- | --- | --- | --- | --- |
-| settled, one settling time each | 10,000 | 18 / 45 | | |
-| settled, half a settling time each | 5,000 | 104 / 248 | | |
-| walk and faces, trailing by 13 mm | 85,000 | 5.8 / 17 | | |
-| walk and faces, by 43 mm | 26,000 | 14 / 40 | 3.3 / 11 | |
-| walk and faces, by 130 mm | 8,500 | 27 / 81 | 9.0 / 26 | |
-| walk and faces, by 430 mm | 2,600 | 201 / 590 | 41 / 128 | 0.40 / 2.1 |
+| known about the lag | recorded | network, typical / worst 1%, mm | settling times |
+| --- | --- | --- | --- |
+| nothing | 1,000 settled poses, 1.5 T each | 4.3 / 21 | **1,500** |
+| | 1,000 settled poses, 2 T each | 1.7 / 13 | 2,000 |
+| | 3,000 settled poses, 1.5 T each | 2.8 / 11 | 4,500 |
+| | walk and faces, 3,000, trailing by 13 mm | 8.9 / 31 | 25,600 |
+| | walk and faces, 10,000, trailing by 13 mm | 5.8 / 17 | 85,000 |
+| to 20% | walk and faces, 3,000, trailing by 43 mm | 6.3 / 23 | 7,700 |
+| | walk and faces, 10,000, trailing by 43 mm | 3.3 / 11 | 25,600 |
+| to 10% | walk and faces, 3,000, trailing by 130 mm | 10 / 35 | 2,600 |
+| to 5% | walk and faces, 3,000, trailing by 130 mm | 5.1 / 19 | 2,600 |
+| | walk and faces, 1,000, trailing by 130 mm | 9.5 / 40 | 850 |
+| | 1,000 settled poses, 0.5 T each, corrected | 18 / 91 | 500 |
+| exactly | walk and faces, 1,000, trailing by 430 mm | 2.8 / 21 | **260** |
+| | walk and faces, 3,000, trailing by 430 mm | 0.8 / 6.3 | 770 |
 
-- **Uncorrected, a moving recording is the slower one**: 2.5 times as long for a network of 15 / 40 mm, and more the better it has to be. While waiting at a pose the error dies off exponentially; in motion it only
-  falls in proportion to the speed. That the walk passes in every direction does not help much: the network's typical error is a fifth to a half of what the lag does to the samples, its worst 1% about
-  as large.
-- **With the lag known exactly it is far faster**: the network is as good as from exact data at the highest speed tried, in a quarter of the time of 10,000 poses at one settling time each.
-- **With the lag known to a fifth**, the error left in the samples (9, 26 and 86 mm) comes back about one to one as the network's worst 1%. So the first thing to measure on the real arm is how its shape follows a command in time.
-  An arm that creeps, or swings, has no single lag; that is not covered.
+- **Settled poses are the cheaper recording unless the lag is known very well**: 1.5 to 2 settling times at each of 1,000 poses, and nothing about the lag need be known. While waiting, the error dies off
+  exponentially (15 mm left after one settling time, 2 mm after one and a half); in motion it only falls in proportion to the speed.
+- **The walk overtakes them at a lag known to about 3%**, by these numbers: what is left in the network is proportional to the error of the lag times the speed, and at 5% the walk still takes 1.7 times as
+  long. With the exact lag it is about six times faster, and then the path's length is the limit, not the speed.
+- One settling time is too short a wait (18 mm typical, however many poses), and recording early and correcting does not pay at 5% either.
+- Very fast motion has a price of its own: the arm cuts the corners of the commanded path and reaches less of its range (2.8 / 21 mm at 1,000 against 1.4 / 8.7 for the slow one).
+- An arm that creeps, or swings, has no single lag; that is not covered. Nor is noise: these are exact data. A walk gives 20 samples per unit of path, which would average out marker noise; a settled pose gives one.
 
 ### The forward network: accuracy by number of recorded poses
 
