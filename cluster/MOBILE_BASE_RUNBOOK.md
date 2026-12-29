@@ -241,3 +241,26 @@ check before calling any loss. The verdict "harder" is defined in `docs/notes-mo
 - **FULLBP ran** 2026-12-24 02:31 to 12-27 03:51 (6577540-43, ~3 d each; chained 6577544-47 found
   nothing and exited in seconds), 880/880, no overrun kills; collected `--stage FULLBP` 2026-12-27
   (180 rows). Tables: `docs/mobile-base-full-tables-paired.md`; notes: docs/notes-mobile-base.md.
+
+## SOFTDIAG: why learned + AL-SVGD collapses on the soft PCS arm (2026-12-28/29, branch soft-mobile-diagnosis)
+
+Diagnosis only; the result is in `docs/notes-mobile-base.md`. Nothing under `src/` changes: the scripts
+patch the solver at run time and record the patch in `metadata["softdiag"]`.
+
+- **CPU half:** `bash cluster/submit_job.sh cluster/softdiag_cpu_job.sh -s 48 -q xeon-p8 -T 2:00:00 -J
+  lik_softdiag`. SuperCloud 6667593, staged 95c6798, 46/46 items, 6 min. Data copied to
+  `results/softdiag/20261228-235825`; the cluster copy is `~/learned-ik/softdiag/20261228-235825`.
+- **Causal arms:** `cluster/manifest_mb_softdiag.txt`, 2 items x 24 cells, 60 s clock. Engaging 35079862
+  (`mit_normal_gpu`, 1 L40S + 16 CPUs each, tree `c-f447358b72d9`), because learned-fk held the volta nodes.
+  Done 2026-12-29 06:37: task 0 ran both items in 18 min, task 1 found none left. 24/24 solved in both.
+  Collected with `COMMIT=f447358b72d900bcf01346e7da9cf23366f29bd6 bash cluster/engaging/collect.sh`.
+  The chart is hard-linked into the worktree before `stage.sh`; the one target-grid entry it reads
+  (`3c59d5845211a84ecb26`) is copied into the staged tree's `results/target_grid_cache` afterwards.
+- **The Engaging image needs no rebuild:** `~/lik-engaging/image/lik.sif`, sha256
+  `51ff38efd7de19f0921e5748c6f121d5f7f93c6b9ff1f50995a0de4b2f2a6f0a`, job 30608665 (2026-11-26), from the
+  current `lik.def`. `build.DONE` is gone from the cluster, so `record-sif` cannot anchor it: write that hash
+  to `logs/staged/engaging-sif.sha256`. Every job re-hashes the image against it.
+- **`SOFTDIAG_SET=arms`** runs the causal arms on a CPU node with a step cap instead. Never run; it departs
+  from "benchmarks have to use GPU", so it needs Tommy's OK.
+- **Fast tier on xeon-p8:** 50 of 51 files pass (6667687-89). `test_svgd_solver.py` fails twice (also alone,
+  6667992): one solve reaches the test's own 30 s clock at outer step 15 there. `src/` and `tests/` equal main's.
