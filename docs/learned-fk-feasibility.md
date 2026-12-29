@@ -228,7 +228,9 @@ then assess the time needed to collect that data in terms of the settling time o
 | 3,000 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 |
 | 10,000 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 |
 
-- **Both pass from 3,000 on, with every recording and every cell, and nothing separates them there**; so do 10,000 settled poses. **So does the plain walk at 1,000**, and
+Settled poses with exact data, the baseline: 1,000 hold 100, 100, 100 (grasps), 100, 100, 99.8 (poses) and 100, 100, 100 (knows only the mug's position); 10,000 hold every cell; 3,000 are running (four rows, all 100).
+
+- **Both pass from 3,000 on, with every recording and every cell, and nothing separates them there**; so do 1,000 and 10,000 settled poses. **So does the plain walk at 1,000**, and
   the walk with the faces with both recordings that are through: one cell of 5,280 fails in eleven rows (the others are running), and
   what the arm may be off by when it lands is the same as with the best networks (typically 4.2 mm on grasps, 4.5 on poses for independent errors on the rods, 3.3 and 3.2 for a common one).
 - **At 300 neither passes** (both tasks at 95% with every recording), and **the plain walk is the better one in all eight comparisons made, by 1.7 to 8 points**. Its networks are the better ones where good
