@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-29 08:30
+## State, 2026-12-29 11:50
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -64,11 +64,11 @@ reported]`; rows to the arm check: `results/_watch/csail_to_check.sh <root> <STA
 | job | tree | what |
 | --- | --- | --- |
 | done | all | on the arm: all of E6 (LFKW03, LFKW1, LFKW3, LFKW10, LFKX1, LFKX3, LFKX10) and the quick recordings (LFKRT, LFKRV, LFKRD). All tables are in the feasibility document |
-| 6668789 to 6668792; check 6668793 | lfkf | LFKMA, the large flows at 3,000 and 30,000 poses: 12 of 18 rows done, the last six (IPOPT) running. 6668774 died at 02:53: two half-finished rows were from an older commit and the benchmark refuses to splice; they were set aside in `~/learned-ik-lfkf/partial_4f94e288c/` and redone |
-| done, collected 08:22 | lfkh | LFKMI, end-effector IPOPT at the other counts: 12 rows, checked on the arm; tables to be written |
-| 6670129 to 6670132; check 6670133 | lfkc | LFKMQ, actuation AL-SVGD at the other counts: 11 rows, 18 h jobs, waiting for LFKMA's nodes. **Leave this tree at commit b17e7bf1f** until they end: the 3,000-pose grasp row goes on from 449 finished cells, and only at that commit |
+| done, collected 11:10 | lfkf | LFKMA, the large flows at 3,000 and 30,000 poses: 18 rows, checked on the arm, table written. Two rows were redone from scratch: their first halves, from an older commit the benchmark refuses to continue, lie in `~/learned-ik-lfkf/partial_4f94e288c/` |
+| done, collected 08:22 | lfkh | LFKMI, end-effector IPOPT at the other counts: 12 rows, checked on the arm, table written |
+| 6670129 to 6670132; check 6670133 | lfkc | LFKMQ, actuation AL-SVGD at the other counts: at 11:06 3 of 12 rows done, 8 running, 1 open; 18 h jobs. **Leave this tree at commit b17e7bf1f** until they end: the half-finished rows go on only at that commit. When the check ends: collect, fill the open row of the by-count table and of "Where this stands" in the feasibility document |
 
-**In the morning, once Tommy lifts the quiet**: the independent recount (`critic/recheck.py`) of LFKW1's and LFKW03's last rows, LFKRT, LFKRV, LFKRD; a Sonnet critic on the rewritten timing section; `summary_tables.py` should count the
+**In the morning, once Tommy lifts the quiet**: the independent recount (`critic/recheck.py`) of LFKW1's and LFKW03's last rows, LFKRV, LFKRD, LFKMI, LFKMA (and LFKMQ); a Sonnet critic on the rewritten timing section; `summary_tables.py` should count the
 quick recordings as three of one kind (each carries its own lag in its name, so it says "1 of 1").
 
 Helpers added tonight (`results/_watch/`): `check.sh <tree> <STAGE> [deps]` (arm check), `csail_to_check.sh`, `csail_stages.sh`, `fits_anywhere.sh <list> <recordings>` (fits on the first free CSAIL card), `chain_rt.sh`.

@@ -1,7 +1,7 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status, 2026-12-28 at 16:10: the evaluation with settled recordings of 1,000 to 30,000 poses is
-done; the solves on recordings made in motion are running. **Sample count, margins and contact depth are not picked**: they are Tommy's.
+Branch `learned-fk`, started 2026-12-27. Status, 2026-12-29 at 11:45: the evaluation is done, with settled recordings and with recordings made in motion; one side comparison is
+running (actuation space under AL-SVGD with 1,000, 3,000 and 30,000 poses). **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
 
@@ -16,6 +16,42 @@ at most we might influence where markers go. The output is a set of conditions t
 4. Can the flow train on the recorded pairs, or does it need samples from the forward network?
 
 The bar is defined under "What counts as success".
+
+## Where this stands (2026-12-29)
+
+**On the simulated stand-in it works**, from recordings of a size people make, if the arm repeats well. "Works": at least 95% of all 480 cells reach the target with no contact on both
+tasks, with each of three recordings. All of it is this stand-in; what it makes too easy is listed near the end.
+
+1. **Accuracy.** With marker noise and an arm that scatters while it is recorded, the fingertip is typically 8 / 4.5 / 2.2 / 1.4 mm off at 1,000 / 3,000 / 10,000 / 30,000 settled poses (worst
+   1%: 36 / 18 / 8 / 5 mm).
+2. **End-plate markers suffice for collision avoidance here**, with margins: circular arcs between plates miss the true body by 4.8 mm at the 99th percentile. A uniform 6 mm, which nobody
+   has to measure, does as well as each sphere's measured error.
+3. **Solutions hold on the arm** for end-effector space under AL-SVGD (table). The typical landing error of a repeated command may then be 3 to 4 mm, 0.4-0.5% of the arm's length; published
+   arms repeat to 0.3-1%.
+4. **The flow can learn from the recording alone**: under AL-SVGD with margins it does as well as one trained on 25 million samples of the network, at 3,000, 10,000 and 30,000 poses.
+
+What to record, side by side; the lowest of three recordings, grasps / poses. **The two halves do not compare**: the settled recordings carry noise and scatter, those in motion were taken as accurate.
+
+| recording | time | holds, no contact | typical landing error allowed, mm: rods err together / each on its own |
+| --- | --- | --- | --- |
+| 1,000 settled poses | 1-3 h at 4-12 s a pose | 81.5 / 78.8%, fails | none |
+| 3,000 settled poses | 3-10 h | 98.3 / 95.8% | 1.7 / 2.5 |
+| 10,000 settled poses | 11-33 h | 100 / 100% | 3.0 / 4.0 |
+| 30,000 settled poses | 33-100 h | 100 / 100% | 3.1 / 4.1 |
+| random walk, path 1,000, corrected for the arm's lag | 256 settling times | 99.6 / 99.2% | 3.0 / 3.9 |
+| the same with motions along the boundary | 256 settling times | 98.8 / 97.5% | 2.5 / 3.9 |
+
+**Against deciding over the actuation directly** (10,000 poses, one start): that misses the bar under both solvers, on grasps under AL-SVGD (89.4%) and on poses under IPOPT (66.2%). But IPOPT's
+failures are quick: three starts a target would bring it to practically every grasp and 96% of poses. So the case for end-effector space here rests on one start and on matched time.
+
+**To check on the real arm, in this order:**
+
+1. *Does a repeated command land within 3-4 mm (0.4-0.5% of the length), typically, also hours later and coming from elsewhere?* From 10,000 poses on, this is the limit here, not the recording.
+2. *Does it follow a step with one lag, the same everywhere?* Watch a few steps until the arm is still. If so, record while moving; if it creeps or swings, wait at every pose or model the motion.
+3. *How far is the body from an arc between two plates?* Here 4.8 mm at the 99th percentile, which a 6 mm margin covered; the mug leaves the gripper 9.5 mm a side, so there is
+   little room for more. A ring of three markers mid-segment brought it to 0.4 mm.
+4. *Can the whole range of commands be recorded?* Slack cables, for instance, would leave gaps. Neither gaps nor markers out of sight were simulated.
+5. *Are gripper, targets and obstacles known in the motion-capture frame?* Half a degree between two frames is 7 mm at the tip.
 
 ## Setup
 
@@ -161,6 +197,32 @@ may be while 95% still hold, over both tasks and all recordings.
 - **30,000 add nothing on top of margins.** From 10,000 on the arm's repeatability is the limit, not the network.
 - **Margins matter more the less was recorded.** Without them, on recording 0: 58, 76, 89 and 97% of grasps hold with no contact at 1,000, 3,000, 10,000 and 30,000 poses, against 86, 98, 100 and
   100% with them. Poses hardly need them (80, 98, 99.6 and 100% against 79, 99, 100 and 100%).
+
+### Other solver, other start, other flow, by number of recorded poses
+
+Stages LFKMI and LFKMA (plan, E4), 2026-12-29: recording 0 of each size, full margins, 480 cells a row. Share that holds on the arm with no contact, **grasps / poses**. One recording
+each, so a row can fail a count but not confirm it (only the first row was run on all three recordings, above).
+
+| decides over | flow learned from | solver | start | 1,000 | 3,000 | 10,000 | 30,000 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| end-effector pose | the recording | AL-SVGD | shared | 86.2 / 78.8 | **98.3 / 98.8** | **100 / 100** | **100 / 100** |
+| | 25M network samples | AL-SVGD | shared | not run | **99.6 / 99.2** | **100 / 100** | **100 / 100** |
+| | the recording | IPOPT | native | 84.0 / 74.4 | 98.5 / 92.7 | **100 / 98.8** | **99.8 / 99.8** |
+| | 25M network samples | IPOPT | native | not run | **99.0 / 96.5** | **100 / 100** | **100 / 100** |
+| | the recording | IPOPT | shared | 80.6 / 57.5 | 93.8 / 79.6 | 94.8 / 85.4 | 93.5 / 84.8 |
+| | 25M network samples | IPOPT | shared | not run | 87.7 / 80.8 | 92.3 / 82.1 | 92.1 / 82.3 |
+| actuation | | IPOPT | | 84.6 / 52.9 | 93.8 / 64.6 | 96.5 / 66.2 | 95.8 / 64.0 |
+
+Bold: at least 95% on both tasks. Actuation space under AL-SVGD at the other counts is still running (LFKMQ).
+
+- **Under AL-SVGD with margins the large flow gains nothing measurable at 3,000, 10,000 or 30,000 poses**: level on grasps, on poses and when only the mug's position is known (98.1 against
+  98.5% at 3,000; p at least 0.22 by target). At 10,000 poses the recording's flow trained in about ten minutes on one V100, the large one in ten hours on two. Without margins the large
+  flow's grasps touch less often at 3,000 poses (84.4 against 75.8% hold, p = 0.001 by target), no longer at 30,000 (95.8 against 97.1%).
+- **Under IPOPT from the flow's own start the large flow saves recording**: at 3,000 poses 96.5 against 92.7% of poses hold (21 targets better, 4 worse, p = 0.0009), which takes it
+  over the bar one count earlier. From 10,000 on both flows pass. That start is, on grasps, the gripper pose the target was generated from.
+- **From the shared start IPOPT passes with neither flow at any count**, and ten times the recording hardly helps from 3,000 on: what is missing are cells it does not solve on the
+  network (at 30,000 poses every solution it finds holds on the arm, with either flow); 9 to 42 of a row's 480 run out the clock. The large flow is no better there, and worse on grasps
+  at 3,000 (87.7 against 93.8%, p = 0.02 by target).
 
 ### How far off the arm may land
 

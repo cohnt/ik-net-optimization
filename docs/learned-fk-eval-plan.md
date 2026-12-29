@@ -204,6 +204,10 @@ recording, since its forward network and its flow both come from it, and the flo
 **Result at 10,000 poses (08:24): the method works with each of the three recordings.** 480 of 480 grasps and 480 of 480 poses hold with no contact on recordings 1 and 2, as
 on recording 0; the control that knows only the mug's position holds 480 and 479 of 480. The winning recipe is the same, stopped at steps 1,300 and 1,500.
 
+**Result of the side rows on recording 0 (LFKMI collected 08:22, LFKMA 11:10 on Dec 29; table in the feasibility document).** Nobody wrote down an expectation for them. IPOPT passes from the flow's own
+start only, from 10,000 poses on with the recording's flow and from 3,000 on with flow A's recipe; from the shared start with neither at any count. Under AL-SVGD with margins the two flows are level at 3,000
+and 30,000 as at 10,000. All 30 rows have their 480 cells; two of LFKMA's were restarted from scratch (their first halves were from an older commit, which the benchmark refuses to continue).
+
 ## E5. Margins that nobody has to measure (added at 03:56 on Dec 28 after the critic's review of E3, before any of these runs)
 
 Full margins are the network's 99% errors against the simulator's **true** shape. End-plate markers would not show that on a real arm, so the
