@@ -28,6 +28,7 @@ TAUS = np.log(1.0 / SETTLED_WITHIN)                             # lags in one se
 KINDS = ("settled", "walk", "faces", "even")                    # `even`: faces of every dimension get the same share of the boundary's time
 NAME = re.compile(r"(?:recipe_)?(settled|walk|faces|even)_[Ln](\d+)_wd([\d.e-]+)_k(\d+)$")
 LAGGING = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)_[Ln](\d+)_(actuation|corrected_[\d.]+)_k(\d+)$")
+SCAN = re.compile(r"scan_(\w+_[Ln]\d+)_([\d.]+?)(?:_noise([\d.]+))?$")            # one short fit per judged lag
 ERRORS_MM = (0.3, 1.0, 3.0, 6.0)
 
 
@@ -97,6 +98,29 @@ def speed_table(directory):
     return [line for _, line in sorted(rows)]
 
 
+def lowest(points):
+    """Where a curve `[(x, y)]` is lowest: the vertex of the parabola through its lowest point and that point's two neighbours; the point itself at an end."""
+    points = sorted(points)
+    i = min(range(len(points)), key=lambda k: points[k][1])
+    if i in (0, len(points) - 1):
+        return float(points[i][0])
+    x, y = np.array(points[i - 1:i + 2], dtype=float).T
+    a, b, _ = np.polyfit(x - x[1], y, 2)
+    return float(x[1] - b / (2.0 * a))
+
+
+def lag_scan(directory):
+    """The lag as a recording shows it: networks learned from the command corrected with the lag judged at several values, compared by their loss on the blocks held out of that same
+    recording, which a real one has too. One line per recording: the value the losses point to, over the true lag, and the losses around it."""
+    found = {}
+    for path in glob.glob(os.path.join(directory, "scan_*", "bundle.json")):
+        match = SCAN.match(os.path.basename(os.path.dirname(path)))
+        if match:
+            with open(path) as f:
+                found.setdefault((match[1], match[3] or "0"), []).append((float(match[2]), json.load(f)["fit"]["val_loss"]))
+    return [[name, noise, len(points), f"{lowest(points):.4f}", "; ".join(f"{x:g}: {y:.1e}" for x, y in sorted(points))] for (name, noise), points in sorted(found.items())]
+
+
 def markdown(header, lines):
     return "\n".join("| " + " | ".join(str(v) for v in line) + " |" for line in [header, ["---"] * len(header)] + lines)
 
@@ -124,6 +148,10 @@ def main(argv=None):
     if slow:
         print("\n**An arm that lags: accuracy of the network, and settling times to record it**\n")
         print(markdown(["recorded", "poses / path length", "the arm", "learned from", "fingertip, mm: typical", "worst 1%", "single worst", "settling times"], slow))
+    scans = lag_scan(args.fits)
+    if scans:
+        print("\n**The lag, read off the recording: where the loss on its held-out blocks is lowest, over the true lag**\n")
+        print(markdown(["recorded", "marker noise, mm", "values tried", "the lag, over the true one", "judged lag: loss"], scans))
     if not (args.walks and args.settled):
         return
     with np.load(args.settled) as d:

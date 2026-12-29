@@ -132,6 +132,24 @@ def test_settling_times():
     print("PASS recording times: waiting at a pose and trailing in motion, both checked against the lag they come from")
 
 
+def test_the_lag_is_read_off_the_losses():
+    import json
+    import tempfile
+    from scripts.marker_fk import report_motion as r
+    loss = lambda x: 3e-5 + 0.8 * (x - 1.004) ** 2  # noqa: E731
+    assert abs(r.lowest([(x, loss(x)) for x in (0.9, 0.97, 0.99, 1.0, 1.02, 1.1)]) - 1.004) < 1e-9
+    assert r.lowest([(0.9, 1.0), (0.95, 0.5), (1.0, 0.1)]) == 1.0          # lowest at an end: no parabola through it
+    with tempfile.TemporaryDirectory() as d:
+        for x in (0.98, 0.99, 1.0, 1.01, 1.02):
+            for tail, extra in (("", 0.0), ("_noise0.3", 1e-3)):
+                os.makedirs(f"{d}/scan_lag1_faces_L1000_{x:g}{tail}")
+                with open(f"{d}/scan_lag1_faces_L1000_{x:g}{tail}/bundle.json", "w") as f:
+                    json.dump(dict(fit=dict(val_loss=loss(x) + extra)), f)
+        assert [line[:4] for line in r.lag_scan(d)] == [["lag1_faces_L1000", "0", 5, "1.0040"], ["lag1_faces_L1000", "0.3", 5, "1.0040"]], r.lag_scan(d)
+        assert r.read_fits(d) == {} and r.speed_table(d) == []                # a scan's short fits stay out of the tables
+    print("PASS the lag a recording points to: the lowest held-out loss, between the values tried")
+
+
 if __name__ == "__main__":
     _tiers.run({"fast": [test_the_walk_is_uniform_and_stays_in_the_box, test_the_share_along_the_faces, test_faces_of_every_dimension_can_share_evenly, test_samples_are_evenly_spaced, test_the_arm_trails_its_command,
-                         test_whole_stretches_are_held_out, test_the_simulation_keeps_the_order, test_settling_times]})
+                         test_whole_stretches_are_held_out, test_the_simulation_keeps_the_order, test_settling_times, test_the_lag_is_read_off_the_losses]})
