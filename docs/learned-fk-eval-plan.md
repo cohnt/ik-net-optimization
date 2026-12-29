@@ -334,9 +334,11 @@ outcome."* These six recordings are the last experiment of this study.
 | slow | 76.5, 82.1, 74.6 | 67.5, 66.5, 67.1 | 77.1, 75.2, 68.8 |
 
 - **Fresh was expected to pass and does not**: with recording 3 it holds 453 of 480 poses, 456 are needed. It is level with 3,000 settled poses that carry the same errors, which pass as narrowly (460).
-- **Slow fails, below 1,000 noisy settled poses**, not like them. The count given above for it, "about as many separate errors as 1,000 settled poses have", was too kind: with a correlation that falls to 1/e over one unit, independent values
+- **Slow fails, no better than 1,000 noisy settled poses** (clearly worse on poses, on grasps with one recording of three). The count given above for it, "about as many separate errors as 1,000 settled poses have", was too kind: with a correlation that falls to 1/e over one unit, independent values
   are usually counted one per two units, so 500.
 - Tables, comparisons and what it means for a real arm: feasibility document, end of "Recording while the arm moves".
+- The last critic (16:47) read the text against the raw cells: every number right, four sentences too strong (how the slow kind compares on grasps, what "counts" in a recording, which cells the narrow miss consists of, what motion
+  averages out), all corrected.
 
 ## Known limits, stated with the result
 
