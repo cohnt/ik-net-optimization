@@ -231,11 +231,13 @@ is a budget for the arm that evaluates a network: baselines are flat across caps
 
 ## The solver axis (long form: `docs/notes-solver-axis.md`; evidence `docs/closed-axes.md`)
 
-**Three METHOD CLASSES**: `--solver ipopt` (interior point), `snopt` (SQP), `svgd` = AL-SVGD
-(augmented Lagrangian, next section). Thomas: *"we test interior point, augmented lagrangian, and
-SQP."* **A reporting axis, never a choice**; shared across arms within a run. **The Drake solvers'
-axis is CLOSED. Do not re-sweep it.** **NLopt removed 2026-12-29 (Thomas: dropped outright), code at
-tag `archive/nlopt`; do not reintroduce or propose it.**
+**Three METHOD CLASSES** (Thomas: *"we test interior point, augmented lagrangian, and SQP."*): the
+Drake solvers `--solver ipopt` (interior point) and `snopt` (SQP) are **a reporting axis, never a
+choice**, shared across arms within a run; **that axis is CLOSED, do not re-sweep it.** The augmented
+Lagrangian class is `svgd` = AL-SVGD, the proposed solver (next section), with joint space under it
+as ablation B. **NLopt removed 2026-12-29** (Thomas: dropped outright; AL-SVGD and ablation B cover
+the AL class): code at tag `archive/nlopt`, final numbers in `docs/closed-axes.md`; **do not
+reintroduce or propose it.**
 
 - **Each solver at its own defaults**; never transplant one solver's option values onto another.
   IPOPT's `tol`/`constr_viol_tol`/`dual_inf_tol`/`compl_inf_tol` are now plumbed. Per-solver tuning is
