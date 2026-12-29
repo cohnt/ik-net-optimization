@@ -92,7 +92,8 @@ def recording(row):
     limited = LIMITED.match(source)
     if limited:
         how, value, path = limited.groups()
-        kind = (f"settled, {value} settling times each" if how == "wait" else f"{WALKS[path].split(',')[0]}, trailing by {value}") + f", from {learned_from(args['input'])}"
+        learned = learned_from(args["input"]).split(" (")[0]       # a lag read off a recording is that recording's own: three recordings, three values, one kind
+        kind = (f"settled, {value} settling times each" if how == "wait" else f"{WALKS[path].split(',')[0]}, trailing by {value}") + f", from {learned}"
     return kind, args["n"] // (PER_UNIT if by_length(kind) else 1), args.get("subset", 0)
 
 
