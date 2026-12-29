@@ -13,10 +13,11 @@
 # (the recordings; FLOW_SOURCE=recording only), LIK_HARDWARE_LINE. From the submitter:
 #   FLOW_BUNDLE  a name under models/marker_fk        FLOW_SOURCE  network | recording
 #   FLOW_RUN     names the run                        FLOW_BATCH   samples per step
-#   FLOW_ROWS    training rows (network)              FLOW_STEP    the step to export at the end; empty: no export
+#   FLOW_ROWS    training rows (network)              FLOW_STEP    the step to export at the end; empty: no export; `best`: a
+#                small recording overfits, so the checkpoint with the best held-out loss, as stepbest, and the others are deleted
 #   FLOW_ARGS    more train_ddp arguments, separated by commas
 flow_one_gpu() {
-    local bundle="$REPO/models/marker_fk/$FLOW_BUNDLE" draw robot rc out args
+    local bundle="$REPO/models/marker_fk/$FLOW_BUNDLE" draw robot rc out args step
     if [ -f "$RUN_DIR/DONE" ]; then echo "$FLOW_RUN is already trained: $(cat "$RUN_DIR/DONE")"; return 0; fi
     case "$FLOW_SOURCE" in
         network)   draw=(--training-set-size "${FLOW_ROWS:-25000000}") ;;
@@ -51,8 +52,16 @@ flow_one_gpu() {
     if [ -n "${FLOW_STEP:-}" ]; then
         out="$RUN_DIR/export/${robot}__${FLOW_RUN##*_}__step${FLOW_STEP}"
         mkdir -p "$RUN_DIR/export"
-        "${PY[@]}" -u scripts/training/export_ckpt_to_pkl.py "$RUN_DIR/checkpoints/ikflow-checkpoint-step=${FLOW_STEP}.ckpt" \
+        step="$FLOW_STEP"
+        if [ "$FLOW_STEP" = best ]; then
+            "${PY[@]}" -u scripts/marker_fk/pick_flow_checkpoint.py "$RUN_DIR" --bundle "$bundle" > "$RUN_DIR/pick.txt" 2>&1
+            step=$(sed -n 's/^best: step \([0-9]*\),.*/\1/p' "$RUN_DIR/pick.txt")
+            [ -n "$step" ] || { echo "no best checkpoint: $(tail -n 3 "$RUN_DIR/pick.txt")" >&2; return 5; }
+            grep '^best:' "$RUN_DIR/pick.txt"
+        fi
+        "${PY[@]}" -u scripts/training/export_ckpt_to_pkl.py "$RUN_DIR/checkpoints/ikflow-checkpoint-step=${step}.ckpt" \
             "$out.pkl" --robot_name="$robot" && "${PY[@]}" -u scripts/training/convert_pkl_to_npz.py "$out.pkl" || return 5
+        [ "$FLOW_STEP" != best ] || find "$RUN_DIR/checkpoints" -name '*.ckpt' ! -name "ikflow-checkpoint-step=$step.ckpt" -delete
         ls -la "$RUN_DIR/export"
     fi
     echo "OK $(date -Is)" > "$RUN_DIR/DONE"

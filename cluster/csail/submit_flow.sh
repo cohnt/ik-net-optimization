@@ -8,7 +8,7 @@
 #   GPU=rtx6000ada FLOW_BUNDLE=chain10000 FLOW_RUN=chain10000_n6 FLOW_STEP=620000 \
 #       FLOW_ARGS=--max_steps=620000,--nb_nodes=6 bash cluster/csail/submit_flow.sh
 #
-# cluster/flow_one_gpu.sh lists the FLOW_* variables. The HEAD commit must be staged (stage.sh), with the bundle's weights.
+# cluster/flow_one_gpu.sh lists the FLOW_* variables; FLOW_DATA is a directory of recordings within the staged root (results/marker_fk/walks). The HEAD commit must be staged (stage.sh), with the bundle's weights.
 # The plan it submits: account csail, partition csail-shared-<gpu>, QoS shared-if-available, 1 GPU, 8 CPUs, 48G, 1 day,
 # --requeue (preemptible: it resumes from its last checkpoint). Refuses a second job on one FLOW_RUN.
 set -uo pipefail
@@ -31,7 +31,7 @@ LIVE=$(grep -E " lik_flow_${FLOW_RUN}_[0-9]{6}\$" <<< "$QUEUE" | cut -d' ' -f1 |
 [ -z "$LIVE" ] || { echo "REFUSING: job ${LIVE}already trains $FLOW_RUN; two would race its checkpoints" >&2; exit 4; }
 ENVS="LIK_ROOT=$ROOT LIK_CS_ROOT=$CS_ROOT EXPECT_MANIFEST_SHA=$EXPECT_MANIFEST_SHA EXPECT_GPU=$EXPECT_GPU"
 FLOW_SOURCE="${FLOW_SOURCE:-network}"; FLOW_BATCH="${FLOW_BATCH:-2048}"
-for V in FLOW_BUNDLE FLOW_SOURCE FLOW_RUN FLOW_BATCH FLOW_ROWS FLOW_STEP FLOW_ARGS; do [ -z "${!V:-}" ] || ENVS="$ENVS $V=${!V}"; done
+for V in FLOW_BUNDLE FLOW_SOURCE FLOW_RUN FLOW_BATCH FLOW_ROWS FLOW_STEP FLOW_DATA FLOW_ARGS; do [ -z "${!V:-}" ] || ENVS="$ENVS $V=${!V}"; done
 NAME="lik_flow_${FLOW_RUN}_$(date +%H%M%S)"
 OPTS="$GPU_OPTS --gpus=1 --cpus-per-task=${CPUS:-8} --mem=${MEM:-48G} --time=${WALL:-1-00:00:00}"
 echo "PLAN: $NAME | $OPTS | $FLOW_BUNDLE from $FLOW_SOURCE, batch $FLOW_BATCH, ${FLOW_ARGS:-no extra arguments}"

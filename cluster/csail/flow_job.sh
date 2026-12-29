@@ -11,7 +11,8 @@ HERE="${LIK_ROOT:?LIK_ROOT unset}/repo/cluster/csail"
 lik_need FLOW_BUNDLE FLOW_SOURCE FLOW_RUN FLOW_BATCH
 lik_light_start
 PY=("$LIGHT_PY")
-RUN_DIR="$LIK_CS_ROOT/train/$FLOW_RUN"; DATA_DIR="$LIK_CS_ROOT/marker_fk_data"
+RUN_DIR="$LIK_CS_ROOT/train/$FLOW_RUN"
+DATA_DIR="${FLOW_DATA:+$LIK_ROOT/$FLOW_DATA}"; DATA_DIR="${DATA_DIR:-$LIK_CS_ROOT/marker_fk_data}"     # FLOW_DATA: in this staged root
 . "$REPO/cluster/flow_one_gpu.sh" || exit 2
 flow_one_gpu; RC=$?
 [ $RC -ne 3 ] || lik_gpu_fault "torch cannot use the GPU"

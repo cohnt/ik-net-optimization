@@ -465,7 +465,7 @@ def light_stand_ins(fx):
         shutil.copy(f"{REPO}/cluster/{f}", f"{fx.R}/cluster/{f}")
     os.makedirs(fx.S + "/uvdir/uv-x86")
     for path, body in ((fx.S + "/uvdir/uv-x86/uv", '#!/bin/bash\necho "uv $*" >> %s/uv.log\n[ "$1" != venv ] || { d="${@: -1}"; mkdir -p "$d/bin"; cp %s/flow_py "$d/bin/python"; }\n' % (fx.S, fx.S)),
-                       (fx.S + "/flow_py", '#!/bin/bash\n[ "$1" != - ] || { cat > /dev/null; exit 0; }\necho "py $*" >> %s/flow_py.log\ncase "$*" in *RegisterBundle*) echo "noise on import"; echo robot_n1 ;; esac\n' % fx.S),
+                       (fx.S + "/flow_py", '#!/bin/bash\n[ "$1" != - ] || { cat > /dev/null; exit 0; }\necho "py $*" >> %s/flow_py.log\ncase "$*" in *RegisterBundle*) echo "noise on import"; echo robot_n1 ;; *pick_flow_checkpoint*) echo "best: step 4, held-out NLL -1.5" ;; esac\n' % fx.S),
                        (fx.bin + "/curl", '#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done\n[ -f %s/bad_uv ] && echo tampered > "$out" || cp %s/uv.tar.gz "$out"\n' % (fx.S, fx.S))):
         open(path, "w").write(body)
         os.chmod(path, 0o755)
@@ -522,6 +522,14 @@ def t_flow():
                           (f"convert_pkl_to_npz.py {run_dir}/export/robot_n1__n6__step9.pkl", "exports the asked step as npz")):
             check(want in py, "flow job: " + why, py)
         check(not os.listdir(fx.S + "/tmp") or not any(d.startswith("lik_900") for d in os.listdir(fx.S + "/tmp")), "flow job: its environment is gone from the node")
+        fx.clear("flow_py.log")
+        os.makedirs(fx.CSR + "/train/b3_n6/checkpoints")
+        for step in (2, 4, 9):
+            open(f"{fx.CSR}/train/b3_n6/checkpoints/ikflow-checkpoint-step={step}.ckpt", "w").close()
+        r = fx.run(f"bash {spool(fx, 'flow_job.sh')}", cwd=root, **dict(env, FLOW_RUN="b3_n6", FLOW_STEP="best", FLOW_SOURCE="recording", FLOW_DATA="results/marker_fk/walks"))
+        py = "\n".join(fx.log("flow_py.log"))
+        check(r[0] == 0 and f"--source recording --data {root}/results/marker_fk/walks" in py and f"ikflow-checkpoint-step=4.ckpt {fx.CSR}/train/b3_n6/export/robot_n1__n6__stepbest.pkl" in py
+              and os.listdir(fx.CSR + "/train/b3_n6/checkpoints") == ["ikflow-checkpoint-step=4.ckpt"], "flow job: a recording's best checkpoint is exported as stepbest, and only that one stays", r[1] + py)
         expect("flow job: a GPU of another kind stops it", fx.run(f"bash {spool(fx, 'flow_job.sh')}", cwd=root, **dict(env, EXPECT_GPU="A100", FLOW_RUN="b2_n6")), 1,
                "not A100")
     finally:
