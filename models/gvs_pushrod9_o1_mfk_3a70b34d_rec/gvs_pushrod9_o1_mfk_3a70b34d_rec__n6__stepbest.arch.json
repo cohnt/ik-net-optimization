@@ -1,0 +1,24 @@
+{
+  "bundle_sha": "3a70b34df1855a11e5f61cf9f80b381374b95cd7011122dec7d6868318642dc2",
+  "coeff_fn_config": 3,
+  "coeff_fn_internal_size": 1024,
+  "coupling_layer": "glow",
+  "dim_latent_space": 9,
+  "init_scale": 0.04473500291638653,
+  "lambd_predict": 1.0,
+  "nb_nodes": 6,
+  "permute_random_enabled": true,
+  "provenance": {
+    "global_step": 400,
+    "source_checkpoint": "/home/gridsan/tcohn/learned-ik-lfk/results/train/gvs_pushrod9_o1_mfk_3a70b34d_rec_fine/checkpoints/ikflow-checkpoint-step=400.ckpt",
+    "staged_learned_ik_commit": "12a367608bff220ef0f1261b5b27a92c14836b70"
+  },
+  "rnvp_clamp": 2.5,
+  "robot_name": "gvs_pushrod9_o1_mfk_3a70b34d_rec",
+  "run_description": null,
+  "sigmoid_on_output": false,
+  "softflow_enabled": true,
+  "softflow_noise_scale": 0.001,
+  "y_noise_scale": 1e-07,
+  "zeros_noise_scale": 0.001
+}
