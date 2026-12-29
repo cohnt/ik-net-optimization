@@ -270,6 +270,10 @@ jump and corrected the same way (they profit from a known lag too); 1,000 settle
 given the exact lag to the walk only and had overlooked that the recording itself shows the lag; and the reason given for the plain walk's lead at 300 (the faces lie where solutions do not) does not hold near the
 limits. Hence the fifth list of fits: full ones near the true lag for both ways of recording, and a scan of the judged lag by validation loss alone, without noise and with 0.3 mm of it.
 
+**Quick recordings, the whole chain (23:40).** The scan put the lag at 0.9974 (boundary walk) and 1.0005 (settled poses read early) of the true one; with those, one recording each went through flow, solves and arm (stage LFKRT). The
+fast boundary walk of 256 settling times passes on both tasks, the one of 770 holds every cell, settled poses read after 0.25 settling times miss on poses. Three recordings make a verdict: two more of the 256, each with the lag
+read off itself, and the plain walk at the same speed, since Tommy asked about both.
+
 **Result at path 3,000 (16:02): both options pass with each of the three recordings, and nothing separates them.** All 18 rows (grasp, pose, the control) hold 480 of 480 on the arm with no contact, and
 95% still hold up to a typical landing error of 4.2-4.5 mm (independent errors) and 3.2-3.5 mm (common ones), as with the best networks of E4. Path 1,000, 300 and the settled baseline at 1,000 go
 before 10,000 now.
