@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-28 21:45
+## State, 2026-12-29 00:06
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -59,16 +59,21 @@ minutes on `sitzmann-a100-1`'s own disk (`CSAIL_RUNBOOK.md`). **Those A100s do n
 shared partitions (told him at 17:16). Staging clone `results/_stage/lfkcs3` (root `6d659b9334d4`, all 27 flows shipped), fits `lfkcsfit`, `lfkcsfit2`. Watch: `results/_watch/csail_stages.sh <root> [stages
 reported]`; rows to the arm check: `results/_watch/csail_to_check.sh <root> <STAGE>...` (collects here, copies the summaries to SuperCloud's `lfkw`, submits the check). Never one stage on two clusters.
 
+**Quiet laptop overnight** (Tommy, relayed 23:50 on Dec 28): at most one light process here, no local analysis, until he lifts it in the morning. Cluster work is unaffected.
+
 | job | tree | what |
 | --- | --- | --- |
-| done | lfk, lfkw, CSAIL | on the arm: LFKW3 and LFKW10 (all rows 480 of 480), LFKX10 (same), LFKW1 11 of 18 rows (one cell lost), LFKW03 17 of 18; tables in the feasibility document |
-| 6664909; check 6664921 | lfkw | the last row of LFKW03 (`walk300` pose, 441 of 480 cells done; it ran into its 90 minutes) |
-| 6664911, 14, 15, 17; check 6664920 | lfkw | the last seven rows of LFKW1 (`faces1k_r2` pose and the six that know only the mug's position), SuperCloud estimates 06:20-07:00 |
-| CSAIL 3788935, 3788937 | root 6d659b9334d4 | LFKX1 and LFKX3, settled 1,000 and 3,000, on RTX 3090s; `csail_to_check.sh 6d659b9334d4 LFKX1 LFKX3` when complete |
-| CSAIL 3790179 | root 2b209192db41 | **LFKRT, the quick recordings with the lag read off them** (`early1k` 1,500 settling times, `read1k` 256, `read3k` 770, `half1k` 500, `quarter1k` 250; 15 rows) on L40S; then
-`csail_to_check.sh 2b209192db41 LFKRT` (checks in tree `lfkg`, which has the networks). Steps to redo any part: `results/_watch/chain_rt.sh` |
+| done | all | on the arm: LFKW3, LFKW10, LFKX1, LFKX3, LFKX10, LFKRT complete; LFKW1 11 of 18 rows, LFKW03 17 of 18. All tables are in the feasibility document |
+| 6664909, then check 6664921 | lfkw | the last row of LFKW03 (`walk300` pose, 441 of 480 cells done) |
+| 6664911, 14, 15, 17, then check 6664920 | lfkw | the last seven rows of LFKW1 (`faces1k_r2` pose and the six that know only the mug's position); SuperCloud expected 02:40. In the morning: `collect.sh lfkw LFKW1 LFKW03`, `summary_tables.py --by-recording`, both documents |
+| CSAIL, list `marker_fk_fits_motion_lag7.txt` (background `fits_anywhere.sh`, log in the session's tasks) | clone `lfkcsfit` | 37 fits: the lag read off recordings 1 and 2 of the fast boundary walk and 0 to 2 of the fast plain walk, and the plain walk's networks at the exact lag |
 | 6659222, 6659223 held; check 6659224 | lfkh | LFKMI: end-effector IPOPT at the other counts. Release when E6 is through (`scontrol release`) |
 | stopped, to be resubmitted after E6 | lfkc, lfkf | LFKMQ (actuation AL-SVGD at other counts: the 30,000-pose grasp row is done, the 3,000-pose one has 448 of 480 cells) and LFKMA (the large flows: 2 of 18 rows done). Their unfinished claims are renamed `*.claim.cancelled-*`, finished cells are kept and resumed |
+
+**Next for the quick recordings** (a verdict takes three; the fast boundary walk of 256 settling times passed with one, `read1k`): (1) `report_motion.py --fits results/marker_fk/fits_motion` prints the lag each recording points to; (2) on
+SuperCloud's CPU nodes, tree `lfkg`, `marker_fk_walk_job.sh` with `NAME=lag1_faces_readb LENGTH=3300 BOUNDARY=0.5 LAG=1 JUDGED=<the two>` and `NAME=lag1_walk_read BOUNDARY=0 JUDGED=<the three>`; (3) full fits, `--subset 1`, `2` (and `0`
+for the plain walk), each at its own value, as in list `lag6`, with `fits_anywhere.sh`; (4) `chain_rt.sh` with those names in place of `NAMES` (adopt, flows l40s, fetch, commit the sidecars, stage, solve l40s) and a new stage name;
+(5) `csail_to_check.sh`, tables, documents. The plain walk only if its networks at the exact lag are any good.
 
 Helpers added tonight (`results/_watch/`): `check.sh <tree> <STAGE> [deps]` (arm check), `csail_to_check.sh`, `csail_stages.sh`, `fits_anywhere.sh <list> <recordings>` (fits on the first free CSAIL card), `chain_rt.sh`.
 **Tests**: the full fast suite ran on 7dc127d (job 6665367): 58 of 60 files; `test_csail_scripts.py` picked up the node's own Slurm variables (fixed, a2fe2b1), `test_svgd_solver.py` as on main. Run it again before a merge.
