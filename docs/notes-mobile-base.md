@@ -481,94 +481,61 @@ substituted via `report_mobile.py --override`) and `docs/mobile-base-full-tables
 * No decisions taken here (results-matrix rule, Tommy 2026-12-03); these are the paired-start
   mobile rows he asked for "at some point" (2026-12-09).
 
-## Why learned + AL-SVGD collapses on the soft PCS arm (stage SOFTDIAG, 2026-12-29)
+## Why learned + AL-SVGD collapses on the soft PCS arm (stages SOFTDIAG and GUARDQ, 2026-12-29)
 
-Diagnosis only (Tommy, 2026-12-27: these rows stay out of the paper). Nothing under `src/`, the pin or
-any default changed. Data: SuperCloud job 6667593 (one xeon-p8 node, 6 min, 46 of 46 items passed,
-staged 95c6798), in `results/softdiag/20261228-235825`; and the causal test, Engaging job 35079862 (one
-L40S, 18 min, staged f447358), in `mb_SOFTDIAG_soft12_*`. The numbers below are printed by
-`python scripts/svgd/report_softdiag.py --data results/softdiag/20261228-235825`, and the Drake
-comparison by the job's own `parity.log` and `test_mobile_svgd.log`.
-
-**Verdict.** The collapse is runaway particles wrecking the rest of the swarm through the kernel. Bases
-far from the target make the chart output strains of ~1e8, and the solver's protection against such
-particles cannot see them on this arm. Leaving them out of the kernel solves 24 of 24 cells that the pin
-solves 0 of.
+**Verdict.** A gap in the solver's runaway protection, triggered by base draws far from the target. Closing
+it (`svgd_isolate_q_max=1000`, off by default) takes P from 786 to 2352 of 2353 cells measured on the
+mobile base and loses none. Adopting it is Tommy's decision.
 
 | hypothesis | verdict |
 | --- | --- |
 | each step is too slow for the clock | **refuted**: failing cells take 12-13 ms per inner step (fixed base 17-21) and run ~1,300 outer checks (fixed base 6) with no feasible particle |
-| the chart is conditioned off its workspace | **the trigger**, through the swarm's draws and not the cell's own start: from the paired start all 480 uniform pose cells begin inside the workspace (0.84 m at most) and 0 solve |
-| a bug on the soft + mobile path | **no error in the math**: rows and gradients match Drake to 2e-13 or better, also at bases 0.95-1.40 m out. The gap is in the runaway protection, below |
+| the chart is conditioned off its workspace | **the trigger**, through the swarm's draws and not the cell's own start: from the paired start all 480 uniform pose cells begin inside the workspace (0.84 m at most) and 0 solved |
+| a bug on the soft + mobile path | **no error in the math**: rows and gradients match Drake to 2e-13, also at bases 0.95-1.40 m out |
 
-**The mechanism, step by step.**
-1. **The draws.** On uniform rows 82% of the native particles are runaways (|strain| > 10; median 2e8).
-   Below 0.8 m of conditioning reach none are; past 1.2 m, 95-100% are. On facing rows 7-9% are.
-2. **The guard does not see them.** The FCL guard marks a row non-finite when a PLANT position passes
-   1e3, which also takes the particle out of the kernel average. This arm's plant vector is its
-   sub-links' poses, not its strain, and a runaway's reads 33-480 (p10-p90). At the draw the guard stops
-   0% of the soft arm's runaways, and the kernel counts all of them. On the screw arm it stops 43%.
-3. **They destroy the others in one step.** In-range particles lost in the pin's first step, by how many
-   particles in the same draw are past 1e3:
+**The mechanism.**
+1. 82% of the particles drawn on uniform rows are runaways (|strain| > 10; median 2e8), 7-9% on facing rows.
+   Below 0.8 m of conditioning reach almost none are; past 1.2 m, 95-100% are.
+2. The FCL guard marks a row non-finite when a PLANT position passes 1e3, which also takes the particle out
+   of the kernel. On a rigid arm the plant vector is the joint vector. On this arm it is sub-link poses, and a
+   runaway's reads 33-480: at the draw the guard stops 0% of them.
+3. Left in the kernel, one runaway past 1e3 costs the swarm a median 61% of its in-range particles in ONE
+   step, 2-3 cost 97%, and 4 or more all of them. Every check then redraws the whole swarm.
+4. Facing failures are the same event: solves per target follow its share of runaway draws (Spearman -0.84
+   on pose, -0.75 on grasp).
 
-   | past 1e3 | swarms | median lost | mean lost |
-   | --- | --- | --- | --- |
-   | 0 | 136 | 0% | 0.3% |
-   | 1 | 53 | 61% | 56% |
-   | 2-3 | 23 | 97% | 92% |
-   | 4-7 | 23 | 100% | 97% |
-   | 8 or more | 305 | 100% | ~100% |
+**The guard on the strain** (`svgd_isolate_q_max`): a particle whose configuration passes 1e3 counts as
+non-finite until the next check redraws it. One rule for every robot. On a rigid arm it repeats what the
+FCL guard already does (`tests/test_mobile_svgd.py::test_isolate_q_max`). Measured on V100s, one solve per GPU, 180 s, as FULLB was;
+160 cells per row (20 targets x 8 guesses), every arm counted on the same cells:
 
-4. **It is the kernel.** From the same swarm, an in-range particle's median first step is 8e8 to 3e9 on
-   uniform cells (normalised units). With the runaways left out it is 0.04-0.19. Over 10 steps the pin
-   keeps none of the 8-19 in-range particles of a uniform cell. Isolating runaways and switching the
-   kernel off each keep most of them, and the two agree.
+| native start | P before | **P with the guard** | A learned + IPOPT | J joint space + IPOPT | B joint space + AL-SVGD | mean wall s: P / A / J / B |
+| --- | --- | --- | --- | --- | --- | --- |
+| pose uniform, none | 0 | **160** | 69 | 126 | 160 | 1.9 / 101 / 2.3 / 18 |
+| pose uniform, obst64 | 0 | **160** | 77 | 135 | 160 | 3.7 / 100 / 9.0 / 33 |
+| pose uniform, r120 | 0 | **160** | 55 | 125 | 160 | 2.3 / 120 / 12 / 25 |
+| pose facing, none | 96 | **160** | 150 | 135 | 160 | 3.3 / 14 / 2.8 / 9.6 |
+| pose facing, obst64 | 89 | **160** | 148 | 137 | 160 | 6.1 / 17 / 5.9 / 17 |
+| pose facing, r120 | 143 | **160** | 155 | 127 | 160 | 2.7 / 9.2 / 11 / 8.6 |
+| grasp uniform, none | 0 | **160** | 103 | 152 | 144 | 2.1 / 75 / 12 / 117 |
+| grasp uniform, obst64 | 0 | **160** | 90 | 152 | 19 | 4.2 / 92 / 27 / 158 |
+| grasp uniform, r120 | 0 | **160** | 73 | 136 | 85 | 2.4 / 105 / 50 / 124 |
+| grasp facing, none | 142 | **160** | 154 | 157 | 157 | 7.6 / 11 / 8.8 / 89 |
+| grasp facing, r120 | 152 | **159** | 154 | 146 | 115 | 6.0 / 13 / 29 / 120 |
 
-So every check finds the whole swarm gone and redraws it. Uniform redraws are again 82% runaways.
+- Grasp facing obst64 was cut short at 112 cells: 98 before, 112 with the guard.
+- **Paired start**, four rows, all solved: pose uniform none 160/160 (0 before), obst64 82/82 (0) and r120
+  152/152 (0); pose facing none 87/87 (66). The last three were cut short.
+- **Not run:** the other 8 paired rows (all 6 grasp rows, pose facing obst64 and r120), and the other 40
+  targets of every row. The paired swarm differs from the native one only in particle 0.
+- By scripts/report_mobile.py's rule P loses no comparison: against J it wins 10 of 11 rows and ties one,
+  against A 9 and 2, against B 4 and 7.
+- **Cost:** a solution still costs 8-14x joint space + IPOPT's. That premium was there before the guard (9-17x on the
+  facing rows), and on cells both solve the guard's median cost is 0.86-0.99 of the old P's.
+- **Fixed base** (160 cells each of pose and grasp): 160/160 with and without, cost ratio 1.00, 6 checks.
+- **Joint space + AL-SVGD** never redraws a particle on these rows, so the guard cannot change column B.
+- The one failure (grasp facing r120, target 3 guess 7) has no feasible particle after 483 checks, with few
+  redraws: not this mechanism.
 
-**The causal test.** Pose uniform without obstacles, native start, FULLB's own command on 24 of its cells
-(targets 0, 20 and 40, 8 guesses each), one change per arm, patched at run time:
-
-| arm | solved | stops | outer checks, converged cells |
-| --- | --- | --- | --- |
-| the pin (FULLB, 180 s) | 0/24 | 24 at the clock, ~1,300 checks each | - |
-| runaways past 1e3 in strain left out of the kernel (60 s) | **24/24** | 24 converged | 6-24, median 9 |
-| no kernel (60 s) | **24/24** | 14 converged, 10 at the clock | 11-518, median 232 |
-
-- Every solution passes the Drake re-check (largest violation 8e-5). Grid, scene and starts equal FULLB's.
-- Both arms have a feasible particle by check 1-5 (median 3). The draws are untouched and still mostly
-  runaways, so off-workspace draws alone do not defeat the solver: a few good particles are enough if
-  they survive.
-- 6-24 checks is what the guarded rigid arms take (~10).
-- The cells are not picked for being easy: on the facing row target 0 solves 1 of 8.
-- The pin was not re-run on the L40S. Its cells had ~1,300 checks on the V100 against the 6-24 needed, so
-  neither the clock nor the machine explains the difference. Seconds are not compared.
-
-**The facing failures are the same event.** They are bimodal by target because a target's geometry sets
-its share of runaway draws (Spearman with solves out of 8: pose -0.84, grasp -0.75; start reach alone
-gave about -0.1). A cell can start only from a swarm with no runaway in it, probability
-(1 - share)^64 per redraw. Over the ~1,300 redraws of a failing cell, on pose:
-- targets expecting fewer than 0.1 such swarms solve 0 of 136 cells;
-- targets expecting more than 10 solve 257 of 272.
-
-On grasp the low group still solves 50 of 128. That row ran on guarded code, and after one step the
-guard does stop 68% of the runaways there.
-
-**Why the rigid arms recovered and this one did not.** Before the guard they collapsed the same way
-(1.00 redraws per particle per check, ~1,300-1,900 checks on Panda, iiwa and cusp7). There the plant
-vector is the joint vector, so the guard also acts as the missing isolation. That was a side effect:
-its purpose is to stop a segfault.
-
-**Variant C** (redraw runaways between steps) only half helps because its redraws enter the next step
-unchecked and are again mostly runaways. Its uniform "solves" are 1 feasible particle at the moment the
-clock stops; 1 to 4 per row converge.
-
-**Not shown.**
-- **Other rows.** The causal test is 24 cells of one row. Grasp, the obstacle scenes and the facing rows
-  were not run with isolation; for facing the evidence is the correlation above.
-- **Success rate over a full row** with isolation: 3 targets of 60 were run.
-- A swarm drawn wholly inside the workspace still collapsed by its second check in both cells tried
-  (`chk_inside`). A particle that escapes later does the same damage, so draw location alone would not
-  be a fix.
-
-Any change to the solver is Tommy's decision; none is proposed here.
+Per-cell outcomes: `docs/data/soft-pcs-mobile-guard-cells.csv`. Dropping the kernel altogether also solves
+(24/24), but needs a median of 232 checks where the guard needs 9. The diagnostic scripts are in git history (3b9ce80).
