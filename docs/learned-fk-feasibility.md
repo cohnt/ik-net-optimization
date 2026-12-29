@@ -250,7 +250,8 @@ loss falls tenfold and more towards the right value and rises again beyond it:
 
 | recorded | settling times | lag it points to, over the true one | the same with 0.3 mm marker noise |
 | --- | --- | --- | --- |
-| walk and faces, 1,000, trailing by 430 mm | 256 | 0.997 | 0.998 |
+| walk and faces, 1,000, trailing by 430 mm, three recordings | 256 | 0.997, 0.999, 0.993 | 0.998 (the first) |
+| walk, 1,000, trailing by 430 mm, three recordings | 256 | 1.001, 1.000, 1.000 | |
 | 1,000 settled poses, 0.25 T each | 250 | 1.0005 | 1.0005 |
 
 *What the networks are worth*, fingertip error, typical / worst 1%, mm, over the whole box and at the good solutions (grasps, `error_at_solutions.py`); one recording each:
