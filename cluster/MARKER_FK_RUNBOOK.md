@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-29 12:20
+## State, 2026-12-29 12:01
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -72,7 +72,7 @@ The quiet-laptop request of the night is lifted (relayed by the orchestrator at 
 independent recount of 162 rows, no difference (`critic/recount_all.py <globs>`, then `critic/doc_check.py` looks the document's table lines up). Run both on LFKMQ when it is in.
 **Untried, asked Tommy at 11:20 and again since, not started: a walk recorded with noise and scatter.** It waits for his own answer; the idle nodes are lent out meanwhile.
 
-**Ready to merge, once LFKMQ is in and Tommy says so** (12:20): main 3b9ce80 is merged into this branch, which merges back without conflict. Read for changed defaults: none. In the shared code everything new is behind
+**Ready to merge, once LFKMQ is in and Tommy says so** (12:01): main 3b9ce80 is merged into this branch, which merges back without conflict. Read for changed defaults: none. In the shared code everything new is behind
 `grasp_anchor` (default `generating_pose`) or `RECORDS_CONFIG` (only this study's programs), and no existing random draw moves. Changed for everyone: CSAIL's shared GPU jobs go under `-A csail`, and robots
 register this study's networks if their weights are present. Fast suite on c78ac5d; since then only `marker_fk/register.py` (its test file passes) and docs. The branch adds 3.4 MB, 821 generated scene files among it.
 
