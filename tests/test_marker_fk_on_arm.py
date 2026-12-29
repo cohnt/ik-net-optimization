@@ -523,10 +523,23 @@ def test_table_by_recording():
                                ## Three recordings of one kind, each with the lag it gave itself, are three of one kind.
                                *((dict(data="/a/walks/lag1_walk_read", n=20000, subset=k, input=f"corrected_{judged}", force_error=0.0),
                                   ("walk, trailing by 1, from the command, lag read off the recording", 1000, k)) for k, judged in enumerate(("1.0011", "0.9996", "0.9927"))),
+                               ## Recorded with noise and scatter it is another kind, and which scatter makes one more.
+                               *((dict(data=f"/a/walks/lag1_walk_{scatter}_read", n=20000, input="corrected_1.0011", force_error=0.5, marker_noise_mm=0.3),
+                                  (f"walk, trailing by 1, from the command, lag read off the recording, with noise and {what}", 1000, 0))
+                                 for scatter, what in (("fresh", "a new error at every sample"), ("slow", "an error that changes along the path"))),
                                (dict(data="/a/results/marker_fk/data", n=3000, subset=1, force_error=0.5, marker_noise_mm=0.3), ("settled", 3000, 1))):
             with open(os.path.join(scratch, "bundle.json"), "w") as f:
                 json.dump(dict(sha256="0" * 64, fit=dict(args=args)), f)
             assert walked() == expected, (walked(), expected)
+        for args in (dict(data="/a/walks/lag1_walk_read", force_error=0.5, marker_noise_mm=0.3), dict(data="/a/walks/lag1_walk_fresh_read", force_error=0.0, marker_noise_mm=0.3)):
+            with open(os.path.join(scratch, "bundle.json"), "w") as f:
+                json.dump(dict(sha256="0" * 64, fit=dict(args=dict(args, n=20000, input="corrected_1.0011"))), f)
+            try:
+                walked()
+            except SystemExit as error:
+                assert "do not belong together" in str(error), error
+            else:
+                raise AssertionError("a noisy fit passed for an exact one, or the other way round")
         third = [write("grasp_3", "chain10k_r2", grasp()), write("pose_3", "chain10k_r2", pose())]
         assert verdict(printed(runs[:2] + third, "--by-recording")) == ["2 of 2 recordings; 3 are needed for a verdict."]
         assert verdict(printed(runs[:3] + third, "--by-recording")) == ["2 of 2 recordings; 3 are needed for a verdict."]

@@ -72,6 +72,17 @@ def Hurry(u, wait):
     return x
 
 
+def Scatter(count, num_inputs, step, length, rng):
+    """`[count, num_inputs]`: random errors of size 1 on each input, at samples `step` of path length apart. `length` 0: a new one at every sample. Otherwise it
+    changes along the path, its correlation falling to 1/e over `length` (an Ornstein-Uhlenbeck process, exact at the samples, as large at the start as anywhere)."""
+    e = rng.standard_normal((count, num_inputs))
+    if length:
+        keep = np.exp(-step / length)
+        for i in range(1, count):
+            e[i] = keep * e[i - 1] + np.sqrt(1.0 - keep ** 2) * e[i]
+    return e
+
+
 def Samples(corners, step):
     """The path sampled every `step` of its length, `[N, num_inputs]`: a recording at constant speed."""
     lengths = np.linalg.norm(np.diff(corners, axis=0), axis=1)

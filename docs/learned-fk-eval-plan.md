@@ -299,6 +299,28 @@ for every count; it wrote "passes" for single recordings; it said either way of 
 **Independent recount (11:40 on Dec 29)**: all 162 rows of E6, the quick recordings, LFKMI and LFKMA from their raw cells, with separate code: solved, holding with no contact and with 5 mm allowed, clock stops, median
 seconds and both allowed landing errors agree with the report code in every row, and the document's table lines with the recount. The same code with a rule made wrong on purpose reported every row it was given.
 
+## E7. The quick walk recorded with noise and scatter (Tommy: "Yes", Dec 29; written at 12:21, before any of these runs)
+
+**Why.** E6 took the data as accurate. The 256 settling times of a quick walk rest on that, and it matters: 1,000 settled poses hold in at least 99.8% of all cells when recorded exactly, in 79 to 88% with
+marker noise and an arm that scatters. The question to Tommy was whether to run the random walk "with marker noise and scatter": six recordings, all the way through to the check on the arm.
+
+**What is recorded.** The plain walk of E6's quick recordings (stage LFKRV): the same path (seed 0; three recordings of path 1,000, one after the other), the arm trailing its command by a path of 1 (430 mm, 256
+settling times a recording), 20 samples a unit. New are the two errors of the settled recordings, at their sizes: 0.3 mm on every marker coordinate, new at every sample; and on each rod 0.5% of its maximum
+(the fingertip typically 6 mm away), added to where the arm is, after its lag. How fast such an error changes on a real arm is not known, so there are two kinds, three recordings each:
+
+- **fresh**: a new error at every sample. The kindest case: 20 of them per unit of path average out.
+- **slow**: an error that changes along the path, its correlation falling to 1/e over one unit (about two moves of the walk, or one lag of the arm). Over 1,000 units that is about as many separate errors as 1,000 settled
+  poses have. Errors slower than that come close to an arm that has changed for good; this does not cover them.
+
+**The chain**, everything read off the same recording, as a real arm's owner would have to: the lag by the scan of E6 (short fits at 0.97 to 1.03 of the true one, lowest held-out loss, parabola); the network at that lag,
+its weight decay among 0.1, 0.3 and 1 by the recording's own held-out loss (with 1 the winner, 3 is tried too); the flow with E6's recipe, its checkpoint by held-out likelihood (best at the first or last one saved: again,
+with others saved); AL-SVGD from the shared start with the fixed 6 mm margin; grasps, poses, and grasps that know only the mug's position; the check on the arm (stage LFKRN, 18 rows).
+
+**Reading.** For each kind: 256 settling times are enough if at least 95% of all 480 cells hold with no contact on both tasks with each of its three recordings. If only the fresh kind passes, the answer depends on how fast
+an arm's errors change, and that goes on the list of things to measure. Compared with the exact walk cell by cell. Nothing is tuned on these targets.
+
+**Expected**: fresh passes. Slow is open: if a unit of path is worth one settled pose with noise too, it should fail like 1,000 noisy settled poses do.
+
 ## Known limits, stated with the result
 
 In E3 one recording, one forward network, one training run per flow (E4 repeats the headline on others); margin levels were already seen on seed 1 in actuation space, on

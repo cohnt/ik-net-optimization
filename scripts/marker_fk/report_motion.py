@@ -29,6 +29,8 @@ KINDS = ("settled", "walk", "faces", "even")                    # `even`: faces 
 NAME = re.compile(r"(?:recipe_)?(settled|walk|faces|even)_[Ln](\d+)_wd([\d.e-]+)_k(\d+)$")
 LAGGING = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)_[Ln](\d+)_(actuation|corrected_[\d.]+)_k(\d+)$")
 SCAN = re.compile(r"scan_([\w.]+_[Ln]\d+)_([\d.]+?)(?:_noise([\d.]+))?$")            # one short fit per judged lag
+NOISY = re.compile(r"lag([\d.]+)_(walk|faces)_(fresh|slow)_L(\d+)_corrected_([\d.]+)_wd([\d.]+)_k(\d+)$")        # recorded with noise and scatter
+SCATTER = {"fresh": "a new error at every sample", "slow": "an error that changes along the path"}
 ERRORS_MM = (0.3, 1.0, 3.0, 6.0)
 
 
@@ -101,6 +103,36 @@ def speed_table(directory):
     return [line for _, line in sorted(rows)]
 
 
+def noisy_fits(directory):
+    """`{(kind, scatter, size, recording): [(held-out loss, weight decay, judged lag, fit, errors, settling times)]}` of the quick recordings with noise and scatter, best first:
+    a recording chooses its weight decay by its own held-out loss."""
+    found = {}
+    for path in glob.glob(os.path.join(directory, "*", "bundle.json")):
+        name = os.path.basename(os.path.dirname(path))
+        match = NOISY.match(name)
+        if match:
+            lag, kind, scatter, size, judged, decay, recording = match.groups()
+            with open(path) as f:
+                info = json.load(f)
+            args = info["fit"]["args"]
+            if not (args["force_error"] and args["marker_noise_mm"]):
+                raise SystemExit(f"{path}: fitted without noise or scatter, whatever its name says")
+            found.setdefault((kind, scatter, int(size), int(recording)), []).append(
+                (info["fit"]["val_loss"], decay, judged, name, info["errors"], recording_time("lag", float(lag), int(size))))
+    return {key: sorted(runs, key=lambda r: r[0]) for key, runs in sorted(found.items())}
+
+
+def noisy_table(directory):
+    """One line per recording: the network its owner would take, and what it is worth."""
+    lines = []
+    for (kind, scatter, size, recording), runs in noisy_fits(directory).items():
+        _, decay, judged, _, errors, time = runs[0]
+        tip = errors["fingertip_mm"]
+        lines.append([f"{kind}, {SCATTER[scatter]}", f"{size:,}", recording + 1, judged, decay, "; ".join(f"{d}: {loss:.2e}" for loss, d, *_ in sorted(runs, key=lambda r: float(r[1]))),
+                      f"{tip['q50']:.2f}", f"{tip['q99']:.1f}", f"{tip['max']:.0f}", f"{time:,.0f}"])
+    return lines
+
+
 def lowest(points):
     """Where a curve `[(x, y)]` is lowest: the vertex of the parabola through its lowest point and that point's two neighbours; the point itself at an end."""
     points = sorted(points)
@@ -151,6 +183,10 @@ def main(argv=None):
     if slow:
         print("\n**An arm that lags: accuracy of the network, and settling times to record it**\n")
         print(markdown(["recorded", "poses / path length", "the arm", "learned from", "fingertip, mm: typical", "worst 1%", "single worst", "settling times"], slow))
+    noisy = noisy_table(args.fits)
+    if noisy:
+        print("\n**The same with marker noise and an arm that scatters, lag and weight decay by each recording's own held-out loss**\n")
+        print(markdown(["recorded", "path length", "recording", "lag read off it", "weight decay", "held-out loss by weight decay", "fingertip, mm: typical", "worst 1%", "single worst", "settling times"], noisy))
     scans = lag_scan(args.fits)
     if scans:
         print("\n**The lag, read off the recording: where the loss on its held-out blocks is lowest, over the true lag**\n")

@@ -84,6 +84,30 @@ def test_the_arm_trails_its_command():
     print("PASS an arm that lags trails by speed times lag on a straight line, closes in when the command stops, and stays in the box")
 
 
+def test_the_scatter():
+    from scripts.marker_fk.make_walk import course
+    from src.marker_fk.paths import Trail
+    args = lambda **k: argparse.Namespace(**dict(dict(seed=0, boundary=0.0, evenly=False, poses=0, wait=0.0, length=2000.0, step=0.05, lag=1.0, force_error=0.0, error_length=0.0), **k))  # noqa: E731
+    corners, u, lagged, shown = course(args(), 9)
+    ## Without it, everything is what earlier recordings were made of.
+    assert np.array_equal(corners, Walk(9, 2000.0, np.random.default_rng(np.random.SeedSequence([0, 0])))) and np.array_equal(u, Samples(corners, 0.05)[:40000])
+    assert np.array_equal(shown, Trail(u, 1.0, 0.05)) and np.array_equal(lagged(0.98), Trail(u, 0.98, 0.05))
+    evenly = course(args(length=300.0, boundary=0.5, evenly=True), 9)[0]
+    assert np.array_equal(evenly, Walk(9, 300.0, np.random.default_rng(np.random.SeedSequence([0, 500, 1])), 0.5, True))
+    for length, near, far in ((0.0, 0.0, 0.0), (1.0, np.exp(-0.05), np.exp(-1.0))):
+        c, command, corrected, scattered = course(args(force_error=0.5, error_length=length), 9)
+        ## The path and every command, corrected or not, are untouched: only what the cameras see scatters.
+        assert np.array_equal(c, corners) and np.array_equal(command, u) and np.array_equal(corrected(0.98), lagged(0.98))
+        e = (scattered - shown) / 0.005
+        assert abs(e.mean()) < 0.05 and np.allclose(e.std(axis=0), 1.0, atol=0.08) and np.abs(np.corrcoef(e.T) - np.eye(9)).max() < 0.15, (e.mean(), e.std(axis=0))
+        after = lambda k: float((e[:-k] * e[k:]).mean() / (e ** 2).mean())  # noqa: E731
+        assert abs(after(1) - near) < 0.01 and abs(after(20) - far) < 0.04, (length, after(1), after(20))
+        assert 0.7 < np.abs(e[:20]).mean() / np.sqrt(2 / np.pi) < 1.3          # as large at the start as anywhere
+        ## A longer recording begins like a shorter one.
+        assert np.array_equal(course(args(length=500.0, force_error=0.5, error_length=length), 9)[3], scattered[:10000])
+    print("PASS the scatter: its size, how fast it changes, and that neither the path nor any command knows of it")
+
+
 def test_whole_stretches_are_held_out():
     from scripts.marker_fk import fit
     args = lambda **k: argparse.Namespace(**dict(dict(n=1003, seed=0, subset=0), **k))  # noqa: E731
@@ -150,6 +174,35 @@ def test_the_lag_is_read_off_the_losses():
     print("PASS the lag a recording points to: the lowest held-out loss, between the values tried")
 
 
+def test_noisy_recordings_choose_for_themselves():
+    import json
+    import tempfile
+    from scripts.marker_fk import report_motion as r
+    tip = lambda v: dict(fingertip_mm=dict(q50=v, q99=10 * v, max=30 * v))  # noqa: E731
+    with tempfile.TemporaryDirectory() as d:
+        for name, loss, error, noise in (("lag1_walk_slow_L1000_corrected_0.9981_wd0.1_k0", 3e-3, 5.0, 0.3), ("lag1_walk_slow_L1000_corrected_0.9981_wd0.3_k0", 2e-3, 6.0, 0.3),
+                                         ("lag1_walk_slow_L1000_corrected_1.0023_wd0.1_k1", 1e-3, 7.0, 0.3), ("lag1_walk_slow_L1000_corrected_1.0023_wd0.3_k1", 4e-3, 4.0, 0.3)):
+            os.makedirs(f"{d}/{name}")
+            with open(f"{d}/{name}/bundle.json", "w") as f:
+                json.dump(dict(fit=dict(val_loss=loss, args=dict(force_error=0.5, marker_noise_mm=noise)), errors=tip(error)), f)
+        lines = r.noisy_table(d)
+        ## By held-out loss, never by the error against the truth, which a real recording does not know.
+        assert [line[:5] + line[6:] for line in lines] == [["walk, an error that changes along the path", "1,000", 1, "0.9981", "0.3", "6.00", "60.0", "180", "256"],
+                                                           ["walk, an error that changes along the path", "1,000", 2, "1.0023", "0.1", "7.00", "70.0", "210", "256"]], lines
+        assert r.speed_table(d) == [] and r.read_fits(d) == {} and r.lag_scan(d) == []           # never among the exact ones
+        assert r.SCAN.match("scan_lag1_walk_fresh_k2_L1000_0.97_noise0.3").groups() == ("lag1_walk_fresh_k2_L1000", "0.97", "0.3")
+        os.makedirs(f"{d}/lag1_walk_fresh_L1000_corrected_1.0023_wd0.3_k1")
+        with open(f"{d}/lag1_walk_fresh_L1000_corrected_1.0023_wd0.3_k1/bundle.json", "w") as f:
+            json.dump(dict(fit=dict(val_loss=1.0, args=dict(force_error=0.0, marker_noise_mm=0.3)), errors=tip(1.0)), f)
+        try:
+            r.noisy_table(d)
+        except SystemExit as error:
+            assert "without noise or scatter" in str(error), error
+        else:
+            raise AssertionError("an exact fit passed for a noisy one")
+    print("PASS each noisy recording chooses its weight decay by its own held-out loss, and stays out of the exact tables")
+
+
 def test_places_of_the_solutions():
     import json
     import tempfile
@@ -169,5 +222,6 @@ def test_places_of_the_solutions():
 
 
 if __name__ == "__main__":
-    _tiers.run({"fast": [test_the_walk_is_uniform_and_stays_in_the_box, test_the_share_along_the_faces, test_faces_of_every_dimension_can_share_evenly, test_samples_are_evenly_spaced, test_the_arm_trails_its_command,
-                         test_whole_stretches_are_held_out, test_the_simulation_keeps_the_order, test_settling_times, test_the_lag_is_read_off_the_losses, test_places_of_the_solutions]})
+    _tiers.run({"fast": [test_the_walk_is_uniform_and_stays_in_the_box, test_the_share_along_the_faces, test_faces_of_every_dimension_can_share_evenly, test_samples_are_evenly_spaced, test_the_arm_trails_its_command, test_the_scatter,
+                         test_whole_stretches_are_held_out, test_the_simulation_keeps_the_order, test_settling_times, test_the_lag_is_read_off_the_losses,
+                         test_noisy_recordings_choose_for_themselves, test_places_of_the_solutions]})

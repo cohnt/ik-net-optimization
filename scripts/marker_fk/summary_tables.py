@@ -21,7 +21,7 @@ from scipy.stats import beta
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 from scripts.marker_fk.report_on_arm import (BAR, CRITERIA_MM, OVERLAP_MM, SHIFT_BINS_MM, against_criterion, check_one_problem, compare,  # noqa: E402
                                              held_at, load_run, matched_comparison, row_of)
-from scripts.marker_fk.report_motion import learned_from  # noqa: E402
+from scripts.marker_fk.report_motion import SCATTER, learned_from  # noqa: E402
 from scripts.marker_fk.rank_settings import DEFAULTS, setting_of  # noqa: E402
 from scripts.report_statusquo import mcnemar  # noqa: E402
 
@@ -69,7 +69,7 @@ def by_configuration(rows):
 #: How a network's data was recorded, in the order of the tables; the walks have so many samples per unit of path length (make_walk.py).
 KINDS = ("settled", "settled, exact", "walk, exact", "walk and faces, exact")
 WALKS, PER_UNIT = {"walk": "walk, exact", "faces": "walk and faces, exact"}, 20
-LIMITED = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)(?:_[a-z]+)?$")      # recorded in limited time (make_walk.py, --lag and --wait)
+LIMITED = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)(?:_(fresh|slow))?(?:_[a-z]+)?$")      # recorded in limited time (make_walk.py, --lag and --wait; --force-error)
 
 
 def by_length(kind):
@@ -91,9 +91,12 @@ def recording(row):
     kind = WALKS.get(source, "settled" if args.get("force_error") or args.get("marker_noise_mm") else "settled, exact")
     limited = LIMITED.match(source)
     if limited:
-        how, value, path = limited.groups()
+        how, value, path, scatter = limited.groups()
+        if bool(scatter) != bool(args.get("force_error")) or bool(scatter) != bool(args.get("marker_noise_mm")):
+            raise SystemExit(f"{row['path']}: {source} and the noise and scatter its network was fitted with do not belong together")
         learned = learned_from(args["input"]).split(" (")[0]       # a lag read off a recording is that recording's own: three recordings, three values, one kind
-        kind = (f"settled, {value} settling times each" if how == "wait" else f"{WALKS[path].split(',')[0]}, trailing by {value}") + f", from {learned}"
+        kind = (f"settled, {value} settling times each" if how == "wait" else f"{WALKS[path].split(',')[0]}, trailing by {value}") + f", from {learned}" + (
+            f", with noise and {SCATTER[scatter]}" if scatter else "")
     return kind, args["n"] // (PER_UNIT if by_length(kind) else 1), args.get("subset", 0)
 
 
