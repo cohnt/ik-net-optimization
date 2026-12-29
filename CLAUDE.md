@@ -397,7 +397,7 @@ native row, screw 0, paired 0/480): **every chart's latent is collapsed**, the d
 E[q | pose]. Long form `docs/notes-chart.md`; ops `cluster/CVAE_RUNBOOK.md`.
 
 **Chart rung two: LOInK (2026-10-22 to 10-26), DISMISSED (Thomas)**: no chart fits, and a decode costs ~100x
-the flow. Tag `archive/chart-loink`; `docs/notes-chart.md`, `docs/loink-replication.md`.
+the flow. Tag `archive/chart-loink`; `docs/notes-chart.md`.
 
 ## Other robots (long form: `docs/notes-robots.md`)
 
@@ -421,19 +421,18 @@ it. The strain map is differentiated in forward mode, compiled. **The base must 
 origin**; welding the gripper reorders Drake's bodies (read slots from the plant). No fork of `jrl`
 (`SoftArmRobot` shim). **Quote the standalone in-distribution pole screen, never the in-training one.**
 Do not build datasets for several robots concurrently. Chart ladder flat (no runaway population); the
-DOF ladder measures the baseline. **Learned FK** is closed for the paper
-(Thomas, 2026-09-30: it cannot change who wins; an expensive forward model keeps the comparison fair),
-**REOPENED 2026-12-27 for hardware feasibility only**, below. Tables `docs/soft-arm-ladders.md`; ops `cluster/SOFT_ARM_RUNBOOK.md`.
+DOF ladder measures the baseline. **Learned FK is closed for the paper**
+(Thomas, 2026-09-30), reopened 2026-12-27 for hardware feasibility only, below. Tables `docs/soft-arm-ladders.md`; ops `cluster/SOFT_ARM_RUNBOOK.md`.
 
 **The GVS push-rod arm** — merged 2026-10-05, **outside the record** (Thomas: *"the GVS arm doesn't
 help our story"*). Nine rod forces; the forward map is **SoRoMoX's own static equilibrium** (the model,
 not an oracle). IPOPT and SNOPT only. Learned 10 / tie 6 / loss 0. `GVS_ARM_XLA_THREADS=1`. Notes
 `docs/gvs-arm.md`, tables `docs/gvs-arm-tables.md`, ops `cluster/GVS_ARM_RUNBOOK.md`.
 
-**Forward model from motion capture** (`src/marker_fk/`, branch `learned-fk`, `docs/learned-fk-feasibility.md`):
-can the optimization run on a real soft arm given only (actuation, Vicon marker) pairs? That arm is unbuilt,
-of unknown type, and taken as given. The GVS arm only stands in (`gvs_standin.py` holds everything GVS); the
-optimizer never sees the exact model.
+**Forward model from motion capture** (`src/marker_fk/`, `docs/learned-fk-feasibility.md`): can this run on a
+real soft arm from (actuation, marker) pairs alone? It is unbuilt, of unknown type; the GVS arm stands in.
+**On the stand-in, yes**: end-effector space, AL-SVGD, margins, 3,000 settled poses, if a command repeats to
+2-4 mm. Samples, margins, contact depth: unpicked.
 
 **The screw-joint arm** (`screw7_p*`, `src/screw_arm/`) — **always "screw", never "helix"**. A
 generality demonstration: a screw joint makes FK non-algebraic, so no algebraic IK applies. Invented
@@ -490,5 +489,6 @@ session gaps are deliberate, never diagnosed.
 - **Non-dimensionalise the conditioning pose's translation against rotation** (cf. `eaik-experiment`'s
   1.12 m length scale). Never tried.
 - **Least-squares domain extension** (Thomas's unreleased IFT-IK paper): deferred, belongs here.
-- **A harder problem formulation** beyond the hardened scene — his idea, his call. **Mobile base** is merged:
-  `docs/notes-mobile-base.md`, `cluster/MOBILE_BASE_RUNBOOK.md`.
+- **A harder problem formulation** beyond the hardened scene — his idea, his call. **Mobile base** (merged):
+  guarded, learned AL-SVGD ~472-480/480 on the rigid arms; soft PCS uniform still 0-1, the guard misses its
+  runaways. `docs/notes-mobile-base.md`, `cluster/MOBILE_BASE_RUNBOOK.md`.
