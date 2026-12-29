@@ -1,0 +1,6 @@
+# Quick recordings with nothing known beforehand (docs/learned-fk-eval-plan.md, E6; 21:10 on Dec 28): the lag as the scans of the fifth list read it off the recordings, 0.9974 of the true one from
+# the boundary walk trailing by 1, 1.0005 from settled poses recorded a quarter of a settling time after each jump. For the whole chain (LFKRT).
+lag1_faces_L1000_corrected_0.9974_k0 --data ../results/marker_fk/walks/lag1_faces_read --input corrected_0.9974 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag1_faces_L3000_corrected_0.9974_k0 --data ../results/marker_fk/walks/lag1_faces_read --input corrected_0.9974 --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.25_settled_n1000_corrected_1.0005_k0 --data ../results/marker_fk/walks/wait0.25_settled_read --input corrected_1.0005 --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.5_settled_n1000_corrected_1.0005_k0 --data ../results/marker_fk/walks/wait0.5_settled_read --input corrected_1.0005 --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 0

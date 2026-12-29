@@ -1,0 +1,24 @@
+# How fast may the arm move, third list (docs/learned-fk-eval-plan.md, E6; 17:45 on Dec 28, after the second): how well must the lag be known for the walk to
+# save time? The boundary walk by an arm that trails by 0.3 and 1, its lag judged 10% and 5% too short, and 1,000 settled poses recorded 1.5 and 2 settling times after each jump.
+# How fast may the arm move, fourth list (docs/learned-fk-eval-plan.md, E6; 17:50 on Dec 28, with the third): in fairness to settled poses, these too recorded early, a quarter and a
+# half of a settling time after each jump, and corrected with a lag judged 10% and 5% too short.
+lag0.3_faces_L1000_corrected_0.9_k0 --data ../results/marker_fk/walks/lag0.3_faces_judged --input corrected_0.9 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.3_faces_L1000_corrected_0.95_k0 --data ../results/marker_fk/walks/lag0.3_faces_judged --input corrected_0.95 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.3_faces_L3000_corrected_0.9_k0 --data ../results/marker_fk/walks/lag0.3_faces_judged --input corrected_0.9 --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag0.3_faces_L3000_corrected_0.95_k0 --data ../results/marker_fk/walks/lag0.3_faces_judged --input corrected_0.95 --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag1_faces_L1000_corrected_0.9_k0 --data ../results/marker_fk/walks/lag1_faces_judged --input corrected_0.9 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag1_faces_L1000_corrected_0.95_k0 --data ../results/marker_fk/walks/lag1_faces_judged --input corrected_0.95 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag1_faces_L1000_corrected_1_k0 --data ../results/marker_fk/walks/lag1_faces_judged --input corrected_1 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag1_faces_L3000_corrected_0.9_k0 --data ../results/marker_fk/walks/lag1_faces_judged --input corrected_0.9 --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag1_faces_L3000_corrected_0.95_k0 --data ../results/marker_fk/walks/lag1_faces_judged --input corrected_0.95 --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag1_faces_L3000_corrected_1_k0 --data ../results/marker_fk/walks/lag1_faces_judged --input corrected_1 --n 60000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait1.5_settled_n1000_actuation_k0 --data ../results/marker_fk/walks/wait1.5_settled --input actuation --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait2_settled_n1000_actuation_k0 --data ../results/marker_fk/walks/wait2_settled --input actuation --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.25_settled_n1000_corrected_0.9_k0 --data ../results/marker_fk/walks/wait0.25_settled_judged --input corrected_0.9 --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.25_settled_n1000_corrected_0.95_k0 --data ../results/marker_fk/walks/wait0.25_settled_judged --input corrected_0.95 --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.25_settled_n3000_corrected_0.9_k0 --data ../results/marker_fk/walks/wait0.25_settled_judged --input corrected_0.9 --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.25_settled_n3000_corrected_0.95_k0 --data ../results/marker_fk/walks/wait0.25_settled_judged --input corrected_0.95 --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.5_settled_n1000_corrected_0.9_k0 --data ../results/marker_fk/walks/wait0.5_settled_judged --input corrected_0.9 --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.5_settled_n1000_corrected_0.95_k0 --data ../results/marker_fk/walks/wait0.5_settled_judged --input corrected_0.95 --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.5_settled_n3000_corrected_0.9_k0 --data ../results/marker_fk/walks/wait0.5_settled_judged --input corrected_0.9 --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+wait0.5_settled_n3000_corrected_0.95_k0 --data ../results/marker_fk/walks/wait0.5_settled_judged --input corrected_0.95 --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 0

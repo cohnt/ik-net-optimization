@@ -57,8 +57,7 @@ harder; they are simply configurations that arm cannot be given.**
 
 ## The soft PCS arm: a robot whose configuration is not the plant's position vector
 
-Nothing remains open: the learned forward model was closed as not worth it (2026-09-30,
-below). Tables: **`docs/soft-arm-ladders.md`**. Operations:
+Nothing remains open: the learned forward model was closed for the paper (2026-09-30, below). Tables: **`docs/soft-arm-ladders.md`**. Operations:
 **`cluster/SOFT_ARM_RUNBOOK.md`**.
 
 **The name is deliberately "the soft PCS arm", never "the soft arm"**: other soft-arm models (a GVS
@@ -207,8 +206,11 @@ premium is 2.5-6.0x rather than 10-13x **because the baseline got more expensive
 learned arm got cheaper** -- and joint space is still faster per solved problem on every IPOPT and
 SNOPT row. The learned arm does win on ITERATIONS on grasp (82-92 against 123).
 
-**Learned forward kinematics is CLOSED as not worth it, on BOTH soft arms (Thomas,
-2026-09-30).** Do not fit a surrogate, run stage SOFTFK, or field `--fk learned`.
+**Learned forward kinematics is CLOSED for the paper's comparison, on BOTH soft arms (Thomas,
+2026-09-30).** Do not fit this surrogate, run stage SOFTFK, or field `--fk learned`. **Reopened
+2026-12-27 for one purpose only: whether the optimization can run on a real soft arm**, where recorded
+(actuation, marker position) pairs are all there is. That is a different forward model with its own code
+(`src/marker_fk/`, `docs/learned-fk-feasibility.md`); the reasons below still hold for the paper.
 
 - **It cannot change who wins.** The chart outputs a configuration, and every constraint row of
   BOTH arms goes through FK of it. So a surrogate is a control that moves both arms alike; its only
@@ -222,7 +224,8 @@ SNOPT row. The learned arm does win on ITERATIONS on grasp (82-92 against 123).
 - **The deployed-hardware argument** (only learned FK exists there) applies to both arms equally
   and is not this paper's contribution.
 
-The hook stays in the tree, unused, as refuted remedies' knobs do: `fk="learned"`,
+The old hook stays in the tree, unused and superseded (its `rotation_to_quaternion` also breaks near
+half-turns: derivatives reach 3e7 on the GVS arm's own tip poses, 1% of which have |w| < 0.01): `fk="learned"`,
 `src/soft_arm/fk_surrogate.py`, `scripts/soft_arm/train_fk_surrogate.py` and
 `cluster/fk_surrogate_job.sh`. `verify()` still re-measures every solution on exact kinematics
 through `VerificationQ`.
@@ -314,7 +317,8 @@ budget-bound; no rung separates. Tables, time-matched columns and acceptance:
 experiments x two protocols x **IPOPT and SNOPT**) is status-quo-shaped. **Its two columns -- time-matched joint space and iterations
 on mutual successes -- and their predictions are PRE-REGISTERED in `docs/gvs-arm.md`** (written
 before any trained chart existed); `scripts/report_gvs.py` reads both stages.
-`o0` is spec-only. **Learned FK is closed for this robot too** (the soft PCS arm's section says why): its
+`o0` is spec-only. **Learned FK is closed for the paper on this robot too** (the soft PCS arm's section says why; this arm is
+also the simulated stand-in of `docs/learned-fk-feasibility.md`): its
 exact forward model is the expensive one, which is what made it the candidate for a
 time-matched claim, so the primary rows keep it. `scripts/gvs_arm/make_untrained_chart.py` writes a gitignored untrained chart so the
 pipeline can be smoked without training, and was: both tasks, both arms, end to end.

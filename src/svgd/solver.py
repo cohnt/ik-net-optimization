@@ -738,6 +738,10 @@ class SvgdSolver:
         g.manual_seed(int(seed))
         return g
 
+    def _numpy_generator(self, gen):
+        """A numpy generator seeded off the torch generator `gen`, for draws the program makes."""
+        return np.random.default_rng(int(torch.randint(2 ** 31 - 1, (1,), generator=gen, device=self.device).item()))
+
     def _draw_native(self, N, gen):
         """N particles from the arm's NATIVE start distribution (unprojected); `(X, stats)`."""
         bp = self._tg.bp
@@ -751,7 +755,12 @@ class SvgdSolver:
             return torch.cat([bp.native_analytic(N), lo + u * (hi - lo)], dim=1), stats
         if bp.is_learned:
             z = torch.randn(N, bp.width, generator=gen, dtype=self.dtype, device=self.device)
-            c = bp.native_c().unsqueeze(0).expand(N, 6)
+            if bp.program.MugPositionOnly():
+                ## The control `grasp_anchor = mug_position`: one gripper orientation per particle.
+                c = torch.as_tensor(bp.program.GraspCDraws(N, self._numpy_generator(gen)),
+                                    dtype=self.dtype, device=self.device)
+            else:
+                c = bp.native_c().unsqueeze(0).expand(N, 6)
             qc = torch.zeros(N, bp.ndof, dtype=self.dtype, device=self.device)
             if bp.is_mobile:
                 ## The base from the cell's base-start rule (`MobileSetup.Attach`), through a
@@ -804,8 +813,7 @@ class SvgdSolver:
     def _native_base(self, N, gen):
         """`[N, 3]` native base draws of a mobile program (`SvgdNativeBase`, the cell's
         base-start rule), from a numpy generator seeded off the torch generator `gen`."""
-        seed = int(torch.randint(2 ** 31 - 1, (1,), generator=gen, device=self.device).item())
-        b = self._tg.bp.program.SvgdNativeBase(N, np.random.default_rng(seed))
+        b = self._tg.bp.program.SvgdNativeBase(N, self._numpy_generator(gen))
         return torch.as_tensor(np.asarray(b, dtype=float), dtype=self.dtype, device=self.device)
 
     def _draw(self, N, x0, gen):

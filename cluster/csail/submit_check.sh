@@ -7,7 +7,7 @@
 #
 #   GPU=rtx3090 bash cluster/csail/submit_check.sh <image name>
 #
-# Plan it prints: account locomotion, partition csail-shared-<gpu>, QoS shared-if-available, 1 GPU, 4 CPUs, 16G,
+# Plan it prints: account csail, partition csail-shared-<gpu>, QoS shared-if-available, 1 GPU, 4 CPUs, 16G,
 # 20 min, --requeue --open-mode=append (preemptible), array of 1. The HEAD commit must be staged (stage.sh), and
 # the image anchored (build_image.sh record). Both are re-verified here, from the laptop, before the submit.
 set -uo pipefail
@@ -18,7 +18,7 @@ REPO_ROOT="$(csail_repo_root)"
 . "$HERE/csail_verify.sh"; . "$HERE/csail_submit.sh"; . "$HERE/submit_lib.sh"
 csail_connected || exit $?
 
-IMGNAME="${1:?usage: GPU=<kind> submit_check.sh <image name>}"; GPU="${GPU:?set GPU=<rtx3090|rtx4090|l40s|a100|h200|csail-h200>}"
+IMGNAME="${1:?usage: GPU=<kind> submit_check.sh <image name>}"; GPU="${GPU:?set GPU=<rtx3090|rtx4090|rtx6000ada|v100|l40s|a100|h100|h200>}"
 COMMIT=$(git -C "$REPO_ROOT" rev-parse HEAD); C12=${COMMIT:0:12}; ROOT="$(csail_tree_root "$C12")"
 [ "$(git -C "$REPO_ROOT" status --porcelain | wc -l)" -eq 0 ] || { echo "REFUSING: the working tree is not clean" >&2; exit 6; }
 IMGSHA=$(csail_image_sha "$IMGNAME") || exit 1

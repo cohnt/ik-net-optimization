@@ -1,5 +1,9 @@
 """A learned forward model for the soft PCS arm, and the honest machinery around it.
 
+SUPERSEDED 2026-12-27 by `src/marker_fk/`, which learns from marker positions (what hardware can
+record) instead of exact body poses. Do not reuse `rotation_to_quaternion` below: it divides by w, so
+near a half-turn its output is not a unit quaternion and its derivative blows up.
+
 WHY THIS EXISTS. The configuration-to-plant-positions map is the whole forward model: the
 IK constraint reads the task frame's pose out of it, and the collision constraint reads the
 whole body's placement out of it. So replacing that one map with a network replaces the

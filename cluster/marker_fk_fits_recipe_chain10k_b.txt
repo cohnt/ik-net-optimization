@@ -1,0 +1,18 @@
+# The training settings combined, at 10000 recorded poses, for the chained network: width with weight decay, the two
+# changes that helped most one at a time (marker_fk_fits_recipe.txt), three subsets each. Read by VALIDATION loss
+# only. It picks the network the flows are trained on (go given by Tommy, 2026-12-27).
+# Half b of two, one GPU node each.
+
+recipe_chain_n10000_w128_wd0.3_k0 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 0.3 --subset 0 --structure chain
+recipe_chain_n10000_w256_wd0.1_k0 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 0.1 --subset 0 --structure chain
+recipe_chain_n10000_w256_wd1.0_k0 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 1.0 --subset 0 --structure chain
+recipe_chain_n10000_w512_wd0.3_k0 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 0.3 --subset 0 --structure chain
+recipe_chain_n10000_w128_wd0.1_k1 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 0.1 --subset 1 --structure chain
+recipe_chain_n10000_w128_wd1.0_k1 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 1.0 --subset 1 --structure chain
+recipe_chain_n10000_w256_wd0.3_k1 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 0.3 --subset 1 --structure chain
+recipe_chain_n10000_w512_wd0.1_k1 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 0.1 --subset 1 --structure chain
+recipe_chain_n10000_w512_wd1.0_k1 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 1.0 --subset 1 --structure chain
+recipe_chain_n10000_w128_wd0.3_k2 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 0.3 --subset 2 --structure chain
+recipe_chain_n10000_w256_wd0.1_k2 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 0.1 --subset 2 --structure chain
+recipe_chain_n10000_w256_wd1.0_k2 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 1.0 --subset 2 --structure chain
+recipe_chain_n10000_w512_wd0.3_k2 --n 10000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 0.3 --subset 2 --structure chain

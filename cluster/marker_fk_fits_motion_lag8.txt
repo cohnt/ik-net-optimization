@@ -1,0 +1,7 @@
+# The quick recordings, three of each and for both walks (docs/learned-fk-eval-plan.md, E6; 00:10 on Dec 29): the networks for the whole chain (LFKRV), each from its own recording and at the lag the
+# scans of the seventh list read off that same recording: boundary walk, recordings 1 and 2: 0.9994 and 0.9933 of the true one (recording 0, 0.9974, went through LFKRT); plain walk, 0 to 2: 1.0011, 0.9999, 1.0001.
+lag1_faces_L1000_corrected_0.9994_k1 --data ../results/marker_fk/walks/lag1_faces_readb --input corrected_0.9994 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 1
+lag1_faces_L1000_corrected_0.9933_k2 --data ../results/marker_fk/walks/lag1_faces_readb --input corrected_0.9933 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 2
+lag1_walk_L1000_corrected_1.0011_k0 --data ../results/marker_fk/walks/lag1_walk_read --input corrected_1.0011 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+lag1_walk_L1000_corrected_0.9999_k1 --data ../results/marker_fk/walks/lag1_walk_read --input corrected_0.9999 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 1
+lag1_walk_L1000_corrected_1.0001_k2 --data ../results/marker_fk/walks/lag1_walk_read --input corrected_1.0001 --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 2

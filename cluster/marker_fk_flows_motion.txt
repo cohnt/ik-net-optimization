@@ -1,0 +1,4 @@
+# Flows on recordings made in motion (docs/learned-fk-eval-plan.md, E6): the recipe that won at every count of settled poses. STEPS=1 for a path of 3,000, 2 for 10,000.
+# First tried with a checkpoint every 400 steps up to 12,000, in the belief that 20 samples per unit of length would take longer to overfit: at 3,000 the best were the first and the second
+# checkpoint (13:08, before any solve). A path overfits as soon as a settled recording of its length does.
+fine --nb_nodes=6 --coeff_fn_internal_size=1024 --weight_decay=1.8e-05 --learning_rate=0.00015 --softflow_noise_scale=0.001 --max_steps=4000 --checkpoint_every=100 --eval_every=4000 --dim_latent_space=9 --batch_size=512 --step_lr_every=2441 --val_set_size=50 --pole_eval_n=500

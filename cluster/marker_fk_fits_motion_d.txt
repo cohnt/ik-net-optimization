@@ -1,0 +1,18 @@
+# Recordings made in motion and settled poses, exact data (docs/learned-fk-eval-plan.md, E6), fourth list: recordings 1 and 2 at the sizes still missing, at the weight decay
+# with the lowest validation loss on recording 0. At 1,000 that was not known yet for every kind (13:00): walks at 0.1, as at every other length, settled poses at both 0.1 and 0.3.
+walk_L300_wd0.1_k1 --data ../results/marker_fk/walks/walk --n 6000 --hold-out-block 25 --layout plates --structure chain --weight-decay 0.1 --subset 1
+walk_L300_wd0.1_k2 --data ../results/marker_fk/walks/walk --n 6000 --hold-out-block 25 --layout plates --structure chain --weight-decay 0.1 --subset 2
+faces_L300_wd0.1_k1 --data ../results/marker_fk/walks/faces --n 6000 --hold-out-block 25 --layout plates --structure chain --weight-decay 0.1 --subset 1
+faces_L300_wd0.1_k2 --data ../results/marker_fk/walks/faces --n 6000 --hold-out-block 25 --layout plates --structure chain --weight-decay 0.1 --subset 2
+walk_L1000_wd0.1_k1 --data ../results/marker_fk/walks/walk --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 1
+walk_L1000_wd0.1_k2 --data ../results/marker_fk/walks/walk --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 2
+faces_L1000_wd0.1_k1 --data ../results/marker_fk/walks/faces --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 1
+faces_L1000_wd0.1_k2 --data ../results/marker_fk/walks/faces --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 2
+settled_n3000_wd0.1_k1 --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 1
+settled_n3000_wd0.1_k2 --n 3000 --layout plates --structure chain --weight-decay 0.1 --subset 2
+settled_n10000_wd0.1_k1 --n 10000 --layout plates --structure chain --weight-decay 0.1 --subset 1
+settled_n10000_wd0.1_k2 --n 10000 --layout plates --structure chain --weight-decay 0.1 --subset 2
+settled_n1000_wd0.1_k1 --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 1
+settled_n1000_wd0.1_k2 --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 2
+settled_n1000_wd0.3_k1 --n 1000 --layout plates --structure chain --weight-decay 0.3 --subset 1
+settled_n1000_wd0.3_k2 --n 1000 --layout plates --structure chain --weight-decay 0.3 --subset 2

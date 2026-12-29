@@ -41,7 +41,10 @@ PROCS="${PROCS:-8}"
 ## an edge case.  `xeon-g6-volta` allows 4-04:00:00 (100 h), so 48 h is well inside the ceiling
 ## and well above any item this project generates (the longest estimates
 ## ~1.8 h).  Raising it costs nothing: a job exits when its manifest is drained.
+## A worker claims nothing once less than ITEM_TIMEOUT + 300 s of the job is left (8 h by default): WALL=12:00:00
+## stops claiming after 4 h. ITEM_TIMEOUT=<seconds> reaches the job when set here; otherwise the launcher is unchanged.
 WALL="${WALL:-48:00:00}"
+[[ "${ITEM_TIMEOUT:-1}" =~ ^[0-9]+$ ]] || { echo "REFUSING: ITEM_TIMEOUT must be whole seconds" >&2; exit 4; }
 PARTITION="${PARTITION:-xeon-g6-volta}"
 DEPENDENCY="${DEPENDENCY:-}"
 DEP_DIRECTIVE="${DEPENDENCY:+1}"
@@ -64,7 +67,10 @@ case "$PARTITION" in
     xeon-p8)
         NODE_CPUS=48; GRES_DIRECTIVE="## no GPU on $PARTITION"
         [ "${MPS:-0}" = 0 ] || { echo "REFUSING: MPS=1 on $PARTITION, which has no GPU" >&2; exit 4; }
+        ## Actuation-space IPOPT on a marker-based forward model (gen_marker_fk_manifest.py --cpu) has no flow:
+        ## its --compile compiles the forward network for the CPU.
         GPU_ITEMS=$(grep -vE '^[[:space:]]*(#|$)' "$LOCAL" \
+            | grep -vE -- '--arms numerical .*--solver ipopt .*--fk marker( |$)' \
             | grep -cE -- '(--compile( |$)|flow_cuda_graph=True|--solver svgd|--arms [^ ]*learned)')
         [ "$GPU_ITEMS" -eq 0 ] || {
             echo "REFUSING: $GPU_ITEMS item(s) of $MANIFEST need a GPU (--compile, flow_cuda_graph," >&2
@@ -110,7 +116,9 @@ fi
 ## that into a shell syntax error at job start.  It bit on 2026-09-10 -- the four benchA
 ## jobs (two distinct checkpoints, hence one newline) died in under a second, and the next
 ## training rung took the nodes.  A one-checkpoint manifest has no newline and hid it.
-CKPTS=$(grep -o -- '--checkpoint[= ][^ ]*' "$LOCAL" | sed 's/^--checkpoint[= ]//' | sort -u | tr '\n' ' ')
+## Items only: a list's header may quote the command that wrote it, and on 2026-12-28 its `--checkpoint recorded` was looked for as a
+## file at job start, so a chained benchmark died in a second.
+CKPTS=$(grep -vE '^[[:space:]]*(#|$)' "$LOCAL" | grep -o -- '--checkpoint[= ][^ ]*' | sed 's/^--checkpoint[= ]//' | sort -u | tr '\n' ' ')
 if [ -z "$DEPENDENCY" ]; then
     for c in $CKPTS; do
         sc_run "test -f ~/$SC_ROOT/repo/$c" || {
@@ -149,7 +157,7 @@ done
 ## LEARNED_IK_ROOT explicitly, for the reason in submit_train.sh: run_items.sh takes its
 ## state/ (the mkdir-based item claims) and results/ from it, and a fallback to the default
 ## tree would have two campaigns claiming items in one state directory.
-LEARNED_IK_ROOT="\$HOME/$SC_ROOT" \
+LEARNED_IK_ROOT="\$HOME/$SC_ROOT" ${ITEM_TIMEOUT:+ITEM_TIMEOUT=$ITEM_TIMEOUT }\
 MANIFEST=cluster/$MANIFEST PROCS=$PROCS MPS=${MPS:-0} "\$HOME/$SC_ROOT/repo/cluster/run_items.sh"
 LAUNCH
 

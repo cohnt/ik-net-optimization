@@ -1,0 +1,27 @@
+# Recordings made in motion against settled ones, all with exact data (docs/learned-fk-eval-plan.md, E6). A walk of length L has 20 samples per unit of
+# length; "walk" is hit-and-run alone, "faces" spends half of its length along the box's faces; "settled" is what every other recording is, poses drawn
+# at random. Read by VALIDATION loss only: the weight decay of each kind and size, on recording 0.
+recipe_walk_L1000_wd1e-6_k0 --data ../results/marker_fk/walks/walk --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 1e-6 --subset 0
+recipe_walk_L1000_wd0.01_k0 --data ../results/marker_fk/walks/walk --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.01 --subset 0
+recipe_walk_L1000_wd0.1_k0 --data ../results/marker_fk/walks/walk --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+recipe_walk_L1000_wd0.3_k0 --data ../results/marker_fk/walks/walk --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.3 --subset 0
+recipe_faces_L1000_wd1e-6_k0 --data ../results/marker_fk/walks/faces --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 1e-6 --subset 0
+recipe_faces_L1000_wd0.01_k0 --data ../results/marker_fk/walks/faces --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.01 --subset 0
+recipe_faces_L1000_wd0.1_k0 --data ../results/marker_fk/walks/faces --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+recipe_faces_L1000_wd0.3_k0 --data ../results/marker_fk/walks/faces --n 20000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.3 --subset 0
+recipe_settled_n1000_wd1e-6_k0 --n 1000 --layout plates --structure chain --weight-decay 1e-6 --subset 0
+recipe_settled_n1000_wd0.01_k0 --n 1000 --layout plates --structure chain --weight-decay 0.01 --subset 0
+recipe_settled_n1000_wd0.1_k0 --n 1000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+recipe_settled_n1000_wd0.3_k0 --n 1000 --layout plates --structure chain --weight-decay 0.3 --subset 0
+recipe_walk_L30000_wd1e-6_k0 --data ../results/marker_fk/walks/walk --n 600000 --hold-out-block 50 --layout plates --structure chain --weight-decay 1e-6 --subset 0
+recipe_walk_L30000_wd0.01_k0 --data ../results/marker_fk/walks/walk --n 600000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.01 --subset 0
+recipe_walk_L30000_wd0.1_k0 --data ../results/marker_fk/walks/walk --n 600000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+recipe_walk_L30000_wd0.3_k0 --data ../results/marker_fk/walks/walk --n 600000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.3 --subset 0
+recipe_faces_L30000_wd1e-6_k0 --data ../results/marker_fk/walks/faces --n 600000 --hold-out-block 50 --layout plates --structure chain --weight-decay 1e-6 --subset 0
+recipe_faces_L30000_wd0.01_k0 --data ../results/marker_fk/walks/faces --n 600000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.01 --subset 0
+recipe_faces_L30000_wd0.1_k0 --data ../results/marker_fk/walks/faces --n 600000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.1 --subset 0
+recipe_faces_L30000_wd0.3_k0 --data ../results/marker_fk/walks/faces --n 600000 --hold-out-block 50 --layout plates --structure chain --weight-decay 0.3 --subset 0
+recipe_settled_n30000_wd1e-6_k0 --n 30000 --layout plates --structure chain --weight-decay 1e-6 --subset 0
+recipe_settled_n30000_wd0.01_k0 --n 30000 --layout plates --structure chain --weight-decay 0.01 --subset 0
+recipe_settled_n30000_wd0.1_k0 --n 30000 --layout plates --structure chain --weight-decay 0.1 --subset 0
+recipe_settled_n30000_wd0.3_k0 --n 30000 --layout plates --structure chain --weight-decay 0.3 --subset 0

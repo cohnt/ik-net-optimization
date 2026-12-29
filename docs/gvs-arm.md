@@ -335,7 +335,8 @@ against it:
 GVS workers run pinned to their own physical cores (`cluster/cpu_slice.py`), because unpinned
 JAX processes grow ~5 threads per visible CPU.
 
-The learned forward model (`--fk learned`) is CLOSED as not worth it (2026-09-30; `CLAUDE.md`,
+The learned forward model (`--fk learned`) is CLOSED for the paper (2026-09-30; the hardware study that
+uses this arm as a stand-in is `docs/learned-fk-feasibility.md`; `CLAUDE.md`,
 the soft PCS arm's section). This robot's exact forward model is expensive, and that is what keeps
 a time-matched joint-space baseline from fitting cheap restarts into one learned solve.
 

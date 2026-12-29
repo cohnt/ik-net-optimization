@@ -1,0 +1,30 @@
+# The chained network's settings at 30000 recorded poses, on the grid of marker_fk_fits_recipe_chain10k_{a,b}.txt: how
+# few poses are enough once the settings suit them? Read by VALIDATION loss only; three subsets each.
+
+recipe_chain_n30000_w128_wd0.1_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 0.1 --subset 0 --structure chain
+recipe_chain_n30000_w128_wd0.3_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 0.3 --subset 0 --structure chain
+recipe_chain_n30000_w128_wd1.0_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 1.0 --subset 0 --structure chain
+recipe_chain_n30000_w256_wd0.1_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 0.1 --subset 0 --structure chain
+recipe_chain_n30000_w256_wd0.3_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 0.3 --subset 0 --structure chain
+recipe_chain_n30000_w256_wd1.0_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 1.0 --subset 0 --structure chain
+recipe_chain_n30000_w512_wd0.1_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 0.1 --subset 0 --structure chain
+recipe_chain_n30000_w512_wd0.3_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 0.3 --subset 0 --structure chain
+recipe_chain_n30000_w512_wd1.0_k0 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 1.0 --subset 0 --structure chain
+recipe_chain_n30000_w128_wd0.1_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 0.1 --subset 1 --structure chain
+recipe_chain_n30000_w128_wd0.3_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 0.3 --subset 1 --structure chain
+recipe_chain_n30000_w128_wd1.0_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 1.0 --subset 1 --structure chain
+recipe_chain_n30000_w256_wd0.1_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 0.1 --subset 1 --structure chain
+recipe_chain_n30000_w256_wd0.3_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 0.3 --subset 1 --structure chain
+recipe_chain_n30000_w256_wd1.0_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 1.0 --subset 1 --structure chain
+recipe_chain_n30000_w512_wd0.1_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 0.1 --subset 1 --structure chain
+recipe_chain_n30000_w512_wd0.3_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 0.3 --subset 1 --structure chain
+recipe_chain_n30000_w512_wd1.0_k1 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 1.0 --subset 1 --structure chain
+recipe_chain_n30000_w128_wd0.1_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 0.1 --subset 2 --structure chain
+recipe_chain_n30000_w128_wd0.3_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 0.3 --subset 2 --structure chain
+recipe_chain_n30000_w128_wd1.0_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 128 --weight-decay 1.0 --subset 2 --structure chain
+recipe_chain_n30000_w256_wd0.1_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 0.1 --subset 2 --structure chain
+recipe_chain_n30000_w256_wd0.3_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 0.3 --subset 2 --structure chain
+recipe_chain_n30000_w256_wd1.0_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 256 --weight-decay 1.0 --subset 2 --structure chain
+recipe_chain_n30000_w512_wd0.1_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 0.1 --subset 2 --structure chain
+recipe_chain_n30000_w512_wd0.3_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 0.3 --subset 2 --structure chain
+recipe_chain_n30000_w512_wd1.0_k2 --n 30000 --layout plates --marker-noise-mm 0.3 --force-error 0.5 --width 512 --weight-decay 1.0 --subset 2 --structure chain

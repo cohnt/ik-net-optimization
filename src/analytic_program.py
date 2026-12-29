@@ -172,6 +172,8 @@ class AnalyticProgramMixin:
         `GraspCStart` (PI, 2026-10-08: anchoring on a known-valid grasp is accepted).'''
         if getattr(self, "target_mug", None) is None:
             return np.asarray(self.target_rpy, dtype=float)
+        if self.options.grasp_anchor != "generating_pose":
+            raise NotImplementedError("grasp_anchor is a control of the learned grasp; this arm's start would ignore it")
         X = self.target_mug.middle
         if self.options.legacy_robot_settings and self.LEGACY_GRASP_START_RPY is not None:
             return np.array([*X.translation(), *self.LEGACY_GRASP_START_RPY])

@@ -18,6 +18,7 @@ refused submit must make NO sbatch call. What it pins:
   * collect.sh extracts plain files and refuses an archive with a symlink.
 """
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -45,7 +46,7 @@ def check(cond, msg, detail=""):
 
 STUBS = {
     "sbatch": r'''#!/bin/bash
-echo "sbatch $* | LIK_ROOT=${LIK_ROOT:-} EXPECT_MANIFEST_SHA=${EXPECT_MANIFEST_SHA:-UNSET} IMAGE_SHA256=${IMAGE_SHA256:-} EXPECT_GPU=${EXPECT_GPU:-} PROCS=${PROCS:-} MANIFEST=${MANIFEST:-}" >> $S/sbatch.log
+echo "sbatch $* | LIK_ROOT=${LIK_ROOT:-} EXPECT_MANIFEST_SHA=${EXPECT_MANIFEST_SHA:-UNSET} IMAGE_SHA256=${IMAGE_SHA256:-} EXPECT_GPU=${EXPECT_GPU:-} PROCS=${PROCS:-} MANIFEST=${MANIFEST:-} TMPD=${APPTAINER_TMPDIR:-} FLOW=${FLOW_BUNDLE:-}/${FLOW_SOURCE:-}/${FLOW_RUN:-}/${FLOW_BATCH:-}/${FLOW_STEP:-}/${FLOW_ARGS:-}" >> $S/sbatch.log
 echo 4242
 ''',
     "squeue": r'''#!/bin/bash
@@ -59,6 +60,7 @@ case "$args" in
         tl=$(cat $S/timeleft 2>/dev/null || echo 10:00:00)
         echo "$tl"; [ -f $S/array_master ] && [ "$j" = "$(cat $S/array_master)" ] && echo "$tl" ;;
   *%T*) cat $S/jobstate/$j 2>/dev/null ;;
+  *%j*) cat $S/myqueue 2>/dev/null ;;
 esac
 exit 0
 ''',
@@ -148,7 +150,8 @@ class Fx:
         e = dict(os.environ, PATH=self.bin + ":" + os.environ["PATH"], HOME=self.H, XDG_RUNTIME_DIR=self.S + "/xdg",
                  TMPDIR=self.S + "/tmp", CS_DEST=DEST, CS_ROOT=self.CSR, CSAIL_ROOT_PREFIX=self.S + "/data",
                  CSAIL_SSH_SH=self.S + "/csail_ssh_stub.sh", S=self.S, REALRSYNC=REALRSYNC)
-        for k in ("SSH_AUTH_SOCK", "SSH_AGENT_PID", "EXPECT_MANIFEST_SHA", "STAGE_SUBDIR", "GPU", "EXCLUDE_NODES"):
+        ## SLURM*: on a real compute node the suite itself runs inside a job, whose name, node and array must not reach the scripts under test.
+        for k in ["SSH_AUTH_SOCK", "SSH_AGENT_PID", "EXPECT_MANIFEST_SHA", "STAGE_SUBDIR", "GPU", "EXCLUDE_NODES"] + [k for k in e if k.startswith("SLURM")]:
             e.pop(k, None)
         e.update(kw)
         return e
@@ -265,7 +268,7 @@ def t_submit():
         r = fx.script("submit.sh", "cluster/m_six.txt", "img", "3", GPU="l40s")
         expect("l40s submit succeeds", r, 0, "JOB=4242", "PLAN:")
         line = sb()[0]
-        for tok in ("--array=0-2%3", "--requeue", "--open-mode=append", "-A locomotion", "-p csail-shared-l40s",
+        for tok in ("--array=0-2%3", "--requeue", "--open-mode=append", "-A csail", "-p csail-shared-l40s",
                     "-q shared-if-available", "--constraint=nvidia_l40s", "--gpus=1", "--time=1-00:00:00", "--job-name=lik_m_six_",
                     f"--chdir={fx.root()}", f"--output={fx.root()}/logs/%x-%A_%a.out", "PROCS=1", "EXPECT_GPU=L40S",
                     "MANIFEST=cluster/m_six.txt", f"IMAGE_SHA256={fx.imgsha}", "/cluster/csail/job.sh"):
@@ -278,14 +281,16 @@ def t_submit():
         check(len(sb()) == 1, "and makes no sbatch call")
         # h200: the lab node is excluded; recorded bad nodes and EXCLUDE_NODES join the one --exclude
         # jobs before the hostname -s fix logged the FQDN (torralba-3090-1.csail.mit.edu): it must still be excluded
-        open(fx.CSR + "/bad_nodes.log", "w").write("2026-11-26 node-bad.csail.mit.edu job 9: nvidia-smi failed\n")
+        open(fx.CSR + "/bad_nodes.log", "w").write("2026-11-26 node-bad.csail.mit.edu job 9: nvidia-smi failed\n2026-12-28 gpu19-1.drl job 10: cuInit 999\n")
         r = fx.script("submit.sh", "cluster/m_two.txt", "img", "1", GPU="h200", EXCLUDE_NODES="nodeX")
         expect("h200 submit succeeds", r, 0, "JOB=4242")
         line = sb()[1]
-        check("-A locomotion -p csail-shared-h200" in line and "--exclude=tedrake-h200-1,node-bad,nodeX" in line and line.count("--exclude") == 1,
-              "h200 (csail-shared-h200 since the 2026-12 rename) excludes the lab node, a recorded bad node and the caller's list", line)
+        check("-A csail -p csail-shared-h200" in line and "--exclude=tedrake-h200-1,gpu19-1.drl,node-bad,nodeX" in line and line.count("--exclude") == 1,
+              "h200 (csail-shared-h200 since the 2026-12 rename) excludes the lab node, the recorded bad nodes (one with a dot in its Slurm name) and the caller's list", line)
         r = fx.script("submit.sh", "cluster/m_six.txt", "img", "1", GPU="csail-h200")
         expect("csail-h200 uses -A csail -p csail-shared-h200 (HARDWARE blocks it for m_six)", r, 5)
+        r = fx.run("bash -c '. cluster/csail/csail_common.sh; . cluster/csail/csail_submit.sh; for k in v100 h100; do csail_gpu_args $k; csail_gpu_regex $k; done'")
+        check("-A csail -p csail-shared-v100" in r[1] and "V100\n" in r[1] and "--constraint=nvidia_h100_80gb_hbm3" in r[1] and "H100\n" in r[1], "V100 and H100 are known kinds", r[1])
         fx.write("cluster/m_c.txt", "i1|-|scripts/fake_bench.py|--tag i1\n")
         fx.commit("manifest c")
         staged(fx)
@@ -321,8 +326,10 @@ def t_submit():
 
 
 def job_env(fx, sid, restart, **kw):
+    ## ITEM_TIMEOUT 90, not 60: run_items.sh refuses an item with under 60 s of its budget left, so at 60 one tick of the clock
+    ## between the claim and the start lost the item, on slow nodes now and then (job 6675204, 2026-12-29).
     return fx.env(LIK_ROOT=fx.root(), LIK_CS_ROOT=fx.CSR, IMAGE=fx.CSR + "/images/img.sif", IMAGE_SHA256=fx.imgsha,
-                  EXPECT_GPU="L40S", MANIFEST="cluster/m_six.txt", ITEM_TIMEOUT="60",
+                  EXPECT_GPU="L40S", MANIFEST="cluster/m_six.txt", ITEM_TIMEOUT="90",
                   SLURM_JOB_ID=str(sid), SLURM_RESTART_COUNT=str(restart), SLURM_JOB_PARTITION="csail-shared-l40s",
                   SLURM_JOB_NODELIST="nodeA", CUDA_VISIBLE_DEVICES="GPU-abc", LIK_TMP_BASE=fx.S + "/tmp", **kw)
 
@@ -453,6 +460,118 @@ esac
 """
 
 
+def light_stand_ins(fx):
+    """For jobs that need no image: a stand-in uv, fetched by a stand-in curl (its own hash pinned in the scratch copy), and a stand-in python."""
+    os.makedirs(fx.R + "/cluster/engaging")
+    for f in ("light_env.sh", "flow_one_gpu.sh", "engaging/constraints.txt"):
+        shutil.copy(f"{REPO}/cluster/{f}", f"{fx.R}/cluster/{f}")
+    os.makedirs(fx.S + "/uvdir/uv-x86")
+    for path, body in ((fx.S + "/uvdir/uv-x86/uv", '#!/bin/bash\necho "uv $*" >> %s/uv.log\n[ "$1" != venv ] || { d="${@: -1}"; mkdir -p "$d/bin"; cp %s/flow_py "$d/bin/python"; }\n' % (fx.S, fx.S)),
+                       (fx.S + "/flow_py", '#!/bin/bash\n[ "$1" != - ] || { cat > /dev/null; exit 0; }\necho "py $*" >> %s/flow_py.log\ncase "$*" in *RegisterBundle*) echo "noise on import"; echo robot_n1 ;; *pick_flow_checkpoint*) echo "best: step 4, held-out NLL -1.5" ;; esac\n' % fx.S),
+                       (fx.bin + "/curl", '#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done\n[ -f %s/bad_uv ] && echo tampered > "$out" || cp %s/uv.tar.gz "$out"\n' % (fx.S, fx.S))):
+        open(path, "w").write(body)
+        os.chmod(path, 0o755)
+    subprocess.run(["tar", "-czf", fx.S + "/uv.tar.gz", "-C", fx.S + "/uvdir", "uv-x86"], check=True)
+    sha = subprocess.run(["sha256sum", fx.S + "/uv.tar.gz"], capture_output=True, text=True).stdout.split()[0]
+    light = open(fx.R + "/cluster/light_env.sh").read()
+    pinned = re.search(r"^LIGHT_UV_SHA=([0-9a-f]{64})", light, re.M).group(1)
+    fx.write("cluster/light_env.sh", light.replace(pinned, sha))
+
+
+def t_flow():
+    """Flow training without the image: what submit_flow.sh submits and refuses, and the payload start to end with a
+    stand-in uv (fetched by a stand-in curl, its own hash pinned in the scratch copy) and a stand-in python."""
+    fx = Fx()
+    try:
+        light_stand_ins(fx)
+        fx.write("models/marker_fk/n1/bundle.json", "{}\n")
+        fx.commit("flow")
+        staged(fx)
+        kw = dict(GPU="rtx6000ada", FLOW_BUNDLE="n1", FLOW_RUN="b1_n6", FLOW_STEP="9", FLOW_ARGS="--max_steps=9,--nb_nodes=6")
+        expect("flow: a model whose weights were not staged is refused", fx.script("submit_flow.sh", **kw), 4, "weights are not in the staged tree")
+        root = fx.root()
+        open(root + "/repo/models/marker_fk/n1/fk.npz", "w").write("weights")
+        fx.clear("sbatch.log")
+        r = fx.script("submit_flow.sh", **kw)
+        line = (fx.log("sbatch.log") or [""])[-1]
+        check(r[0] == 0 and all(w in line for w in ("-p csail-shared-rtx6000ada", "--constraint=nvidia_rtx_6000_ada_generation", "--requeue", "--gpus=1 ",
+              "--job-name=lik_flow_b1_n6_", "FLOW=n1/network/b1_n6/2048/9/--max_steps=9,--nb_nodes=6")) and "--export" not in line,
+              "flow: one preemptible GPU of the kind asked for, resumable, with the run's settings whole", r[1] + line)
+        open(fx.S + "/myqueue", "w").write("77 lik_flow_b1_n6_153000\n78 lik_flow_other_153000\n")
+        fx.clear("sbatch.log")
+        expect("flow: a second job on a run still in the queue is refused", fx.script("submit_flow.sh", **kw), 4, "job 77 already trains b1_n6")
+        check(not fx.log("sbatch.log"), "no sbatch after that refusal")
+        # ---- the payload
+        man = subprocess.run(f"sha256sum < {root}/repo/.staged-manifest.sha256", shell=True, capture_output=True, text=True).stdout.split()[0]
+        env = dict(LIK_ROOT=root, LIK_CS_ROOT=fx.CSR, EXPECT_MANIFEST_SHA=man, EXPECT_GPU="L40S", SLURM_JOB_ID="900", SLURM_RESTART_COUNT="1",
+                   LIK_TMP_BASE=fx.S + "/tmp", LIK_TMP_NEED_GB="0", FLOW_BUNDLE="n1", FLOW_SOURCE="network", FLOW_RUN="b1_n6", FLOW_BATCH="2048",
+                   FLOW_STEP="9", FLOW_ARGS="--max_steps=9,--nb_nodes=6")
+        run_dir = fx.CSR + "/train/b1_n6"
+        open(fx.S + "/bad_uv", "w").close()
+        expect("flow job: an installer with another hash stops the job before it runs", fx.run(f"bash {spool(fx, 'flow_job.sh')}", cwd=root, **env), 7,
+               "STOP: uv is not the pinned one")
+        check(not fx.log("uv.log") and not fx.log("flow_py.log"), "flow job: nothing of that installer ran")
+        os.remove(fx.S + "/bad_uv")
+        r = fx.run(f"bash {spool(fx, 'flow_job.sh')}", cwd=root, **env)
+        check(r[0] == 0 and os.path.exists(run_dir + "/DONE") and "L40S" in open(run_dir + "/hardware.log").read(),
+              "flow job: reaches its end, writes the run's sentinel and records the GPU", r[1])
+        uv, py = "\n".join(fx.log("uv.log")), "\n".join(fx.log("flow_py.log"))
+        check("torch==2.14.0+cu126" in uv and f"-c {root}/repo/cluster/engaging/constraints.txt" in uv and "--no-deps jrl @ git+" in uv,
+              "flow job: installs the pinned packages under the images' constraints", uv)
+        for want, why in ((f"build_flow_dataset.py --bundle {root}/repo/models/marker_fk/n1 --source network --training-set-size 25000000", "draws the full dataset"),
+                          (f"train_ddp --robot_name=robot_n1 --run_dir={run_dir} --ckpt_path=auto --num_nodes=1 --gpus_per_node=1 --batch_size=2048 --disable_wandb --max_steps=9 --nb_nodes=6",
+                           "trains on one GPU, resuming from the run's own checkpoints"),
+                          (f"convert_pkl_to_npz.py {run_dir}/export/robot_n1__n6__step9.pkl", "exports the asked step as npz")):
+            check(want in py, "flow job: " + why, py)
+        check(not os.listdir(fx.S + "/tmp") or not any(d.startswith("lik_900") for d in os.listdir(fx.S + "/tmp")), "flow job: its environment is gone from the node")
+        fx.clear("flow_py.log")
+        os.makedirs(fx.CSR + "/train/b3_n6/checkpoints")
+        for step in (2, 4, 9):
+            open(f"{fx.CSR}/train/b3_n6/checkpoints/ikflow-checkpoint-step={step}.ckpt", "w").close()
+        r = fx.run(f"bash {spool(fx, 'flow_job.sh')}", cwd=root, **dict(env, FLOW_RUN="b3_n6", FLOW_STEP="best", FLOW_SOURCE="recording", FLOW_DATA="results/marker_fk/walks"))
+        py = "\n".join(fx.log("flow_py.log"))
+        check(r[0] == 0 and f"--source recording --data {root}/results/marker_fk/walks" in py and f"ikflow-checkpoint-step=4.ckpt {fx.CSR}/train/b3_n6/export/robot_n1__n6__stepbest.pkl" in py
+              and os.listdir(fx.CSR + "/train/b3_n6/checkpoints") == ["ikflow-checkpoint-step=4.ckpt"], "flow job: a recording's best checkpoint is exported as stepbest, and only that one stays", r[1] + py)
+        expect("flow job: a GPU of another kind stops it", fx.run(f"bash {spool(fx, 'flow_job.sh')}", cwd=root, **dict(env, EXPECT_GPU="A100", FLOW_RUN="b2_n6")), 1,
+               "not A100")
+    finally:
+        fx.close()
+
+
+def t_fits():
+    """Network fits without the image: what submit_fits.sh submits and refuses, and the payload start to end."""
+    fx = Fx()
+    try:
+        light_stand_ins(fx)
+        fx.write("cluster/marker_fk_fits_two.txt", "# a list\na --data ../results/marker_fk/walks/w1 --n 5\nb --data ../results/marker_fk/walks/w2 --n 5\n")
+        fx.commit("fits")
+        staged(fx)
+        root = fx.root()
+        kw = dict(GPU="a100", FITS="marker_fk_fits_two.txt", GPUS="2")
+        fx.clear("sbatch.log")
+        for w in ("w1", "w2"):
+            expect(f"fits: a list whose recording {w} is not in the tree is refused", fx.script("submit_fits.sh", **kw), 4, "no recording ../results/marker_fk/walks/" + w)
+            os.makedirs(f"{root}/results/marker_fk/walks/{w}")
+            for f in ("test.npz", "meta.json"):
+                open(f"{root}/results/marker_fk/walks/{w}/{f}", "w").write("x")
+        expect("fits: an untracked list is refused", fx.script("submit_fits.sh", **dict(kw, FITS="marker_fk_fits_none.txt")), 2, "not tracked")
+        check(not fx.log("sbatch.log"), "no sbatch after a refusal")
+        r = fx.script("submit_fits.sh", **kw)
+        line = (fx.log("sbatch.log") or [""])[-1]
+        check(r[0] == 0 and all(w in line for w in ("-p csail-shared-a100", "--requeue", "--nodes=1 --gpus=2 --cpus-per-task=16 --mem=96G", "--job-name=lik_fits_two_")),
+              "fits: preemptible GPUs of one node, CPUs and memory by their number", r[1] + line)
+        man = subprocess.run(f"sha256sum < {root}/repo/.staged-manifest.sha256", shell=True, capture_output=True, text=True).stdout.split()[0]
+        env = dict(LIK_ROOT=root, LIK_CS_ROOT=fx.CSR, EXPECT_MANIFEST_SHA=man, EXPECT_GPU="L40S", SLURM_JOB_ID="901", LIK_TMP_BASE=fx.S + "/tmp", LIK_TMP_NEED_GB="0",
+                   FITS="marker_fk_fits_two.txt", OUT="results/marker_fk/fits_motion", PER_GPU="4")
+        r = fx.run(f"bash {spool(fx, 'fit_job.sh')}", cwd=root, **env)
+        py = "\n".join(fx.log("flow_py.log"))
+        check(r[0] == 0 and f"run_fits.py cluster/marker_fk_fits_two.txt --data {root}/results/marker_fk/data --out-root {root}/results/marker_fk/fits_motion --per-gpu 4" in py,
+              "fits job: runs the list and reaches its end", r[1] + py)
+        check(not os.path.isdir(fx.S + "/tmp") or not any(d.startswith("lik_901") for d in os.listdir(fx.S + "/tmp")), "fits job: its environment is gone from the node")
+    finally:
+        fx.close()
+
+
 def t_dry_runs():
     """Dry run of the two other job payloads: bash -n on every script, then a stub run with a fake SLURM environment
     (real paths under a scratch dir, cwd = the --chdir target, apptainer/python/nvidia-smi/sbatch stubs). job.sh's own
@@ -528,6 +647,29 @@ def t_dry_runs():
         fx.close()
 
 
+def t_build_submit():
+    """build_image.sh submit: tig-cpu by default; with LOCAL_NODE the same job on that shared GPU node's own disk, preemptible."""
+    fx = Fx()
+    try:
+        staged(fx)
+        sb = lambda: "\n".join(fx.log("sbatch.log"))  # noqa: E731
+        r = fx.script("build_image.sh", "submit")
+        expect("a build is submitted to tig-cpu", r, 0, "submitted lik_build_")
+        check("-p tig-cpu -q tig-main" in sb() and "--mem=26G" in sb() and "TMPD= " in sb() and "--requeue" not in sb(),
+              "it is not preemptible and picks its own work folder", sb())
+        fx.clear("sbatch.log")
+        r = fx.script("build_image.sh", "submit", LOCAL_NODE="some-a100-1", LOCAL_PART="csail-shared-a100")
+        expect("a build on a node's own disk is submitted", r, 0, "submitted lik_build_")
+        check(all(w in sb() for w in ("-p csail-shared-a100", "--requeue", "--nodelist=some-a100-1", "TMPD=/tmp/lik_build_")) and "--gpus" not in sb(),
+              "it is preemptible, on that node's /tmp, and asks for no GPU", sb())
+        fx.clear("sbatch.log")
+        expect("a node without its partition is refused", fx.script("build_image.sh", "submit", LOCAL_NODE="some-a100-1"), 2, "LOCAL_PART")
+        expect("the lab node is refused", fx.script("build_image.sh", "submit", LOCAL_NODE="tedrake-h200-1", LOCAL_PART="csail-shared-h200"), 2, "lab node")
+        check(not fx.log("sbatch.log"), "no sbatch after a refusal")
+    finally:
+        fx.close()
+
+
 def t_guards():
     """The three guards of 2026-11-26: submit.sh refuses a walltime that cannot fit ITEM_TIMEOUT + 300; every array
     task reads ITS end time (the master-id task once read none and claimed without limit); a task that claims
@@ -578,7 +720,7 @@ def t_guards():
         shim = f"{fx.root()}/repo/cluster/csail/shim/squeue"
         p = subprocess.run(["bash", shim, "-h", "-j", "1", "-o", "%L"], env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
         check(p.stdout.strip() == "0:00:00", "the in-image shim fails closed without JOB_END_EPOCH (0 s left)", p.stdout + p.stderr)
-        # (3) NOTHING CLAIMED: 5 min left, an item needs 60 + 300 s
+        # (3) NOTHING CLAIMED: 5 min left, an item needs 90 + 300 s
         open(fx.S + "/timeleft", "w").write("00:05:00\n")
         rc, out, ran = job(903, SLURM_ARRAY_JOB_ID="903", SLURM_ARRAY_TASK_ID="0")
         check(rc == 4 and "NOTHING CLAIMED" in out and "6 remain unclaimed" in out and not ran,
@@ -642,6 +784,9 @@ def t_blackhole():
         os.remove(fx.S + "/scontrol_update_fail")
         rc, out, upd = job(954)
         check(rc == 3 and "not an array job" in out and not upd, "outside an array no ExcNodeList update is tried", out[-800:])
+        rc, out, upd = job(955, **dict(arr, SLURMD_NODENAME="gpu19-1.drl"))
+        check(rc == 3 and upd == ["scontrol update JobId=950 ExcNodeList=gpu19-1.drl"] and open(bad).read().splitlines()[-1].split()[1] == "gpu19-1.drl",
+              "a faulty node is recorded under Slurm's name for it, which may hold a dot", f"rc={rc} upd={upd}\n{out[-800:]}")
         # a follow-on array chained to the one it continues: DEPENDENCY passes through to sbatch, validated
         sb = lambda: fx.log("sbatch.log")  # noqa: E731
         r = fx.script("submit.sh", "cluster/m_six.txt", "img", "4", GPU="l40s", MAX_RUNNING="2", DEPENDENCY="afterany:3212436")
@@ -658,7 +803,7 @@ def t_blackhole():
         fx.close()
 
 
-GROUPS = {"fast": [t_stage, t_submit, t_job, t_preempt, t_collect, t_dry_runs, t_guards, t_blackhole]}
+GROUPS = {"fast": [t_stage, t_submit, t_job, t_preempt, t_collect, t_flow, t_fits, t_dry_runs, t_build_submit, t_guards, t_blackhole]}
 
 
 def main():
