@@ -239,34 +239,41 @@ then assess the time needed to collect that data in terms of the settling time o
   the mug's position do.
 - Part of the loss at 300 is in the solving: in three of the five finished pose rows one or two of the 60 targets have no solution at all on that network.
 
-**How long it takes depends on what is known about the arm's lag.** The arm is taken to follow its command with one lag; after one settling time T a step is within 2%. Recorded: the boundary walk by an arm that
-moves so fast that the fingertip trails its command by so much, and settled poses before they are quite reached; learned from the command as sent, or from the command passed through the lag as it is judged.
-The need: networks off by 4.5 / 18 mm pass on both tasks (3,000 poses of a realistic recording, above); at 6 / 46 mm (path 300) poses miss the bar. The cheapest recordings tried that come near it, one of each:
+**How long it takes: 1,500 to 2,000 settling times if the lag is ignored, 250 to 770 if it is corrected, and the recording itself shows it.** (Rewritten at 21:10 after a critic; an earlier version gave settled
+poses the lead.) The arm is taken to follow its command with one lag; after one settling time T a step is within 2%. Recorded: the boundary walk by an arm that moves so fast that the fingertip trails its
+command by so much, and settled poses before they are quite reached; learned from the command as sent, or from the command passed through the lag as it is judged.
 
-| known about the lag | recorded | network, typical / worst 1%, mm | settling times |
+*The lag is read off the recording*: networks learned with the lag judged at several values, compared by their loss on blocks held out of that same recording, which a real one has too (short fits, 15,000 steps). The
+loss falls tenfold and more towards the right value and rises again beyond it:
+
+| recorded | settling times | lag it points to, over the true one | the same with 0.3 mm marker noise |
 | --- | --- | --- | --- |
-| nothing | 1,000 settled poses, 1.5 T each | 4.3 / 21 | **1,500** |
-| | 1,000 settled poses, 2 T each | 1.7 / 13 | 2,000 |
-| | 3,000 settled poses, 1.5 T each | 2.8 / 11 | 4,500 |
-| | walk and faces, 3,000, trailing by 13 mm | 8.9 / 31 | 25,600 |
-| | walk and faces, 10,000, trailing by 13 mm | 5.8 / 17 | 85,000 |
-| to 20% | walk and faces, 3,000, trailing by 43 mm | 6.3 / 23 | 7,700 |
-| | walk and faces, 10,000, trailing by 43 mm | 3.3 / 11 | 25,600 |
-| to 10% | walk and faces, 3,000, trailing by 130 mm | 10 / 35 | 2,600 |
-| to 5% | walk and faces, 3,000, trailing by 130 mm | 5.1 / 19 | 2,600 |
-| | walk and faces, 1,000, trailing by 130 mm | 9.5 / 40 | 850 |
-| | 1,000 settled poses, 0.5 T each, corrected | 18 / 91 | 500 |
-| exactly | walk and faces, 1,000, trailing by 430 mm | 2.8 / 21 | **260** |
-| | walk and faces, 3,000, trailing by 430 mm | 0.8 / 6.3 | 770 |
+| walk and faces, 1,000, trailing by 430 mm | 256 | 0.997 | 0.998 |
+| 1,000 settled poses, 0.25 T each | 250 | 1.0005 | 1.0005 |
 
-- **Without knowing the lag, settled poses are the cheaper recording by far**: 1.5 to 2 settling times at each of 1,000 poses. While waiting, the error dies off exponentially (15 mm left after one settling time,
-  2 mm after one and a half); in motion it only falls in proportion to the speed. One settling time is too short a wait (18 mm typical, however many poses).
-- **But what saves the time is knowing the lag, not moving** (corrected at 20:30 after a critic). The exact lag was tried for the walk only; settled poses recorded early would gain from it as well. **And the
-  recording may well give the lag away by itself**: the networks' error on held-out stretches falls a hundredfold where the lag is judged right (path 3,000 trailing by 430 mm: 1.0e-2 at 10% too short, 3.3e-3
-  at 5%, 3.4e-5 at the true one), which a real recording shows too. If so, no wait is needed on an arm that follows with one lag. Both are being run.
-- The rows are not equally good: only 2,000 settling times (settled), 25,600 (lag known to 20%) and 770 (exact) meet 4.5 / 18 mm on both counts. One recording of each kind, weight decay 0.1 throughout.
-- Very fast motion has a price of its own: the arm cuts the corners of the commanded path and reaches less of its range (2.8 / 21 mm at 1,000 against 1.4 / 8.7 for the slow one).
-- An arm that creeps, or swings, has no single lag; that is not covered. Nor is noise: these are exact data.
+*What the networks are worth*, fingertip error, typical / worst 1%, mm, over the whole box and at the good solutions (grasps, `error_at_solutions.py`); one recording each:
+
+| lag | recorded | settling times | over the box | at good grasps |
+| --- | --- | --- | --- | --- |
+| ignored | 1,000 settled poses, 1.5 T each | **1,500** | 4.3 / 21 | 3.4 / 7.6 |
+| | 1,000 settled poses, 2 T each | **2,000** | 1.7 / 13 | 1.0 / 3.6 |
+| | walk and faces, 3,000, trailing by 13 mm | 25,600 | 8.9 / 31 | |
+| known | walk and faces, 1,000, trailing by 430 mm | **256** | 2.8 / 21 | 1.5 / 6.6 |
+| | walk and faces, 3,000, trailing by 430 mm | **770** | 0.8 / 6.3 | 0.5 / 1.7 |
+| | 1,000 settled poses, 0.25 T each | 250 | 5.3 / 525 | 0.9 / 12.5 |
+| | 1,000 settled poses, 0.5 T each | 500 | 1.9 / 34 | 0.8 / 4.0 |
+| 1% off | walk and faces, 1,000, trailing by 430 mm | 256 | 5.0 / 27 | 2.9 / 12 |
+| | walk and faces, 3,000, trailing by 430 mm | 770 | 2.3 / 10 | 1.6 / 7.1 |
+| | 1,000 settled poses, 0.5 T each | 500 | 5.4 / 50 | 3.6 / 8.9 |
+| 5% off | walk and faces, 3,000, trailing by 130 mm | 2,600 | 5.1 / 19 | |
+
+- **What saves the time is correcting for the lag**, and an arm that does follow with one lag gives it away: nothing need be known beforehand. Then either way of recording takes 250 to 770 settling times.
+- **At equal time and equal knowledge the walk is the safer of the two**: settled poses read early never reach the ends of the range, so their networks are wildly wrong there (worst 1% 525 mm at 250 settling times, 34 at
+  500), though as good or better where good solutions are.
+- **Ignoring the lag, only waiting works**: while waiting the error dies off exponentially (15 mm left after one settling time, 2 mm after one and a half); in motion it only falls in proportion to the speed.
+- The lag has to be right within about 1%; at 5% most of the gain is gone.
+- **All of this stands on the arm having one lag**, the same for every rod and everywhere. An arm that creeps, swings, or lags differently from place to place needs a better model of its motion, or waiting; the losses above would
+  show it, by not falling as far as a settled recording's. The first thing to try on the real arm is a few steps of the command, watched until the arm is still.
 
 ### The forward network: accuracy by number of recorded poses
 
