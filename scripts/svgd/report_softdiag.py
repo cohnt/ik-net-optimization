@@ -229,8 +229,8 @@ def rollout(a):
 def arms(a):
     _, ref = fielded(a.results, "soft12_n6_pose_none_uniform_svgdL")
     ref_cells = {(r["target"], r["guess"]): r for r in ref["records"]["learned"]}
-    print("\n== causal arms, soft12 pose none uniform, 30 s clock (or a step cap, --arms); FULLB = the same cells at 180 s")
-    for arm in ("pin", "iso1e3", "none"):
+    print("\n== causal arms, soft12 pose none uniform, 60 s clock (or a step cap, --arms); FULLB = the same cells at 180 s")
+    for arm in ("iso1e3", "none") if not a.arms else ("pin", "iso1e3", "none"):
         rs = []
         paths = (glob.glob(f"{a.arms}/arms_{arm}_*.summary.json") if a.arms else
                  glob.glob(f"{a.results}/*/benchmark/mb_SOFTDIAG_soft12_n6_pose_none_uniform_{arm}/summary.json"))
