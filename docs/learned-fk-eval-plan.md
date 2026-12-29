@@ -326,6 +326,18 @@ an arm's errors change, and that goes on the list of things to measure. Compared
 **Nothing longer follows** (Tommy, 13:12, asked about 3,000 for the slow kind): *"No need. All of this is ultimately exploratory, and will depend on the real arm. Let's not be ridiculous about planning for every possible
 outcome."* These six recordings are the last experiment of this study.
 
+**Result (all 18 rows checked on the arm at 16:36; recounted at 16:41 with separate code, no difference): by the rule above neither kind passes.** By recording, no contact:
+
+| kind | grasps | poses | knows only the mug's position |
+| --- | --- | --- | --- |
+| fresh | 99.4, 98.3, 98.8 | 98.5, 97.9, **94.4** | 98.3, 97.3, 97.5 |
+| slow | 76.5, 82.1, 74.6 | 67.5, 66.5, 67.1 | 77.1, 75.2, 68.8 |
+
+- **Fresh was expected to pass and does not**: with recording 3 it holds 453 of 480 poses, 456 are needed. It is level with 3,000 settled poses that carry the same errors, which pass as narrowly (460).
+- **Slow fails, below 1,000 noisy settled poses**, not like them. The count given above for it, "about as many separate errors as 1,000 settled poses have", was too kind: with a correlation that falls to 1/e over one unit, independent values
+  are usually counted one per two units, so 500.
+- Tables, comparisons and what it means for a real arm: feasibility document, end of "Recording while the arm moves".
+
 ## Known limits, stated with the result
 
 In E3 one recording, one forward network, one training run per flow (E4 repeats the headline on others); margin levels were already seen on seed 1 in actuation space, on
