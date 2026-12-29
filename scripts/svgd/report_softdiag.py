@@ -5,13 +5,16 @@ PCS arm with the mobile base.  Reads collected files only; runs nothing.
               steps, milliseconds per inner step, redraws, feasible particles, stop reasons.
   census      `census_*.jsonl` of cluster/softdiag_cpu_job.sh: what the guard and the kernel see of a
               runaway particle, at the draw and one step later, on three robots.
-  facing      each facing target's share of runaway draws against its recorded solves out of 8.
+  dose        how many of a swarm's in-range particles ONE step loses, by how many huge runaways
+              (past the guard's 1e3) the draw holds.
+  facing      each facing target's share of runaway draws against its recorded solves out of 8, and
+              the number of runaway-free swarms a failing cell's ~1,300 redraws are expected to hold.
   rollout     `roll_*.jsonl`: the same draw under four dynamics, and what runaway neighbours do to an
               in-range particle's step.
-  gpu         the `mb_SOFTDIAG_*` runs against FULLB's record on the same cells.
+  arms        the causal arms (cluster/manifest_mb_softdiag.txt) against FULLB's record on the same cells.
 
 Usage:  python scripts/svgd/report_softdiag.py --data results/softdiag/<stamp> \
-            [--results results] [--sections persisted,census,facing,rollout,gpu]
+            [--results results] [--sections persisted,census,dose,facing,rollout,arms]
 """
 
 import argparse
@@ -25,7 +28,8 @@ import numpy as np
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 RUNAWAY, GUARD = 10.0, 1e3
 REACH_BINS = [(0, .6), (.6, .8), (.8, .94), (.94, 1.2), (1.2, 1.6), (1.6, 9)]
-SECTIONS = ("persisted", "census", "facing", "rollout", "gpu")
+CHECKS = 1300               # outer checks a failing soft12 cell runs in 180 s (persisted section)
+SECTIONS = ("persisted", "census", "dose", "facing", "rollout", "arms")
 
 
 def summary(results, tag):
@@ -85,6 +89,19 @@ def persisted(a):
                   f"{med([v['n_feasible'] for v in c]):19.0f}")
 
 
+    s = summary(a.results, "mb_FULLBP_soft12_n6_pose_none_uniform_svgdL")
+    rs = s["records"]["learned"]
+    print(f"\npaired start, pose uniform: the cells' own start reach is at most "
+          f"{max(r['start_conditioning_reach'] for r in rs):.2f} m; solved {sum(bool(r['feasible']) for r in rs)}/{len(rs)}")
+    print("variant C, uniform rows: solved cells, how many of them converged, median feasible particles at the stop")
+    for t in ("pose", "mug"):
+        for lev in ("none", "obst64", "r120"):
+            s = summary(a.results, f"mb_FULLB_soft12_n6_{t}_{lev}_uniform_svgdLC")
+            ok = [r["svgd"] for r in s["records"]["learned"] if r["feasible"]]
+            print(f"  {t} {lev:7s} {len(ok):3d}  {sum(v['stop_reason'] == 'converged' for v in ok)}  "
+                  f"{med([v['n_feasible'] for v in ok]):.0f}")
+
+
 def stack(rows, when):
     keys = ("reach", "cfg_inf", "plant_inf", "guard_passes", "kernel_counts")
     return {k: np.concatenate([np.asarray(r[when][k]) for r in rows]) for k in keys}
@@ -107,6 +124,16 @@ def census(a):
                   f"{c['kernel_counts'][run].mean() if run.any() else float('nan'):20.1%}"
                   f"   (non-finite {np.mean(run & ~fin):.1%}, runaways per swarm "
                   f"{np.median([np.sum(np.asarray(r[when]['cfg_inf']) > RUNAWAY) for r in rows]):.0f}/{rows[0]['n']})")
+    print("\n   size of the runaways at the draw, p10 / p50 / p90: |arm configuration|_inf, and |plant vector|_inf (the guard's)")
+    for name in names:
+        c = stack(lines(f"{a.data}/{name}.*.jsonl"), "draw")
+        run = c["cfg_inf"] > RUNAWAY
+        if run.any():
+            print(f"{name[7:]:38s} " + "    ".join(" / ".join(f"{v:.3g}" for v in np.percentile(c[k][run], [10, 50, 90]))
+                                                   for k in ("cfg_inf", "plant_inf")))
+    print("\n   the wrapper's checks, two outer checks per cell: particles redrawn of 128, isolated, feasible")
+    for r in lines(f"{a.data}/solves_chk_*.jsonl"):
+        print(f"   {r['softdiag']:7s} {r['n_resampled']:4d} {r['counts']['isolated']:4d} {r['n_feasible']:3d}")
     print("\n   runaway share at the draw, by arm-frame conditioning reach (m)")
     print(f"{'row':38s} " + " ".join(f"{lo:.2f}-{hi:.2f}".rjust(14) for lo, hi in REACH_BINS))
     for name in names:
@@ -116,6 +143,24 @@ def census(a):
             k = (c["reach"] >= lo) & (c["reach"] < hi)
             cells.append(f"{(c['cfg_inf'][k] > RUNAWAY).mean():.0%} of {k.sum()}" if k.any() else "-")
         print(f"{name[7:]:38s} " + " ".join(v.rjust(14) for v in cells))
+
+
+def dose(a):
+    print("\n== one step of the pin: in-range particles lost, by the number past 1e3 in the same draw")
+    for label, pat in (("soft12, every row", "census_soft12_*"), ("screw", "census_screw_*"),
+                       ("panda", "census_panda_*")):
+        by = defaultdict(list)
+        for r in lines(f"{a.data}/{pat}.jsonl"):
+            d, one = np.asarray(r["draw"]["cfg_inf"]), np.asarray(r["step1"]["cfg_inf"])
+            inside = d <= RUNAWAY
+            if inside.any():
+                by[int((d > GUARD).sum())].append((inside & (one > RUNAWAY)).sum() / inside.sum())
+        print(f"  {label}")
+        for lo, hi in ((0, 0), (1, 1), (2, 3), (4, 7), (8, 15), (16, 40), (41, 64)):
+            v = np.array([x for k, l in by.items() if lo <= k <= hi for x in l])
+            if v.size:
+                print(f"    {lo:2d}-{hi:2d}: {v.size:3d} swarms, lost: median {np.median(v):6.1%}  mean {v.mean():6.1%}"
+                      f"   swarms losing over 90%: {(v > .9).mean():.0%}")
 
 
 def ranks(v):
@@ -142,6 +187,9 @@ def facing(a):
                 continue
             for w in share:
                 share[w][t].append(np.mean(np.asarray(row[w]["cfg_inf"]) > RUNAWAY))
+        ts = sorted(share["draw"])
+        clean = np.array([CHECKS * (1 - np.mean(share["draw"][t])) ** 64 for t in ts])
+        got = np.array([solved[t] for t in ts])
         print(f"  {task}: {tag}, {len(share['draw'])} targets matched, {missed} cells unmatched")
         for w in share:
             ts = sorted(share[w])
@@ -151,6 +199,10 @@ def facing(a):
             print(f"    {w:6s} Spearman {rho:+.2f}   " + "   ".join(
                 f"{lo:.0%}-{min(hi, 1):.0%}: {y[(x >= lo) & (x < hi)].sum()}/{8 * ((x >= lo) & (x < hi)).sum()}"
                 for lo, hi in bins if ((x >= lo) & (x < hi)).any()))
+        print(f"    expected runaway-free swarms in {CHECKS} draws, (1 - share)^64 each:   " + "   ".join(
+            f"{name}: {got[k].sum()}/{8 * k.sum()}" for name, k in (
+                ("below 0.1", clean < .1), ("0.1-1", (clean >= .1) & (clean < 1)),
+                ("1-10", (clean >= 1) & (clean < 10)), ("above 10", clean >= 10)) if k.any()))
 
 
 def rollout(a):
@@ -174,37 +226,43 @@ def rollout(a):
                   f"of {sum(n['in_range'] for n in first)}")
 
 
-def gpu(a):
+def arms(a):
     _, ref = fielded(a.results, "soft12_n6_pose_none_uniform_svgdL")
-    print("\n== GPU arms, soft12 pose none uniform (30 s clock) against FULLB on the same cells (180 s)")
-    for arm in ("none", "iso1e3", "iso10", "inside"):
-        s = summary(a.results, f"mb_SOFTDIAG_soft12_n6_pose_none_uniform_{arm}")
-        if s is None:
+    ref_cells = {(r["target"], r["guess"]): r for r in ref["records"]["learned"]}
+    print("\n== causal arms, soft12 pose none uniform, 30 s clock (or a step cap, --arms); FULLB = the same cells at 180 s")
+    for arm in ("pin", "iso1e3", "none"):
+        rs = []
+        paths = (glob.glob(f"{a.arms}/arms_{arm}_*.summary.json") if a.arms else
+                 glob.glob(f"{a.results}/*/benchmark/mb_SOFTDIAG_soft12_n6_pose_none_uniform_{arm}/summary.json"))
+        for path in sorted(paths):
+            with open(path) as fh:
+                s = json.load(fh)
+            for key in ("grid_hash", "scene_fingerprint"):
+                if s["metadata"][key] != ref["metadata"][key]:
+                    raise SystemExit(f"{path}: {key} differs from FULLB's; not the same cells")
+            rs += s["records"]["learned"]
+        if not rs:
             print(f"  {arm}: not collected")
             continue
-        for key in ("grid_hash", "scene_fingerprint"):
-            if s["metadata"][key] != ref["metadata"][key]:
-                raise SystemExit(f"{arm}: {key} differs from FULLB's; not the same cells")
-        rs = s["records"]["learned"]
-        cells = {(r["target"], r["guess"]) for r in rs}
-        base = [r for r in ref["records"]["learned"] if (r["target"], r["guess"]) in cells]
-        sv = [r["svgd"] for r in rs if r.get("svgd")]
-        print(f"  {arm:7s} {sum(bool(r['feasible']) for r in rs):2d}/{len(rs)} (FULLB "
-              f"{sum(bool(r['feasible']) for r in base)}/{len(base)})  clock stops "
-              f"{sum(v['stop_reason'] == 'wall_clock' for v in sv)}  outer {med([v['iterations'] for v in sv]):.0f}  "
-              f"wall {med([r['wall_time'] for r in rs]):.2f} s  redraws/check/particle "
+        sv = [r["svgd"] for r in rs]
+        ok = [r["svgd"] for r in rs if r["feasible"]]
+        print(f"  {arm:7s} {len(ok):2d}/{len(rs)} solved (FULLB "
+              f"{sum(bool(ref_cells[r['target'], r['guess']]['feasible']) for r in rs)}/{len(rs)})  stops "
+              f"{dict(sorted((k, sum(v['stop_reason'] == k for v in sv)) for k in {v['stop_reason'] for v in sv}))}  "
+              f"outer checks when solved {med([v['iterations'] for v in ok]):.0f}  redraws/check/particle "
               f"{med([v['n_resampled'] / v['iterations'] / v['n_particles'] for v in sv]):.2f}  feasible particles "
-              f"{med([v['n_feasible'] for v in sv]):.0f}  patch {s['metadata'].get('softdiag')}")
+              f"{med([v['n_feasible'] for v in sv]):.0f}")
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--data", default=None, help="the collected softdiag/<stamp> directory")
+    p.add_argument("--arms", default=None, help="the softdiag/<stamp> of SOFTDIAG_SET=arms, if the CPU arms were run; default the GPU runs")
     p.add_argument("--results", default=os.path.join(REPO_ROOT, "results"))
     p.add_argument("--sections", default=",".join(SECTIONS))
     a = p.parse_args()
     for name in a.sections.split(","):
-        if name in ("census", "facing", "rollout") and not a.data:
+        if name in ("census", "dose", "facing", "rollout") and not a.data:
             continue
         globals()[name](a)
 

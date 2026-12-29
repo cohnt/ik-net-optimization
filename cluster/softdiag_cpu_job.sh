@@ -4,6 +4,11 @@
 # learned + AL-SVGD collapses on the soft PCS arm with the mobile base. One item per worker, one
 # physical core each, no GPU, no full solve (every cell stops after one or two outer checks).
 #
+# SOFTDIAG_SET=arms (JOB_ENV) runs the CAUSAL half instead: full solves of 24 FULLB cells (soft12 pose
+# none uniform, targets 0 / 20 / 40) under the pin, `iso1e3` and no kernel, stopped by a STEP cap
+# (40 outer checks; a guarded rigid arm needs ~10) and not by a clock, so the eager CPU step's speed
+# cannot decide a cell. A STATED DEVIATION from "benchmarks have to use GPU": only on Tommy's OK.
+#
 # ============================ STANDING REMINDER ============================
 # If even REMOTELY unsure about a SuperCloud action, STOP and ask Thomas.
 # ===========================================================================
@@ -64,6 +69,8 @@ census() {  # census <name> <driver> <args> <task> <rule> <shards> <patch> <gues
         add "census_${name}_$k" "$PROBE probe --out $OUT/census_$name.$k.jsonl --patch $patch --driver $drv $args --task $task --base-start $rule --tag mb_SOFTDIAGCPU_${name}_$k --cells $(cells "$k" "$n" "$@") $ONE"
     done
 }
+case "${SOFTDIAG_SET:-census}" in
+census)
 census soft12_pose_uniform "$SOFT" "$SOFTARGS" pose uniform 6 off 0 1
 census soft12_pose_facing  "$SOFT" "$SOFTARGS" pose facing  6 off 0 1
 census soft12_mug_uniform  "$SOFT" "$SOFTARGS" mug  uniform 6 off 0 1
@@ -86,6 +93,15 @@ for m in off iso1e3 iso10 inside; do chk "$m" "$WRAP --softdiag $m --driver $SOF
 # The literal-bug check.
 add test_mobile_svgd "tests/test_mobile_svgd.py"
 add parity "$PROBE parity"
+;;
+arms)
+    for m in pin iso1e3 none; do for t in 0 20 40; do for g in 0 2 4 6; do
+        P=off; X=""; [ "$m" = iso1e3 ] && P=iso1e3; [ "$m" = none ] && X="--set svgd_kernel=none"
+        add "arms_${m}_t${t}_g$g" "$WRAP --softdiag $P --driver $SOFT $SOFTARGS --task pose --base-start uniform --tag mb_SOFTDIAGCPU_arms_${m}_t${t}_g$g --cells $t:$g,$t:$((g + 1)) --set svgd_outer_iters=40 $X"
+    done; done; done
+;;
+*) echo "SOFTDIAG_SET must be census or arms"; exit 2 ;;
+esac
 
 N=${#ITEMS[@]}
 echo "$N items, one physical core each"
@@ -104,7 +120,11 @@ for ((i = 0; i < N; i++)); do          # never a bare `wait`: the tee above woul
     [ "$rc" -eq 0 ] || FAILED=$((FAILED + 1))
 done
 B="results/soft12/benchmark"
-"$PY" "$PROBE" compare "$B/mb_SOFTDIAGCPU_chk_plain/summary.json" "$B/mb_SOFTDIAGCPU_chk_off/summary.json" \
-    || FAILED=$((FAILED + 1))
+if [ "${SOFTDIAG_SET:-census}" = census ]; then
+    "$PY" "$PROBE" compare "$B/mb_SOFTDIAGCPU_chk_plain/summary.json" "$B/mb_SOFTDIAGCPU_chk_off/summary.json" \
+        || FAILED=$((FAILED + 1))
+else
+    for NAME in "${NAMES[@]}"; do cp "$B/mb_SOFTDIAGCPU_$NAME/summary.json" "$OUT/$NAME.summary.json" || FAILED=$((FAILED + 1)); done
+fi
 echo "===== softdiag_cpu complete at $(date -Is): $FAILED of $N item(s) failed; $OUT ====="
 [ "$FAILED" -eq 0 ]
