@@ -202,7 +202,7 @@ then assess the time needed to collect that data in terms of the settling time o
 | 10,000 | 0.32 / 1.6 | 0.33 / 3.9 | 0.30 / 1.2 |
 | 30,000 | 0.21 / 1.4 | 0.24 / 2.3 | 0.20 / 0.9 |
 
-- **The motions along the faces are worth their time**: at equal total length they cut the worst 1% by a third to two thirds from 1,000 on. The plain walk keeps away from the limits (its samples lie nearer the
+- **The motions along the faces make the network better over the whole box**: at equal total length they cut the worst 1% by a third to two thirds from 1,000 on. The plain walk keeps away from the limits (its samples lie nearer the
   middle of the box than uniform poses do), and that is where its large errors are.
 - **A unit of path with the faces is worth about 1.5 settled poses, a unit of the plain walk 0.3 to 1.** That is geometry: in nine dimensions a path of N units covers the box about as well as N poses.
 
@@ -216,9 +216,11 @@ then assess the time needed to collect that data in terms of the settling time o
 | 10,000 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 |
 
 - **Both pass from 3,000 on, with every recording and every cell, and nothing separates them there**; so do 10,000 settled poses.
-- **At 300 neither passes** (both tasks at 95% with every recording), and **the plain walk is the better one in all eight comparisons made, by 1.7 to 8 points**: so short a path cannot spare half of itself for the boundary, although
-  the networks' errors look alike (5.7 / 46 against 6.7 / 45 mm). Part of the loss is in the solving: two to four of the 60 pose targets cannot be reached at all on some of these networks.
-- What a network of 6 / 46 mm loses on grasps is little. The error over the whole box says less about the solutions than its typical value does; the worst 1% lies where few solutions are.
+- **At 300 neither passes** (both tasks at 95% with every recording), and **the plain walk is the better one in all eight comparisons made, by 1.7 to 8 points**. Over the whole box the two kinds of network are
+  equally far off (5.7 / 46 against 6.7 / 45 mm), **but not where the solutions are**: there the plain walk's are off by 1.6-2.5 / 11-12 mm on grasps, the others by 3.2-3.6 / 17-19 mm. Solutions lie towards the
+  middle of the box: with accurate networks 3% (grasps) to 10% (poses) of them have a rod within 5% of a limit, against 37% of uniform poses, 16% of the plain walk's samples and 58% of the other's.
+  So motions along the faces improve the network mostly where these tasks do not go; that they cut the worst error over the box (above) is no measure of what they are worth here.
+- Part of the loss at 300 is in the solving: up to four of the 60 pose targets cannot be reached at all on some of these networks.
 
 **How long it takes depends on what is known about the arm's lag.** The arm is taken to follow its command with one lag; after one settling time T a step is within 2%. Recorded: the boundary walk by an arm that
 moves so fast that the fingertip trails its command by so much, and settled poses before they are quite reached; learned from the command as sent, or from the command passed through the lag as it is judged.
