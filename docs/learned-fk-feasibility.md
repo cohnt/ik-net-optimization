@@ -1,6 +1,6 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status, 2026-12-29 at 11:45: the evaluation is done, with settled recordings and with recordings made in motion; one side comparison is
+Branch `learned-fk`, started 2026-12-27. Status, 2026-12-29 at 11:15: the evaluation is done, with settled recordings and with recordings made in motion; one side comparison is
 running (actuation space under AL-SVGD with 1,000, 3,000 and 30,000 poses). **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
@@ -312,7 +312,7 @@ Settled poses with exact data, the baseline: 1,000 hold 100, 100, 100 (grasps), 
 - Part of the loss at 300 is in the solving: in four of the six pose rows one to four of the 60 targets have no solution on that network.
 
 **How long it takes: 256 settling times for either walk if the arm's lag is corrected, which the recording itself shows; about 1,500 if it is ignored, and then only by waiting at every pose.** (Rewritten on Dec 28 at 21:10
-and on Dec 29 at 12:30 after critics; an earlier version gave settled poses the lead.) The arm is taken to follow its command with one lag; after one settling time T a step is within 2%. Recorded: the boundary walk by an arm that moves so fast that the fingertip trails its
+and on Dec 29 at 11:15 after critics; an earlier version gave settled poses the lead.) The arm is taken to follow its command with one lag; after one settling time T a step is within 2%. Recorded: the boundary walk by an arm that moves so fast that the fingertip trails its
 command by so much, and settled poses before they are quite reached; learned from the command as sent, or from the command passed through the lag as it is judged.
 
 *The lag is read off the recording*: networks learned with the lag judged at several values, compared by their loss on blocks held out of that same recording, which a real one has too (short fits, 15,000 steps). The
