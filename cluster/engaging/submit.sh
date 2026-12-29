@@ -135,7 +135,7 @@ plumb|bench)
 esac
 
 SECS=$(awk -F'[-:]' -v w="$WALL" 'BEGIN{n=split(w,a,/[-:]/); if(n==4)s=a[1]*86400+a[2]*3600+a[3]*60+a[4]; else s=a[1]*3600+a[2]*60+a[3]; print s}' 2>/dev/null)
-ITEM_TIMEOUT=28800
+ITEM_TIMEOUT="${ITEM_TIMEOUT:-28800}"   # override for short items: a worker stops claiming once the job has less than this left
 if [ "$KIND" != build ] && [ -n "${SECS:-}" ] && [ "$SECS" -lt $((ITEM_TIMEOUT + 1500)) ]; then ITEM_TIMEOUT=$((SECS - 1500)); fi
 
 ENV=(LIK_CROOT="$CROOT" EXPECT_MANIFEST_SHA="$EXPECT_MANIFEST_SHA" ITEM_TIMEOUT="$ITEM_TIMEOUT"

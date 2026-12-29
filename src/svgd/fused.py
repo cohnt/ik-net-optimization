@@ -185,7 +185,7 @@ _SKIP_CLASS_ATTRS = {("RowSpec", "lb"), ("RowSpec", "ub")}
 ## made every mug target a new structure. Ints, bools, strings and None (sizes, slots,
 ## kinds, flags) are always recorded. Adding a float read to a stage means adding its name.
 _READ_FLOATS = {"_w_centering", "w_cfg", "collision_scale", "c", "correction_bound", "mug_height",
-                "_w_logdet"}
+                "_w_logdet", "isolate_q_max"}
 
 
 def _walk(obj, path, tensors, scalars, seen):
