@@ -150,6 +150,9 @@ summaries, results written under `repo/results`, image build logs, `bad_nodes.lo
 (Drake 1.58.0 tarball, apptainer blobs). **The next CSAIL campaign rebuilds the image first** (`build_image.sh`); `submit_lib.sh`
 excludes no nodes until `$CS_ROOT/bad_nodes.log` exists again (the old faults are in `results/_csail_lik_final/bad_nodes.log`).
 
+**Rebuilt on 2026-12-28 for the learned-FK study and deleted again on 2026-12-29** (Tommy's OK; job 3810816), image `lik-noble-d86df407f9e2-3785949.sif` included. Building it on an idle GPU node's own disk took 6 minutes (`LOCAL_NODE`,
+above). The nodes found faulty then are in `results/_csail/lfk_final_logs/bad_nodes.log`.
+
 ## STOP conditions (report, never bypass)
 
 Manifest or image hash mismatch; an unlisted code file or symlink in the tree; a changed host key; `cs_status` down; an
