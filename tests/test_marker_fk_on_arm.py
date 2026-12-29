@@ -518,6 +518,8 @@ def test_table_by_recording():
                                (dict(data="/a/results/marker_fk/data", n=3000, force_error=0.0, marker_noise_mm=0.0), ("settled, exact", 3000, 0)),
                                (dict(data="/a/walks/wait1.5_settled", n=1000, input="actuation", force_error=0.0), ("settled, 1.5 settling times each, from the command", 1000, 0)),
                                (dict(data="/a/walks/lag0.3_faces_judged", n=60000, input="corrected_0.95", force_error=0.0), ("walk and faces, trailing by 0.3, from the command, lag judged 5% too short", 3000, 0)),
+                               (dict(data="/a/walks/wait0.5_settled_read", n=1000, input="corrected_1.0005", force_error=0.0),
+                                ("settled, 0.5 settling times each, from the command, lag read off the recording (1.0005 of the true one)", 1000, 0)),
                                (dict(data="/a/results/marker_fk/data", n=3000, subset=1, force_error=0.5, marker_noise_mm=0.3), ("settled", 3000, 1))):
             with open(os.path.join(scratch, "bundle.json"), "w") as f:
                 json.dump(dict(sha256="0" * 64, fit=dict(args=args)), f)

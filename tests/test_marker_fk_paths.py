@@ -142,10 +142,10 @@ def test_the_lag_is_read_off_the_losses():
     with tempfile.TemporaryDirectory() as d:
         for x in (0.98, 0.99, 1.0, 1.01, 1.02):
             for tail, extra in (("", 0.0), ("_noise0.3", 1e-3)):
-                os.makedirs(f"{d}/scan_lag1_faces_L1000_{x:g}{tail}")
-                with open(f"{d}/scan_lag1_faces_L1000_{x:g}{tail}/bundle.json", "w") as f:
+                os.makedirs(f"{d}/scan_wait0.25_settled_n1000_{x:g}{tail}")
+                with open(f"{d}/scan_wait0.25_settled_n1000_{x:g}{tail}/bundle.json", "w") as f:
                     json.dump(dict(fit=dict(val_loss=loss(x) + extra)), f)
-        assert [line[:4] for line in r.lag_scan(d)] == [["lag1_faces_L1000", "0", 5, "1.0040"], ["lag1_faces_L1000", "0.3", 5, "1.0040"]], r.lag_scan(d)
+        assert [line[:4] for line in r.lag_scan(d)] == [["wait0.25_settled_n1000", "0", 5, "1.0040"], ["wait0.25_settled_n1000", "0.3", 5, "1.0040"]], r.lag_scan(d)
         assert r.read_fits(d) == {} and r.speed_table(d) == []                # a scan's short fits stay out of the tables
     print("PASS the lag a recording points to: the lowest held-out loss, between the values tried")
 

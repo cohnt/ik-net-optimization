@@ -28,7 +28,7 @@ TAUS = np.log(1.0 / SETTLED_WITHIN)                             # lags in one se
 KINDS = ("settled", "walk", "faces", "even")                    # `even`: faces of every dimension get the same share of the boundary's time
 NAME = re.compile(r"(?:recipe_)?(settled|walk|faces|even)_[Ln](\d+)_wd([\d.e-]+)_k(\d+)$")
 LAGGING = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)_[Ln](\d+)_(actuation|corrected_[\d.]+)_k(\d+)$")
-SCAN = re.compile(r"scan_(\w+_[Ln]\d+)_([\d.]+?)(?:_noise([\d.]+))?$")            # one short fit per judged lag
+SCAN = re.compile(r"scan_([\w.]+_[Ln]\d+)_([\d.]+?)(?:_noise([\d.]+))?$")            # one short fit per judged lag
 ERRORS_MM = (0.3, 1.0, 3.0, 6.0)
 
 
@@ -78,7 +78,10 @@ def learned_from(name):
     """In words: `actuation`, the command as it is, or `corrected_<f>`, passed through a lag judged f times the true one."""
     if name == "actuation":
         return "the command"
-    off = round(100 * (float(name.split("_")[1]) - 1.0))
+    judged = float(name.split("_")[1])
+    if 0.0 < abs(judged - 1.0) < 0.005:                         # what a scan (`lag_scan`) gave, not a value set by hand
+        return f"the command, lag read off the recording ({judged:g} of the true one)"
+    off = round(100 * (judged - 1.0))
     return "the command, lag known" if off == 0 else f"the command, lag judged {abs(off)}% too {'long' if off > 0 else 'short'}"
 
 

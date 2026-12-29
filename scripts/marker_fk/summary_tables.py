@@ -69,7 +69,7 @@ def by_configuration(rows):
 #: How a network's data was recorded, in the order of the tables; the walks have so many samples per unit of path length (make_walk.py).
 KINDS = ("settled", "settled, exact", "walk, exact", "walk and faces, exact")
 WALKS, PER_UNIT = {"walk": "walk, exact", "faces": "walk and faces, exact"}, 20
-LIMITED = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)(?:_judged)?$")      # recorded in limited time (make_walk.py, --lag and --wait)
+LIMITED = re.compile(r"(lag|wait)([\d.]+)_(settled|walk|faces)(?:_[a-z]+)?$")      # recorded in limited time (make_walk.py, --lag and --wait)
 
 
 def by_length(kind):
