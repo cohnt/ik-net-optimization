@@ -276,7 +276,8 @@ read off itself, and the plain walk at the same speed, since Tommy asked about b
 At those the networks are as good as the first (typical 2.4 to 3.7 mm, worst 1% 17 to 42), so all five go through flow, solves and arm (stage LFKRV, 15 rows: grasps, poses, the control).
 **Two flows are trained again (00:40, before any solve of LFKRV was seen).** Boundary walk, recordings 1 and 2: the best checkpoint is the first one saved, step 50 (held-out loss -2.0 and -4.4; +11.3 and -1.1 at step 100).
 LFKRT and LFKRV save one every 50 steps, the earlier recordings of this size every 25. As in E4 at 1,000 poses, the same recipe runs again with a checkpoint every 10 steps, up to 400, and the best by held-out loss is
-kept. Its six rows (stage LFKRD) are reported beside those of the first two flows, whichever does better.
+kept. Its rows (stage LFKRD) are reported beside those of the first two flows, whichever does better. (00:55: recording 1 keeps step 50, the identical flow, so no further rows; recording 2 moves to step 160 at
+practically the same loss, -4.5 against -4.4: three rows. The finer spacing bought nothing.)
 
 **Result at path 3,000 (16:02): both options pass with each of the three recordings, and nothing separates them.** All 18 rows (grasp, pose, the control) hold 480 of 480 on the arm with no contact, and
 95% still hold up to a typical landing error of 4.2-4.5 mm (independent errors) and 3.2-3.5 mm (common ones), as with the best networks of E4. Path 1,000, 300 and the settled baseline at 1,000 go
