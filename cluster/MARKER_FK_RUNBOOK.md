@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-29 00:06
+## State, 2026-12-29 02:50
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -63,12 +63,13 @@ reported]`; rows to the arm check: `results/_watch/csail_to_check.sh <root> <STA
 
 | job | tree | what |
 | --- | --- | --- |
-| done | all | on the arm: LFKW3, LFKW10, LFKX1, LFKX3, LFKX10, LFKRT complete; LFKW1 11 of 18 rows, LFKW03 17 of 18. All tables are in the feasibility document |
-| 6664909, then check 6664921 | lfkw | the last row of LFKW03 (`walk300` pose, 441 of 480 cells done) |
-| 6664911, 14, 15, 17, then check 6664920 | lfkw | the last seven rows of LFKW1 (`faces1k_r2` pose and the six that know only the mug's position); SuperCloud expected 02:40. In the morning: `collect.sh lfkw LFKW1 LFKW03`, `summary_tables.py --by-recording`, both documents |
-| CSAIL, stage LFKRV: the quick recordings, three of each and for both walks | clones `lfkcsflow`, `lfkcsrv` | `results/_watch/chain_rv.sh`: networks done and adopted (`read1k_r1`, `read1k_r2`, `readwalk1k`, `_r1`, `_r2`); then flows (RTX 3090), `fetch`, commit the sidecars, `stage`, `solve`, `csail_to_check.sh` (tree `lfkg`, staged again with the five networks) |
-| 6659222, 6659223; check 6659224 | lfkh | LFKMI: end-effector IPOPT at the other counts. Released at 00:12 on Dec 29; they start once the five last jobs of E6 have started (Slurm dependency) |
-| stopped, to be resubmitted after E6 | lfkc, lfkf | LFKMQ (actuation AL-SVGD at other counts: the 30,000-pose grasp row is done, the 3,000-pose one has 448 of 480 cells) and LFKMA (the large flows: 2 of 18 rows done). Their unfinished claims are renamed `*.claim.cancelled-*`, finished cells are kept and resumed |
+| done | all | on the arm: all of E6 (LFKW03, LFKW1, LFKW3, LFKW10, LFKX1, LFKX3, LFKX10) and the quick recordings (LFKRT, LFKRV, LFKRD). All tables are in the feasibility document |
+| 6668774 to 6668777, then 6668788 to 6668792; check 6668793 | lfkf | LFKMA, the large flows at 3,000 and 30,000 poses: AL-SVGD rows as 1:40 h jobs, then the IPOPT rows as 3:45 h jobs |
+| 6668781 to 6668786; check 6668787 | lfkh | LFKMI, end-effector IPOPT at the other counts, 3:45 h jobs. Short jobs fit into gaps; the 36 h ones they replace were due at 22:50 |
+| to be resubmitted | lfkc | LFKMQ (actuation AL-SVGD at other counts: the 30,000-pose grasp row is done, the 3,000-pose one has 448 of 480 cells). Unfinished claims are renamed `*.claim.cancelled-*`, finished cells are kept and resumed |
+
+**In the morning, once Tommy lifts the quiet**: the independent recount (`critic/recheck.py`) of LFKW1's and LFKW03's last rows, LFKRT, LFKRV, LFKRD; a Sonnet critic on the rewritten timing section; `summary_tables.py` should count the
+quick recordings as three of one kind (each carries its own lag in its name, so it says "1 of 1").
 
 Helpers added tonight (`results/_watch/`): `check.sh <tree> <STAGE> [deps]` (arm check), `csail_to_check.sh`, `csail_stages.sh`, `fits_anywhere.sh <list> <recordings>` (fits on the first free CSAIL card), `chain_rt.sh`.
 **Tests**: the full fast suite ran on 7dc127d (job 6665367): 58 of 60 files; `test_csail_scripts.py` picked up the node's own Slurm variables (fixed, a2fe2b1), `test_svgd_solver.py` as on main. Run it again before a merge.

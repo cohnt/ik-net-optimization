@@ -281,6 +281,9 @@ practically the same loss, -4.5 against -4.4: three rows. The finer spacing boug
 **Result (02:10): both fast walks pass on both tasks with each of three recordings.** Boundary walk: grasps 98.8, 100, 99.6, poses 100, 98.3, 97.5; plain walk: 100, 99.6, 100 and 100, 99.4, 99.2 (recording 1 of the boundary
 walk is LFKRT's). The second flow of recording 3: 99.2 and 98.5, no different. Still to do: the independent recount, and a critic on the rewritten timing section.
 
+**E6 is complete for Tommy's two options (02:45 on Dec 29): both pass from path 1,000 on with each of three recordings, neither at 300.** All 72 rows (two walks, four lengths, three recordings, three kinds of row) are solved and checked.
+At 300 the plain walk is ahead on grasps in all six comparisons and level on poses.
+
 **Result at path 3,000 (16:02): both options pass with each of the three recordings, and nothing separates them.** All 18 rows (grasp, pose, the control) hold 480 of 480 on the arm with no contact, and
 95% still hold up to a typical landing error of 4.2-4.5 mm (independent errors) and 3.2-3.5 mm (common ones), as with the best networks of E4. Path 1,000, 300 and the settled baseline at 1,000 go
 before 10,000 now.
