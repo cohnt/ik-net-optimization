@@ -270,10 +270,14 @@ class _Target:
     orientation-type rows (`radian_rows`) multiplied by `length_scale` metres
     (`svgd_row_length_scale`). `units = "tolerance"` is the control: every row divided by
     `tol`, the pre-2026-10-09 path, bit for bit. The FEASIBILITY test is always per row against
-    `tol` (`th`, `tg`): particle i is feasible iff `|h_ij| <= tol` and `g_ij <= tol`."""
+    `tol` (`th`, `tg`): particle i is feasible iff `|h_ij| <= tol` and `g_ij <= tol`.
 
-    def __init__(self, bp, tol, units="natural", length_scale=1.0):
+    `isolate_q_max` (`svgd_isolate_q_max`; None: off): a particle whose configuration passes it is
+    flagged non-finite, which is what keeps it out of the kernel (`fused.kernel_terms`)."""
+
+    def __init__(self, bp, tol, units="natural", length_scale=1.0, isolate_q_max=None):
         self.bp = bp
+        self.isolate_q_max = None if isolate_q_max is None else float(isolate_q_max)
         self.dtype, self.device = bp.dtype, bp.device
         self.n = bp.nvars
         self.ndof = bp.ndof
@@ -389,6 +393,8 @@ class _Target:
         g = out.g * self.sg
         finite = (torch.isfinite(h).all(dim=1) & torch.isfinite(g).all(dim=1)
                   & torch.isfinite(out.F) & torch.isfinite(out.q).all(dim=1))
+        if self.isolate_q_max is not None:
+            finite = finite & (out.q.detach().abs().amax(dim=1) <= self.isolate_q_max)
         v = al.violation(out.h * self.th, out.g * self.tg)
         v = torch.where(finite, v, torch.full_like(v, float("inf"))).detach()
         return h, g, finite, v
@@ -717,7 +723,8 @@ class SvgdSolver:
             bp.collision = self._col
         opts = self.options
         self._tg = _Target(bp, self.tol, units=opts.svgd_row_units,
-                           length_scale=float(opts.svgd_row_length_scale))
+                           length_scale=float(opts.svgd_row_length_scale),
+                           isolate_q_max=opts.svgd_isolate_q_max)
         self._tg.shared_objective = self._shared_objective
         self.device = bp.device
         self.n = bp.nvars

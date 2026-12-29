@@ -480,5 +480,5 @@ session gaps are deliberate, never diagnosed.
   1.12 m length scale). Never tried.
 - **Least-squares domain extension** (Thomas's unreleased IFT-IK paper): deferred, belongs here.
 - **A harder problem formulation** beyond the hardened scene — his idea, his call. **Mobile base** (merged):
-  guarded, learned AL-SVGD ~472-480/480 on the rigid arms; soft PCS uniform still 0-1, the guard misses its
-  runaways. `docs/notes-mobile-base.md`, `cluster/MOBILE_BASE_RUNBOOK.md`.
+  guarded, learned AL-SVGD ~472-480/480 on the rigid arms; soft PCS: `svgd_isolate_q_max=1000` fixes it, not
+  adopted (Tommy, 12-29). `docs/notes-mobile-base.md`, `cluster/MOBILE_BASE_RUNBOOK.md`.
