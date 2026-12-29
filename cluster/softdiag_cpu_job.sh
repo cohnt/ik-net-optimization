@@ -64,11 +64,11 @@ census() {  # census <name> <driver> <args> <task> <rule> <shards> <patch> <gues
         add "census_${name}_$k" "$PROBE probe --out $OUT/census_$name.$k.jsonl --patch $patch --driver $drv $args --task $task --base-start $rule --tag mb_SOFTDIAGCPU_${name}_$k --cells $(cells "$k" "$n" "$@") $ONE"
     done
 }
-census soft12_pose_uniform "$SOFT" "$SOFTARGS" pose uniform 4 off 0 1
-census soft12_pose_facing  "$SOFT" "$SOFTARGS" pose facing  4 off 0 1
-census soft12_mug_uniform  "$SOFT" "$SOFTARGS" mug  uniform 4 off 0 1
-census soft12_mug_facing   "$SOFT" "$SOFTARGS" mug  facing  4 off 0 1
-census soft12_pose_uniform_inside "$SOFT" "$SOFTARGS" pose uniform 2 inside 0
+census soft12_pose_uniform "$SOFT" "$SOFTARGS" pose uniform 6 off 0 1
+census soft12_pose_facing  "$SOFT" "$SOFTARGS" pose facing  6 off 0 1
+census soft12_mug_uniform  "$SOFT" "$SOFTARGS" mug  uniform 6 off 0 1
+census soft12_mug_facing   "$SOFT" "$SOFTARGS" mug  facing  6 off 0 1
+census soft12_pose_uniform_inside "$SOFT" "$SOFTARGS" pose uniform 3 inside 0
 census panda_pose_uniform  scripts/panda/panda_benchmark.py "$PANDAARGS" pose uniform 3 off 0
 census screw_pose_uniform  scripts/screw_arm/screw_arm_benchmark.py "$SCREWARGS" pose uniform 3 off 0
 # Rollouts: uniform cells of the GPU half's targets; facing targets FULLB solved 0/8 (4, 17) and 8/8 (1, 9).
