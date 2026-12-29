@@ -150,6 +150,24 @@ def test_the_lag_is_read_off_the_losses():
     print("PASS the lag a recording points to: the lowest held-out loss, between the values tried")
 
 
+def test_places_of_the_solutions():
+    import json
+    import tempfile
+    from scripts.marker_fk import error_at_solutions as at
+    half = np.sqrt(0.5)
+    assert np.allclose(at.approach_axis([[2.0, 0, 0, 0], [half, half, 0, 0], [half, 0, half, 0]]), [[0, 0, 1], [0, -1, 0], [1, 0, 0]])     # as it is; a quarter turn about x, about y
+    cell = lambda u, ok=True: dict(config=[u] * 9, feasible=ok, levels={"0": [dict(ee_position=[1.0, 2.0, 3.0], ee_wxyz=[1.0, 0, 0, 0])]})  # noqa: E731
+    with tempfile.TemporaryDirectory() as d:
+        for tag, task, cells in (("grasp", "mug", [cell(0.1), cell(0.2, ok=False)]), ("grasp_again", "mug", [cell(0.3)]), ("pose", "pose", [cell(0.4)]), ("grasp_anchor-mug_position", "mug", [cell(0.5)])):
+            os.makedirs(f"{d}/{tag}")
+            with open(f"{d}/{tag}/on_arm.json", "w") as f:
+                json.dump(dict(task=task, cells=cells), f)
+        places = at.solutions(f"{d}/*/on_arm.json")
+    assert {task: sorted(u[:, 0]) for task, (u, _) in places.items()} == {"grasps": [0.1, 0.3], "grasps, mug's position only": [0.5], "poses": [0.4]}
+    assert all(np.allclose(tips, [1.0, 2.0, 3.0 + at.FINGERTIP]) for _, tips in places.values())
+    print("PASS the solutions of accurate runs, solved cells only, by task, with the fingertip the arm really reached")
+
+
 if __name__ == "__main__":
     _tiers.run({"fast": [test_the_walk_is_uniform_and_stays_in_the_box, test_the_share_along_the_faces, test_faces_of_every_dimension_can_share_evenly, test_samples_are_evenly_spaced, test_the_arm_trails_its_command,
-                         test_whole_stretches_are_held_out, test_the_simulation_keeps_the_order, test_settling_times, test_the_lag_is_read_off_the_losses]})
+                         test_whole_stretches_are_held_out, test_the_simulation_keeps_the_order, test_settling_times, test_the_lag_is_read_off_the_losses, test_places_of_the_solutions]})

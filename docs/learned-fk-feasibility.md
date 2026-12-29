@@ -194,14 +194,26 @@ then assess the time needed to collect that data in terms of the settling time o
 
 **Accuracy of the network by amount**, fingertip error, typical / worst 1%, mm, median of three recordings (30,000: one):
 
-| settled poses, or units of path | settled | walk | walk and faces |
-| --- | --- | --- | --- |
-| 300 | 11 / 61 (one) | 5.7 / 46 | 6.7 / 45 |
-| 1,000 | 1.7 / 14 | 1.4 / 14 | 1.4 / 8.7 |
-| 3,000 | 0.53 / 3.8 | 0.59 / 5.6 | 0.52 / 2.9 |
-| 10,000 | 0.32 / 1.6 | 0.33 / 3.9 | 0.30 / 1.2 |
-| 30,000 | 0.21 / 1.4 | 0.24 / 2.3 | 0.20 / 0.9 |
+| settled poses, or units of path | settled | walk | walk and faces | walk and faces, equal time on faces of every dimension |
+| --- | --- | --- | --- | --- |
+| 300 | 11 / 61 (one) | 5.7 / 46 | 6.7 / 45 | 7.7 / 38 |
+| 1,000 | 1.7 / 14 | 1.4 / 14 | 1.4 / 8.7 | 1.5 / 7.3 |
+| 3,000 | 0.53 / 3.8 | 0.59 / 5.6 | 0.52 / 2.9 | 0.53 / 2.2 |
+| 10,000 | 0.32 / 1.6 | 0.33 / 3.9 | 0.30 / 1.2 | 0.30 / 1.0 |
+| 30,000 | 0.21 / 1.4 | 0.24 / 2.3 | 0.20 / 0.9 | 0.20 / 0.7 |
 
+**The same networks where good solutions are** (`error_at_solutions.py`: all at one set of places, the 12,960 solutions found with the networks of 10,000), typical fingertip error, mm, median of three recordings; grasps / poses
+/ grasps that know only the mug's position:
+
+| settled poses, or units of path | settled | walk | walk and faces | equal time on faces of every dimension |
+| --- | --- | --- | --- | --- |
+| 300 | - | **2.4 / 3.4 / 3.7** | 3.7 / 5.0 / 5.2 | 4.4 / 5.0 / 6.8 |
+| 1,000 | 1.0 / 1.1 / 1.2 | **0.6 / 0.8 / 0.9** | 0.7 / 0.9 / 1.0 | 0.9 / 1.1 / 1.3 |
+| 3,000 | 0.33 / 0.36 / 0.42 | 0.30 / 0.37 / 0.41 | 0.37 / 0.39 / 0.45 | 0.34 / 0.37 / 0.44 |
+| 10,000 | 0.26 / 0.27 / 0.29 | 0.16 / 0.18 / 0.22 | 0.24 / 0.24 / 0.26 | 0.24 / 0.25 / 0.28 |
+
+- **The more time on the boundary, and on its small faces, the smaller the worst error anywhere in the box** (single worst at 1,000: 58 mm with the plain walk, 37 with the faces, 29 with equal time) **and the larger the
+  error where good solutions are, as long as the path is short.** From 3,000 on it makes no difference that matters. Equal time on every face (Tommy, 19:40) was therefore not taken to the arm.
 - **The motions along the faces make the network better over the whole box**: at equal total length they cut the worst 1% by a third to two thirds from 1,000 on. The plain walk keeps away from the limits (its samples lie nearer the
   middle of the box than uniform poses do), and that is where its large errors are.
 - **A unit of path is worth about one settled pose** by the network's typical error (0.8 to 1.2 for either walk); by its worst 1%, 1.3 to 1.5 with the faces and 0.3 to 1 without. That is geometry: in nine
