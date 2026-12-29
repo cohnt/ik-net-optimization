@@ -326,8 +326,10 @@ def t_submit():
 
 
 def job_env(fx, sid, restart, **kw):
+    ## ITEM_TIMEOUT 90, not 60: run_items.sh refuses an item with under 60 s of its budget left, so at 60 one tick of the clock
+    ## between the claim and the start lost the item, on slow nodes now and then (job 6675204, 2026-12-29).
     return fx.env(LIK_ROOT=fx.root(), LIK_CS_ROOT=fx.CSR, IMAGE=fx.CSR + "/images/img.sif", IMAGE_SHA256=fx.imgsha,
-                  EXPECT_GPU="L40S", MANIFEST="cluster/m_six.txt", ITEM_TIMEOUT="60",
+                  EXPECT_GPU="L40S", MANIFEST="cluster/m_six.txt", ITEM_TIMEOUT="90",
                   SLURM_JOB_ID=str(sid), SLURM_RESTART_COUNT=str(restart), SLURM_JOB_PARTITION="csail-shared-l40s",
                   SLURM_JOB_NODELIST="nodeA", CUDA_VISIBLE_DEVICES="GPU-abc", LIK_TMP_BASE=fx.S + "/tmp", **kw)
 
@@ -718,7 +720,7 @@ def t_guards():
         shim = f"{fx.root()}/repo/cluster/csail/shim/squeue"
         p = subprocess.run(["bash", shim, "-h", "-j", "1", "-o", "%L"], env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
         check(p.stdout.strip() == "0:00:00", "the in-image shim fails closed without JOB_END_EPOCH (0 s left)", p.stdout + p.stderr)
-        # (3) NOTHING CLAIMED: 5 min left, an item needs 60 + 300 s
+        # (3) NOTHING CLAIMED: 5 min left, an item needs 90 + 300 s
         open(fx.S + "/timeleft", "w").write("00:05:00\n")
         rc, out, ran = job(903, SLURM_ARRAY_JOB_ID="903", SLURM_ARRAY_TASK_ID="0")
         check(rc == 4 and "NOTHING CLAIMED" in out and "6 remain unclaimed" in out and not ran,
