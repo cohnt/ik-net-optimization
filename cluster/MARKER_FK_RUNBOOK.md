@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-28 18:40
+## State, 2026-12-28 21:45
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -61,20 +61,22 @@ reported]`; rows to the arm check: `results/_watch/csail_to_check.sh <root> <STA
 
 | job | tree | what |
 | --- | --- | --- |
-| done | lfk | LFKW3, path 3,000: 480 of 480 in all 18 rows |
-| 6662473-75 | lfkw | LFKW03, path 300, running since 17:03; check 6663478 |
-| 6662466 running, 6662467, 6662468 | lfkw | LFKW1, path 1,000; check 6663479 |
-| 6662482; 6662481 | lfkw | LFKX1, LFKX3 (settled 1,000 and 3,000); checks 6663480, 6663481 |
-| CSAIL 3786647, 3786651 | root 6d659b9334d4 | LFKW10, LFKX10 (path 10,000 and its settled baseline) on RTX 3090s |
-| CSAIL 3787109 (list lag3), SuperCloud 6664074 and CSAIL 3787488 (lag4; keep the first) | 4e4d3154cd4a, lfkg, 40b6ffa53c48 | networks from a lagging arm whose lag is judged 5% and 10% too short |
-| 6662469, 71, 72; 6662483 | lfk, lfkw | LFKW10, LFKX10 on SuperCloud: a fallback, cancel once CSAIL has them all |
+| done | lfk, lfkw, CSAIL | on the arm: LFKW3 and LFKW10 (all rows 480 of 480), LFKX10 (same), LFKW1 11 of 18 rows (one cell lost), LFKW03 17 of 18; tables in the feasibility document |
+| 6664909; check 6664921 | lfkw | the last row of LFKW03 (`walk300` pose, 441 of 480 cells done; it ran into its 90 minutes) |
+| 6664911, 14, 15, 17; check 6664920 | lfkw | the last seven rows of LFKW1 (`faces1k_r2` pose and the six that know only the mug's position), SuperCloud estimates 06:20-07:00 |
+| CSAIL 3788935, 3788937 | root 6d659b9334d4 | LFKX1 and LFKX3, settled 1,000 and 3,000, on RTX 3090s; `csail_to_check.sh 6d659b9334d4 LFKX1 LFKX3` when complete |
+| CSAIL 3790179 | root 2b209192db41 | **LFKRT, the quick recordings with the lag read off them** (`early1k` 1,500 settling times, `read1k` 256, `read3k` 770, `half1k` 500, `quarter1k` 250; 15 rows) on L40S; then
+`csail_to_check.sh 2b209192db41 LFKRT` (checks in tree `lfkg`, which has the networks). Steps to redo any part: `results/_watch/chain_rt.sh` |
 | 6659222, 6659223 held; check 6659224 | lfkh | LFKMI: end-effector IPOPT at the other counts. Release when E6 is through (`scontrol release`) |
 | stopped, to be resubmitted after E6 | lfkc, lfkf | LFKMQ (actuation AL-SVGD at other counts: the 30,000-pose grasp row is done, the 3,000-pose one has 448 of 480 cells) and LFKMA (the large flows: 2 of 18 rows done). Their unfinished claims are renamed `*.claim.cancelled-*`, finished cells are kept and resumed |
 
+Helpers added tonight (`results/_watch/`): `check.sh <tree> <STAGE> [deps]` (arm check), `csail_to_check.sh`, `csail_stages.sh`, `fits_anywhere.sh <list> <recordings>` (fits on the first free CSAIL card), `chain_rt.sh`.
+**Tests**: the full fast suite ran on 7dc127d (job 6665367): 58 of 60 files; `test_csail_scripts.py` picked up the node's own Slurm variables (fixed, a2fe2b1), `test_svgd_solver.py` as on main. Run it again before a merge.
+**At CSAIL to tidy when all is done (ask Tommy)**: roots, `train/`, `cache/apptainer-tmp-3785903`, the image; about 15 GB.
+
 All waiting jobs are 4-hour ones (`ITEM_TIMEOUT=5400 WALL=04:00:00`) since the volta nodes are all taken; the scheduler expected one at 16:26 and more at 20:30. `results/_watch/chain.sh` submits flows, solves
 and the check of one stage; `flow_job.sh` flows alone; `adopt_motion.sh <fit>=<name> ...` adopts fits. Exclude volta nodes d-8-2-2 and d-7-12-2: both lost the shared file system.
-**Open question to Tommy (12:50; asked again 17:30, 17:50):** a version of the boundary walk that gives faces of every dimension an equal share of the time (networks only, 40 minutes)? Written and tested, not
-run: `make_walk.py --evenly` (job: `EVENLY=1 NAME=even BOUNDARY=0.5`), list `marker_fk_fits_motion_even.txt`. The orchestrator relayed a yes at 17:24; a peer's word is not his.
+**The boundary walk with equal time on faces of every dimension** (Tommy: *"Approved to run equal time boundary walk"*, 19:40): networks only, done; no use for these tasks (feasibility document).
 
 The full fast suite ran on 7e705e3 (job 6659616): 58 of 59 files pass; `test_svgd_solver.py` fails on its stall check, which runs out of clock on CPU nodes, on main too.
 
