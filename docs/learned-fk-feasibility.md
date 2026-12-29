@@ -1,7 +1,7 @@
 # Can the IK optimization run on a real soft arm from motion-capture data alone?
 
-Branch `learned-fk`, started 2026-12-27. Status, 2026-12-29 at 11:15: the evaluation is done, with settled recordings and with recordings made in motion; one side comparison is
-running (actuation space under AL-SVGD with 1,000, 3,000 and 30,000 poses). **Sample count, margins and contact depth are not picked**: they are Tommy's.
+Branch `learned-fk`, started 2026-12-27. Status, 2026-12-29 at 14:30: the evaluation is done, with settled recordings and with recordings made in motion; the last experiment is
+running (the quick random walk recorded with noise and by an arm that scatters; plan, E7). **Sample count, margins and contact depth are not picked**: they are Tommy's.
 
 ## The question
 
@@ -47,8 +47,9 @@ or any other kind of motion they are untested.** For scale: 1,000 *settled* pose
 
 These grasps start from a gripper pose known to be good. Knowing only where the mug is also passes from 3,000 poses on, at a higher cost and with more rods at their limits.
 
-**Against deciding over the actuation directly** (10,000 poses, one recording, one start, margins): that misses the bar under both solvers, on grasps under AL-SVGD (89.4%) and on poses under IPOPT (66.2%).
-But IPOPT's failures are quick: three starts a target would bring it to practically every grasp and 96% of poses. So the case for end-effector space here rests on one start and on matched time.
+**Against deciding over the actuation directly** (one recording of each size, one start, margins): that misses the bar under both solvers at every count; at 10,000 poses on grasps under AL-SVGD (89.4%) and on
+poses under IPOPT (66.2%). But IPOPT's failures are quick (three starts a target would bring it to practically every grasp and 96% of poses), and with 30,000 poses AL-SVGD reaches 95% without margins
+(96.7 / 98.8). So the case for end-effector space here rests on one start, on matched time and on margins.
 
 **To check on the real arm:**
 
@@ -208,7 +209,7 @@ may be while 95% still hold, over both tasks and all recordings.
 
 ### Other solver, other start, other flow, by number of recorded poses
 
-Stages LFKMI and LFKMA (plan, E4), 2026-12-29: recording 0 of each size, full margins, 480 cells a row. Share that holds on the arm with no contact, **grasps / poses**. One recording
+Stages LFKMI, LFKMA and LFKMQ (plan, E4), 2026-12-29: recording 0 of each size, full margins, 480 cells a row. Share that holds on the arm with no contact, **grasps / poses**. One recording
 each, so a row can fail a count but not confirm it (only the first row was run on all three recordings, above).
 
 | decides over | flow learned from | solver | start | 1,000 | 3,000 | 10,000 | 30,000 |
@@ -219,9 +220,10 @@ each, so a row can fail a count but not confirm it (only the first row was run o
 | | 25M network samples | IPOPT | native | not run | **99.0 / 96.5** | **100 / 100** | **100 / 100** |
 | | the recording | IPOPT | shared | 80.6 / 57.5 | 93.8 / 79.6 | 94.8 / 85.4 | 93.5 / 84.8 |
 | | 25M network samples | IPOPT | shared | not run | 87.7 / 80.8 | 92.3 / 82.1 | 92.1 / 82.3 |
+| actuation | | AL-SVGD | | 72.5 / 75.0 | 86.5 / 94.8 | 89.4 / 97.7 | 87.9 / 97.7 |
 | actuation | | IPOPT | | 84.6 / 52.9 | 93.8 / 64.6 | 96.5 / 66.2 | 95.8 / 64.0 |
 
-Bold: at least 95% on both tasks. Actuation space under AL-SVGD at the other counts is still running (LFKMQ).
+Bold: at least 95% on both tasks.
 
 - **Under AL-SVGD with margins the large flow gains nothing measurable at 3,000, 10,000 or 30,000 poses**: level on grasps, on poses and when only the mug's position is known (98.1 against
   98.5% at 3,000; p at least 0.22 by target). At 10,000 poses the recording's flow trained in about ten minutes on one V100, the large one in ten hours on two. Without margins the large
@@ -231,6 +233,9 @@ Bold: at least 95% on both tasks. Actuation space under AL-SVGD at the other cou
 - **From the shared start IPOPT misses 95% with either flow at every count**, and from 3,000 on ten times the recording brings at most 5 points: what is missing are cells it does not solve on the
   network (at 30,000 poses every solution it finds holds on the arm, with either flow); 9 to 42 of a row's 480 run out the clock. The large flow is no better there, and worse on grasps
   at 3,000 (87.7 against 93.8%, p = 0.02 by target).
+- **Actuation space with margins misses 95% at every count, under both solvers.** Under AL-SVGD it is the grasps, which stop improving at 86 to 89%: from 3,000 poses on nearly all that is missing (58 of
+  58 at 30,000) ran out the 180 s, so more recording does not help. **Without margins AL-SVGD does reach 95% there, at 30,000 poses** (96.7 / 98.8; 80.0 / 96.2 at 3,000), as end-effector space
+  does (97.1 / 100).
 
 ### How far off the arm may land
 

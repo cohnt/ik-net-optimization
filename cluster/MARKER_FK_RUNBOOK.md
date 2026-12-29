@@ -66,14 +66,14 @@ The quiet-laptop request of the night is lifted (relayed by the orchestrator at 
 | done, collected 11:07 | lfkf | LFKMA, the large flows at 3,000 and 30,000 poses: 18 rows, checked on the arm, table written. Two rows were redone from scratch: their first halves, from an older commit the benchmark refuses to continue, lie in `~/learned-ik-lfkf/partial_4f94e288c/` |
 | done, collected 08:22 | lfkh | LFKMI, end-effector IPOPT at the other counts: 12 rows, checked on the arm, table written |
 | done, 11:52 | lfkt | the full fast suite on c78ac5d (6671150, 36 min): 59 of 60 files. `test_svgd_solver.py` fails on its stall check, which the slow node stops at 30 s; that check passes on the laptop at the same commit (11:57) |
-| 6670129; check 6670133 | lfkc | LFKMQ, actuation AL-SVGD at the other counts: at 12:00 9 of 12 rows done, two about to end, the 1,000-pose grasps until about 14:30; 18 h jobs. **Leave this tree at commit b17e7bf1f** until they end: the half-finished rows go on only at that commit. When the check ends: collect, fill the open row of the by-count table and of "Where this stands" in the feasibility document |
+| done, collected 14:27 | lfkc | LFKMQ, actuation AL-SVGD at 1,000, 3,000 and 30,000 poses: 12 rows, checked on the arm, table written, recounted |
 
 **Checks of the morning of Dec 29, all done**: the critic on the one-page answer and the timing section (11:12, plan, E6); `summary_tables.py` counts recordings with their own lag as one kind (c78ac5d); the
-independent recount of 162 rows, no difference (`critic/recount_all.py <globs>`, then `critic/doc_check.py` looks the document's table lines up). Run both on LFKMQ when it is in.
+independent recount of 162 rows, no difference (`critic/recount_all.py <globs>`, then `critic/doc_check.py` looks the document's table lines up). The 12 LFKMQ rows too (14:28), no difference.
 **E7, approved by Tommy at about 12:10 ("Yes"): the quick walk recorded with noise and scatter** (plan, E7). Tree `lfkf`, ids in `results/_watch/jobs_e7.txt`, wait with `wait_ids.sh lfkf <ids>`. Steps, each a script in
 `results/_watch/`: `chain_rn.sh walk|fits` (recordings, fits), `noisy.py lags|lists|pick`, `adopt_rn.sh fetch|adopt|list|flows|solve`, `noisy_vs_exact.py`. Done: recordings `lag1_walk_fresh`, `lag1_walk_slow` (9,300 long,
-so three recordings of 3,000 are there too); the lags read (12:38); recordings at those lags and the networks at three weight decays are running (6671921 to 6671925). Then: pick by held-out loss, adopt six, commit,
-stage with their weights, flows, solves (stage LFKRN, 18 rows), arm check, tables.
+so three recordings of 3,000 are there too); the lags read (12:38); the six networks picked and committed (6084f21); their flows (13:22). **Running at 14:30**: the 18 solves on two volta nodes (6672550, 6673455), about 27 minutes
+a row, then their arm check (6672551); about 16:15. Then: `collect.sh lfkf LFKRN`, `noisy_vs_exact.py`, `recount_all.py`, `doc_check.py`, tables, and **fetch the six flows** (they are only on SuperCloud).
 
 **Ready to merge, once LFKMQ and E7 are in and Tommy says so** (12:01): main 3b9ce80 is merged into this branch, which merges back without conflict. Read for changed defaults: none. In the shared code everything new is behind
 `grasp_anchor` (default `generating_pose`) or `RECORDS_CONFIG` (only this study's programs), and no existing random draw moves. Changed for everyone: CSAIL's shared GPU jobs go under `-A csail`, and robots

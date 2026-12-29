@@ -207,6 +207,8 @@ on recording 0; the control that knows only the mug's position holds 480 and 479
 **Result of the side rows on recording 0 (LFKMI collected 08:22, LFKMA 11:07 on Dec 29; table in the feasibility document).** Nobody wrote down an expectation for them. IPOPT reaches 95% on both tasks
 from the flow's own start only, from 10,000 poses on with the recording's flow and from 3,000 on with flow A's recipe; from the shared start with neither at any count. Under AL-SVGD with margins the two flows are level at 3,000
 and 30,000 as at 10,000. All 30 rows have their 480 cells; two of LFKMA's were restarted from scratch (their first halves were from an older commit, which the benchmark refuses to continue).
+**Actuation space under AL-SVGD (LFKMQ, 12 rows, collected 14:27 on Dec 29)** misses 95% with margins at every count (30,000: 87.9 / 97.7), all of it cells that ran out the clock from 10,000 poses on; without
+margins it reaches it at 30,000 (96.7 / 98.8). The independent recount of the 12 rows differs nowhere.
 
 ## E5. Margins that nobody has to measure (added at 03:56 on Dec 28 after the critic's review of E3, before any of these runs)
 
