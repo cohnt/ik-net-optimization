@@ -274,7 +274,7 @@ limits. Hence the fifth list of fits: full ones near the true lag for both ways 
 fast boundary walk of 256 settling times passes on both tasks, the one of 770 holds every cell, settled poses read after 0.25 settling times miss on poses. Three recordings make a verdict: two more of the 256, each with the lag
 read off itself, and the plain walk at the same speed, since Tommy asked about both. **Their lags (00:08 on Dec 29)**: boundary walk, recordings 1 and 2, 0.9994 and 0.9933; plain walk, 0 to 2, 1.0011, 0.9999 and 1.0001.
 At those the networks are as good as the first (typical 2.4 to 3.7 mm, worst 1% 17 to 42), so all five go through flow, solves and arm (stage LFKRV, 15 rows: grasps, poses, the control).
-**Two flows are trained again (00:50, before any solve of LFKRV was seen).** Boundary walk, recordings 1 and 2: the best checkpoint is the first one saved, step 50 (held-out loss -2.0 and -4.4; +11.3 and -1.1 at step 100).
+**Two flows are trained again (00:40, before any solve of LFKRV was seen).** Boundary walk, recordings 1 and 2: the best checkpoint is the first one saved, step 50 (held-out loss -2.0 and -4.4; +11.3 and -1.1 at step 100).
 LFKRT and LFKRV save one every 50 steps, the earlier recordings of this size every 25. As in E4 at 1,000 poses, the same recipe runs again with a checkpoint every 10 steps, up to 400, and the best by held-out loss is
 kept. Its six rows (stage LFKRD) are reported beside those of the first two flows, whichever does better.
 
