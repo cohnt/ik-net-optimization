@@ -9,11 +9,13 @@ The question, definitions and results are in `docs/learned-fk-feasibility.md` (s
 planning for every possible outcome."*): propose no further runs.
 
 **Closed with sample count, margins and contact depth open** (Tommy, Dec 29, about 16:50: *"We will close the study without deciding these factors"*). They are in his Todoist task on default settings and headline experiments; 10,000 poses
-was only a working value. **Still needs his OK**: the merge into main, and deleting the cluster files. Then, in this order: the merge, through learned-ik-orchestrator; the deletions, as jobs; moving what exists only in this worktree to the main checkout (below); then retiring the worktree.
+was only a working value. **Merge and cleanup approved** (Tommy, Dec 29, about 16:52: *"Yes, merge once the tests pass (with the
+orchestrator's permission and/or coordination). Then proceed with cleanup"*). In this order: learned-ik-orchestrator merges; the cluster files go, as jobs; what exists only in this worktree moves to the main checkout.
 
 **Ready to merge.** Main e2a7a50 is merged in (5d7bce4). Read for changed defaults: none. In the shared code everything new is behind `grasp_anchor` (default `generating_pose`) or `RECORDS_CONFIG` (only this study's programs), and no
 existing random draw moves. Changed for everyone: CSAIL's shared GPU jobs go under `-A csail`, and robots register this study's networks if their weights are present. The branch adds 3.4 MB, 821 generated scene files among it.
-**Tests**: the full fast suite is running on 5d7bce4 (jobs 6675203, 6675204, 6675206, tree `lfkt`); only documents changed since.
+**Tests**: the full fast suite on 5d7bce4 (jobs 6675203, 6675204, 6675206): 58 of 59 files. The 59th, `test_csail_scripts.py`, gave its fake work items a budget of exactly the 60 s below which `run_items.sh` refuses an item, so a tick
+of the clock lost one now and then; it has 90 s now (f2713da) and passes on a CPU node (6675625) and the laptop. Only that file and documents changed after 5d7bce4.
 
 ## Names
 
