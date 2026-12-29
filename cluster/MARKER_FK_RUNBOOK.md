@@ -25,7 +25,7 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 ```
 `LEARNED_IK_ROOT` is required: without it a job looks for its code in the main tree.
 
-## State, 2026-12-29 02:50
+## State, 2026-12-29 08:30
 
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
@@ -64,9 +64,9 @@ reported]`; rows to the arm check: `results/_watch/csail_to_check.sh <root> <STA
 | job | tree | what |
 | --- | --- | --- |
 | done | all | on the arm: all of E6 (LFKW03, LFKW1, LFKW3, LFKW10, LFKX1, LFKX3, LFKX10) and the quick recordings (LFKRT, LFKRV, LFKRD). All tables are in the feasibility document |
-| 6668774 to 6668777, then 6668788 to 6668792; check 6668793 | lfkf | LFKMA, the large flows at 3,000 and 30,000 poses: AL-SVGD rows as 1:40 h jobs, then the IPOPT rows as 3:45 h jobs |
-| 6668781 to 6668786; check 6668787 | lfkh | LFKMI, end-effector IPOPT at the other counts, 3:45 h jobs. Short jobs fit into gaps; the 36 h ones they replace were due at 22:50 |
-| to be resubmitted | lfkc | LFKMQ (actuation AL-SVGD at other counts: the 30,000-pose grasp row is done, the 3,000-pose one has 448 of 480 cells). Unfinished claims are renamed `*.claim.cancelled-*`, finished cells are kept and resumed |
+| 6668789 to 6668792; check 6668793 | lfkf | LFKMA, the large flows at 3,000 and 30,000 poses: 12 of 18 rows done, the last six (IPOPT) running. 6668774 died at 02:53: two half-finished rows were from an older commit and the benchmark refuses to splice; they were set aside in `~/learned-ik-lfkf/partial_4f94e288c/` and redone |
+| done, collected 08:22 | lfkh | LFKMI, end-effector IPOPT at the other counts: 12 rows, checked on the arm; tables to be written |
+| 6670129 to 6670132; check 6670133 | lfkc | LFKMQ, actuation AL-SVGD at the other counts: 11 rows, 18 h jobs, waiting for LFKMA's nodes. **Leave this tree at commit b17e7bf1f** until they end: the 3,000-pose grasp row goes on from 449 finished cells, and only at that commit |
 
 **In the morning, once Tommy lifts the quiet**: the independent recount (`critic/recheck.py`) of LFKW1's and LFKW03's last rows, LFKRT, LFKRV, LFKRD; a Sonnet critic on the rewritten timing section; `summary_tables.py` should count the
 quick recordings as three of one kind (each carries its own lag in its name, so it says "1 of 1").
@@ -75,7 +75,7 @@ Helpers added tonight (`results/_watch/`): `check.sh <tree> <STAGE> [deps]` (arm
 **Tests**: the full fast suite ran on 7dc127d (job 6665367): 58 of 60 files; `test_csail_scripts.py` picked up the node's own Slurm variables (fixed, a2fe2b1), `test_svgd_solver.py` as on main. Run it again before a merge.
 **At CSAIL to tidy when all is done (ask Tommy)**: roots, `train/`, `cache/apptainer-tmp-3785903`, the image; about 15 GB.
 
-All waiting jobs are 4-hour ones (`ITEM_TIMEOUT=5400 WALL=04:00:00`) since the volta nodes are all taken; the scheduler expected one at 16:26 and more at 20:30. `results/_watch/chain.sh` submits flows, solves
+When the volta queue is full, short jobs fit into its gaps (`ITEM_TIMEOUT=5400 WALL=01:40:00`, or 12600 and 03:45:00); on the morning of Dec 29 nodes were idle and 18 h jobs were fine. `results/_watch/chain.sh` submits flows, solves
 and the check of one stage; `flow_job.sh` flows alone; `adopt_motion.sh <fit>=<name> ...` adopts fits. Exclude volta nodes d-8-2-2 and d-7-12-2: both lost the shared file system.
 **The boundary walk with equal time on faces of every dimension** (Tommy: *"Approved to run equal time boundary walk"*, 19:40): networks only, done; no use for these tasks (feasibility document).
 
