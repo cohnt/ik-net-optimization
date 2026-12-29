@@ -150,7 +150,8 @@ class Fx:
         e = dict(os.environ, PATH=self.bin + ":" + os.environ["PATH"], HOME=self.H, XDG_RUNTIME_DIR=self.S + "/xdg",
                  TMPDIR=self.S + "/tmp", CS_DEST=DEST, CS_ROOT=self.CSR, CSAIL_ROOT_PREFIX=self.S + "/data",
                  CSAIL_SSH_SH=self.S + "/csail_ssh_stub.sh", S=self.S, REALRSYNC=REALRSYNC)
-        for k in ("SSH_AUTH_SOCK", "SSH_AGENT_PID", "EXPECT_MANIFEST_SHA", "STAGE_SUBDIR", "GPU", "EXCLUDE_NODES"):
+        ## SLURM*: on a real compute node the suite itself runs inside a job, whose name, node and array must not reach the scripts under test.
+        for k in ["SSH_AUTH_SOCK", "SSH_AGENT_PID", "EXPECT_MANIFEST_SHA", "STAGE_SUBDIR", "GPU", "EXCLUDE_NODES"] + [k for k in e if k.startswith("SLURM")]:
             e.pop(k, None)
         e.update(kw)
         return e
@@ -773,6 +774,9 @@ def t_blackhole():
         os.remove(fx.S + "/scontrol_update_fail")
         rc, out, upd = job(954)
         check(rc == 3 and "not an array job" in out and not upd, "outside an array no ExcNodeList update is tried", out[-800:])
+        rc, out, upd = job(955, **dict(arr, SLURMD_NODENAME="gpu19-1.drl"))
+        check(rc == 3 and upd == ["scontrol update JobId=950 ExcNodeList=gpu19-1.drl"] and open(bad).read().splitlines()[-1].split()[1] == "gpu19-1.drl",
+              "a faulty node is recorded under Slurm's name for it, which may hold a dot", f"rc={rc} upd={upd}\n{out[-800:]}")
         # a follow-on array chained to the one it continues: DEPENDENCY passes through to sbatch, validated
         sb = lambda: fx.log("sbatch.log")  # noqa: E731
         r = fx.script("submit.sh", "cluster/m_six.txt", "img", "4", GPU="l40s", MAX_RUNNING="2", DEPENDENCY="afterany:3212436")
