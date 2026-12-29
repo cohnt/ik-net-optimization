@@ -30,7 +30,6 @@ JOB_ENV='LEARNED_IK_ROOT=$HOME/learned-ik-lfk FITS=$HOME/learned-ik-lfk/repo/clu
 **Tommy's go for the evaluation** (16:26): *"When training finishes, I want to immediately begin eval. You have my permission to
 launch eval sweeps (including searching across settings). Run smokes first, then settings searches, finally the full runs.
 Fixed base only for these experiments."* Critic reviews at every stage. The 4 SuperCloud GPU nodes *"remain yours to use"*.
-**Tonight, until he says otherwise in the morning: next to nothing on the laptop** (23:13, through the orchestrator).
 **The plan is `docs/learned-fk-eval-plan.md`** (rules fixed before any result); results go into `docs/learned-fk-feasibility.md`.
 
 **Networks and flows**
@@ -59,7 +58,7 @@ minutes on `sitzmann-a100-1`'s own disk (`CSAIL_RUNBOOK.md`). **Those A100s do n
 shared partitions (told him at 17:16). Staging clone `results/_stage/lfkcs3` (root `6d659b9334d4`, all 27 flows shipped), fits `lfkcsfit`, `lfkcsfit2`. Watch: `results/_watch/csail_stages.sh <root> [stages
 reported]`; rows to the arm check: `results/_watch/csail_to_check.sh <root> <STAGE>...` (collects here, copies the summaries to SuperCloud's `lfkw`, submits the check). Never one stage on two clusters.
 
-**Quiet laptop overnight** (Tommy, relayed 23:50 on Dec 28): at most one light process here, no local analysis, until he lifts it in the morning. Cluster work is unaffected.
+The quiet-laptop request of the night is lifted (relayed by the orchestrator at 11:35 on Dec 29): normal local rules.
 
 | job | tree | what |
 | --- | --- | --- |
@@ -69,8 +68,9 @@ reported]`; rows to the arm check: `results/_watch/csail_to_check.sh <root> <STA
 | 6671150 | lfkt | the full fast suite on c78ac5d, one CPU node, about 40 min from 11:15; read `~/learned-ik-lfkt/tests_fast_cpu/<stamp>/job.log` |
 | 6670129 to 6670132; check 6670133 | lfkc | LFKMQ, actuation AL-SVGD at the other counts: at 11:06 3 of 12 rows done, 8 running, 1 open; 18 h jobs. **Leave this tree at commit b17e7bf1f** until they end: the half-finished rows go on only at that commit. When the check ends: collect, fill the open row of the by-count table and of "Where this stands" in the feasibility document |
 
-**Once Tommy lifts the quiet**: the independent recount (`critic/recheck.py`) of LFKW1's and LFKW03's last rows, LFKRV, LFKRD, LFKMI, LFKMA (and LFKMQ). Done without the laptop: the critic on the one-page answer and
-the timing section (11:12, plan, E6), `summary_tables.py` counting recordings with their own lag as one kind (c78ac5d). **Untried and worth asking Tommy about: a walk recorded with noise and scatter.**
+**Checks of the morning of Dec 29, all done**: the critic on the one-page answer and the timing section (11:12, plan, E6); `summary_tables.py` counts recordings with their own lag as one kind (c78ac5d); the
+independent recount of 162 rows, no difference (`critic/recount_all.py <globs>`, then `critic/doc_check.py` looks the document's table lines up). Run both on LFKMQ when it is in.
+**Untried, asked Tommy at 11:20, not started: a walk recorded with noise and scatter.**
 
 Helpers added tonight (`results/_watch/`): `check.sh <tree> <STAGE> [deps]` (arm check), `csail_to_check.sh`, `csail_stages.sh`, `fits_anywhere.sh <list> <recordings>` (fits on the first free CSAIL card), `chain_rt.sh`.
 **Tests**: the full fast suite ran on 7dc127d (job 6665367): 58 of 60 files; `test_csail_scripts.py` picked up the node's own Slurm variables (fixed, a2fe2b1), `test_svgd_solver.py` as on main. Run it again before a merge.

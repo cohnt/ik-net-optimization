@@ -283,7 +283,7 @@ LFKRT and LFKRV save one every 50 steps, the earlier recordings of this size eve
 kept. Its rows (stage LFKRD) are reported beside those of the first two flows, whichever does better. (00:55: recording 1 keeps step 50, the identical flow, so no further rows; recording 2 moves to step 160 at
 practically the same loss, -4.5 against -4.4: three rows. The finer spacing bought nothing.)
 **Result (02:10): both fast walks pass on both tasks with each of three recordings.** Boundary walk: grasps 98.8, 100, 99.6, poses 100, 98.3, 97.5; plain walk: 100, 99.6, 100 and 100, 99.4, 99.2 (recording 1 of the boundary
-walk is LFKRT's). The second flow of recording 3: 99.2 and 98.5, no different. Still to do: the independent recount, and a critic on the rewritten timing section.
+walk is LFKRT's). The second flow of recording 3: 99.2 and 98.5, no different.
 
 **E6 is complete for Tommy's two options (02:45 on Dec 29): both pass from path 1,000 on with each of three recordings, neither at 300.** All 72 rows (two walks, four lengths, three recordings, three kinds of row) are solved and checked.
 At 300 the plain walk is ahead on grasps in all six comparisons and level on poses.
@@ -295,6 +295,9 @@ before 10,000 now.
 **A fifth critic (11:12 on Dec 29) read the one-page answer, the timing section and the table by solver and flow against the rest of the document**, without running code. The tables' cells were right; the text went too far
 in nine places, all corrected: it recommended recording in motion without saying that no such recording was ever tried with noise or scatter; it left out the margins; it gave the landing error allowed at 10,000 poses
 for every count; it wrote "passes" for single recordings; it said either way of recording takes 250 to 770 settling times, where settled poses fail at 250. **Open since: a walk recorded with noise and scatter.**
+
+**Independent recount (11:40 on Dec 29)**: all 162 rows of E6, the quick recordings, LFKMI and LFKMA from their raw cells, with separate code: solved, holding with no contact and with 5 mm allowed, clock stops, median
+seconds and both allowed landing errors agree with the report code in every row, and the document's table lines with the recount. The same code with a rule made wrong on purpose reported every row it was given.
 
 ## Known limits, stated with the result
 
