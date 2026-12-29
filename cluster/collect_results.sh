@@ -241,7 +241,7 @@ sc_run "rm -f ~/$ARCHIVE"
 ## rather than assuming this collection's staging directory.
 ##
 ## It used to pass only the single most recent prior directory, which covers a two-way split
-## and nothing more. Stage STATUSQUO broke that on 2026-09-20: NLopt items ran 27-144 min
+## and nothing more. Stage STATUSQUO broke that on 2026-09-20: items ran 27-144 min
 ## while collections ran hourly, so one row's 24 shards landed across THREE collections and
 ## the merger reported 22 of 24 "missing" -- from shard directories that existed, because
 ## incremental rsync creates the directory and skips a `summary.json` it already shipped.

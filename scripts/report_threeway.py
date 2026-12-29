@@ -9,7 +9,7 @@ from scripts.report_statusquo import load_record, load_svgd_record, by_cell, mcn
 from scripts.report_analytic import load_analytic, TAG, record_key, index_record
 
 CAP = 180.0
-A_STAGE = {"ipopt": "", "snopt": "", "nlopt": "N", "svgd": "S"}   # default ladder, Python
+A_STAGE = {"ipopt": "", "snopt": "", "svgd": "S"}   # default ladder, Python
 P = 0.05
 
 
@@ -134,7 +134,7 @@ def report():
         mc = ({n: np.median([m[n]["bestcost"][np.inf][t] for t in ts]) for n in names}, len(ts))
         res.append(dict(robot=row["robot"], row=row["row"], start=row["start"], solver=row["solver"],
                         single=s, multi=m, mcost=mc))
-    order = {"ipopt": 0, "snopt": 1, "nlopt": 2, "svgd": 3}
+    order = {"ipopt": 0, "snopt": 1, "svgd": 2}
     res.sort(key=lambda r: (order[r["solver"]], r["row"], r["robot"], r["start"]))
     f = lambda x: "--" if x is None or np.isnan(x) else f"{x:.2f}"
     N = ("L", "JS", "A")

@@ -62,7 +62,7 @@ KEY_EXCLUDED_ARGS = frozenset({
     "task_tol", "wall_time", "target_sampler", "target_cache", "target_cache_mode",
     "target_cache_digests", "max_target_rejections", "overrides"})
 #: `--set` families that configure a solver, never the sampler's program.
-SOLVE_ONLY_OVERRIDE_PREFIXES = ("svgd_", "ipopt_", "snopt_", "nlopt_")
+SOLVE_ONLY_OVERRIDE_PREFIXES = ("svgd_", "ipopt_", "snopt_")
 SOLVE_ONLY_OVERRIDES = frozenset({"flow_cuda_graph", "correction_cost_weight", "max_iter"})
 
 
