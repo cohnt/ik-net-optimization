@@ -73,10 +73,13 @@ arms, native start.
 
 1. Build the runaway rule and run its checks (unified-guard task).
 2. **Interim:** soft PCS mobile grasp (uniform, none and r120) under the new rule, learned + AL-SVGD, against
-   the existing arms. If it does not look good, back to the drawing board before the big run.
+   the existing arms. If it does not look good, back to the drawing board.
 3. **Final unified rerun:** the standard matrix under the new pin, plus the paired ablation, on SuperCloud V100s
-   at one solve per GPU. Rough size 400-500 solve-hours; sized properly, and approved by Tommy, before
-   submission. SuperCloud maintenance is 2027-01-11/12.
+   at one solve per GPU. **Chained to the interim with a Slurm dependency, no pass condition** (Tommy: "Worst
+   case, some wasted compute. I'd rather that than set a hard pass condition"): both are submitted together, the
+   final rerun starts when the interim ends, and is cancelled by hand if the interim looks bad. Rough size
+   400-500 solve-hours; sized properly, and the size approved by Tommy, before the pair is submitted.
+   SuperCloud maintenance is 2027-01-11/12.
 
 ## Still open
 
