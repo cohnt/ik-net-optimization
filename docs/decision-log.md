@@ -20,6 +20,11 @@ measurement stays reported as measured; nothing below deletes or re-labels a res
 - `svgd_runaway_check=step` (arm C, per-step redraw) is replaced by this rule and no longer run.
 - The Drake segfault workaround (`FCL_GUARD_ABS_Q`) is untouched and independent.
 - Not now: step shortening and particle-filter-style redraws (Todoist, Learned IK > Coding).
+- **Rejection-sampled starts: measured, not adopted** (Tommy, 2026-12-30, after the smoke numbers: "it's
+  simpler to not include the rejection sampling rule, and it opens us up to weird arguments about the
+  initial guess distribution"). Starts stay as they are for every method; the rule above stands, and its
+  small extra cost where much of the swarm is isolated is accepted. Numbers: `docs/notes-mobile-base.md`,
+  "Rejection-sampling the starts" (branch `runaway-rule`).
 - Build: Todoist "Build AL-SVGD's runaway rule..." (the unified-guard task).
 
 Evidence: `docs/notes-mobile-base.md` ("The runaway-coupling smoke"; "Why learned + AL-SVGD collapses on the soft
