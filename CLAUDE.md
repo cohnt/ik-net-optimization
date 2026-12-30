@@ -478,6 +478,8 @@ session gaps are deliberate, never diagnosed.
 - **A `q_c == 0` arm** (eq. 4) to quantify what the correction buys.
 - **Non-dimensionalise the conditioning pose's translation against rotation** (cf. `eaik-experiment`'s
   1.12 m length scale). Never tried.
+- **Trajectory optimization through the learned chart**: future work, design notes only (Tommy, 2026-12-30):
+  `docs/notes-trajopt.md`.
 - **Least-squares domain extension** (Thomas's unreleased IFT-IK paper): deferred, belongs here.
 - **A harder problem formulation** beyond the hardened scene — his idea, his call. **Mobile base** (merged):
   guarded, learned AL-SVGD ~472-480/480 on the rigid arms; soft PCS: `svgd_isolate_q_max=1000` fixes it, not
