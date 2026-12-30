@@ -78,7 +78,8 @@ arms, native start.
    at one solve per GPU. **Chained to the interim with a Slurm dependency, no pass condition** (Tommy: "Worst
    case, some wasted compute. I'd rather that than set a hard pass condition"): both are submitted together, the
    final rerun starts when the interim ends, and is cancelled by hand if the interim looks bad. Rough size
-   400-500 solve-hours; sized properly, and the size approved by Tommy, before the pair is submitted.
+   400-500 solve-hours, an estimate for capacity planning, not a limit (Tommy sets no compute limits); the
+   session sizes it properly and reports it before submitting the pair.
    SuperCloud maintenance is 2027-01-11/12.
 
 ## Still open
