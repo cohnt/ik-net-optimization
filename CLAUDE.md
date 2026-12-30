@@ -465,10 +465,11 @@ the record's V100 rows (paper rows get one unifying rerun). Apptainer images pin
 Ops: `cluster/CSAIL_RUNBOOK.md`, `cluster/ENGAGING_RUNBOOK.md`.
 
 **Local compute must never take the laptop down** (Thomas, 2026-10-09: *"If a pytest sweep crashes my
-machine, that is unacceptable"*). **No process pools in this project** (except `run_fast.py`'s 4 at
-once). Every other local test file, smoke or end-to-end run that builds a program runs ONE AT A
-TIME, in the foreground, under `systemd-run --user --scope -p MemoryMax=20G -p MemorySwapMax=0` (swap
-is his emergency buffer); log loadavg before and after timed runs, re-run any at load > 24. Detach
+machine, that is unacceptable"*). **Keep 2 of the 20 cores for Tommy** (2026-12-30): all local work
+together, every session's, stays within 18 cores; parallel processes are fine within that. Every local
+test file, smoke or end-to-end run that builds a program runs under `systemd-run --user --scope -p
+MemoryMax=20G -p MemorySwapMax=0` (swap is his emergency buffer). No process pool in the solver code
+(the svgd collision pool that OOM-killed the laptop stays deleted); log loadavg before and after timed runs, re-run any at load > 24. Detach
 with `setsid`, not `nohup`; `pgrep -f` can match the calling shell. The laptop does not sleep on AC;
 session gaps are deliberate, never diagnosed.
 
